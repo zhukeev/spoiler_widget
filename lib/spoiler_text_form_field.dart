@@ -3,6 +3,7 @@ import 'package:spoiler_widget/models/spoiler_configs.dart';
 
 import 'package:spoiler_widget/models/spoiler_controller.dart';
 import 'package:spoiler_widget/models/spoiler_range_set.dart';
+import 'package:spoiler_widget/spoiler_editing_controller.dart';
 import 'package:spoiler_widget/widgets/spoiler_render_object.dart';
 
 /// Wraps a text field to apply spoiler masking to the selected text while
@@ -65,15 +66,29 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
     vsync: this,
   );
 
-  late SpoilerRangeSet _mask = widget.initialRanges;
+  /// Local fallback when the field uses a plain [TextEditingController] —
+  /// with a [SpoilerEditingController] the mask lives in the controller.
+  late SpoilerRangeSet _localMask = widget.initialRanges;
+
+  /// The mask the last rebuild/report used — dedupes notifications.
+  SpoilerRangeSet _seenMask = const SpoilerRangeSet.empty();
 
   TextEditingController? _listenedController;
   TextEditingValue? _lastValue;
+
+  /// Effective mask: controller-owned for [SpoilerEditingController],
+  /// wrapper-side otherwise.
+  SpoilerRangeSet get _mask {
+    final c = _listenedController;
+    if (c is SpoilerEditingController) return c.mask;
+    return _localMask;
+  }
 
   @override
   void initState() {
     super.initState();
     _attachController(widget.controller);
+    _seenMask = _mask;
   }
 
   @override
@@ -91,7 +106,7 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
     }
     if (oldWidget.initialRanges != widget.initialRanges &&
         _mask == oldWidget.initialRanges) {
-      _mask = widget.initialRanges;
+      _setMask(widget.initialRanges);
     }
   }
 
@@ -101,6 +116,15 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
     _listenedController = controller;
     _lastValue = controller?.value;
     controller?.addListener(_onTextChanged);
+
+    // Seed a controller-owned mask from initialRanges — only when the
+    // controller doesn't already carry one.
+    if (controller is SpoilerEditingController &&
+        controller.mask.isEmpty &&
+        widget.initialRanges.isNotEmpty) {
+      controller.mask = widget.initialRanges;
+    }
+    _seenMask = _mask;
   }
 
   /// The menu callback is the wrapper's only channel to the editable —
@@ -115,24 +139,48 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
   void _onTextChanged() {
     final controller = _listenedController;
     if (controller == null) return;
+
+    if (controller is SpoilerEditingController) {
+      // Mask adjustments already happened inside `set value` — only react
+      // when the mask itself changed (edit-driven shifts).
+      final next = controller.mask;
+      if (next == _seenMask) return;
+      _seenMask = next;
+      setState(() {});
+      widget.onRangesChanged?.call(next);
+      if (next.isEmpty && _spoilerController.isEnabled) {
+        _spoilerController.disable();
+      }
+      return;
+    }
+
     final next = controller.value;
     final prev = _lastValue;
     _lastValue = next;
     if (prev == null) return;
 
-    final adjusted = _mask.adjustForEdit(prev, next);
-    if (!identical(adjusted, _mask) && adjusted != _mask) {
-      setState(() => _mask = adjusted);
-      widget.onRangesChanged?.call(_mask);
-      if (_mask.isEmpty && _spoilerController.isEnabled) {
+    final adjusted = _localMask.adjustForEdit(prev, next);
+    if (!identical(adjusted, _localMask) && adjusted != _localMask) {
+      _localMask = adjusted;
+      _seenMask = adjusted;
+      setState(() {});
+      widget.onRangesChanged?.call(adjusted);
+      if (adjusted.isEmpty && _spoilerController.isEnabled) {
         _spoilerController.disable();
       }
     }
   }
 
-  void _applyMask(SpoilerRangeSet mask) {
-    setState(() => _mask = mask);
-    widget.onRangesChanged?.call(_mask);
+  void _setMask(SpoilerRangeSet next) {
+    _seenMask = next;
+    final c = _listenedController;
+    if (c is SpoilerEditingController) {
+      c.mask = next; // notifies → _onTextChanged sees _seenMask, skips
+    } else {
+      _localMask = next;
+    }
+    setState(() {});
+    widget.onRangesChanged?.call(next);
   }
 
   EditableTextContextMenuBuilder _buildContextMenu() {
@@ -159,7 +207,7 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
                 SelectionChangedCause.toolbar,
               );
 
-              _applyMask(_mask.add(value.selection));
+              _setMask(_mask.add(value.selection));
               _spoilerController.enable();
             },
           ),
@@ -174,7 +222,7 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
                 editableTextState.hideToolbar();
 
                 final next = _mask.remove(value.selection);
-                _applyMask(next);
+                _setMask(next);
                 if (next.isEmpty) {
                   _spoilerController.disable();
                 }

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spoiler_widget/models/spoiler_configs.dart';
 import 'package:spoiler_widget/models/spoiler_range_set.dart';
+import 'package:spoiler_widget/spoiler_editing_controller.dart';
 import 'package:spoiler_widget/spoiler_text_form_field.dart';
 
 void main() {
@@ -136,6 +137,85 @@ void main() {
     await tester.pump();
 
     expect(lastMask!.ranges, [const TextRange(start: 9, end: 12)]);
+  });
+
+  testWidgets('mask lives in SpoilerEditingController and hides glyphs', (
+    tester,
+  ) async {
+    final controller = SpoilerEditingController(text: 'Secret text');
+    final focusNode = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focusNode.dispose);
+
+    SpoilerRangeSet? lastMask;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SpoilerTextFieldWrapper(
+            config: SpoilerConfig(
+              isEnabled: true,
+              enableGestureReveal: false,
+              enableFadeAnimation: false,
+              particleConfig: const ParticleConfig(
+                density: 0.0,
+                speed: 0.0,
+                color: Colors.white,
+                maxParticleSize: 1.0,
+              ),
+            ),
+            controller: controller,
+            onRangesChanged: (mask) => lastMask = mask,
+            builder: (context, contextMenuBuilder) => TextField(
+              controller: controller,
+              focusNode: focusNode,
+              contextMenuBuilder: contextMenuBuilder,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    focusNode.requestFocus();
+    await tester.pump();
+
+    final editable = tester.state<EditableTextState>(find.byType(EditableText));
+    editable.userUpdateTextEditingValue(
+      editable.textEditingValue.copyWith(
+        selection: const TextSelection(baseOffset: 0, extentOffset: 6),
+      ),
+      SelectionChangedCause.tap,
+    );
+    await tester.pump();
+
+    editable.showToolbar();
+    await tester.pump();
+    await tester.tap(find.text('Spoiler'));
+    await tester.pump();
+
+    // Mask landed in the controller itself.
+    expect(controller.mask.ranges, [const TextRange(start: 0, end: 6)]);
+    expect(lastMask!.ranges, [const TextRange(start: 0, end: 6)]);
+
+    // Edits shift the controller-owned mask — no listener bookkeeping.
+    controller.text = 'XXSecret text';
+    await tester.pump();
+    expect(controller.mask.ranges, [const TextRange(start: 2, end: 8)]);
+
+    // And the rendered spans hide the masked glyphs.
+    final editableWidget = tester.widget<EditableText>(
+      find.byType(EditableText),
+    );
+    final span = editableWidget.controller.buildTextSpan(
+      context: tester.element(find.byType(EditableText)),
+      style: editableWidget.style,
+      withComposing: false,
+    );
+    final masked = span.children!.cast<TextSpan>().where(
+      (s) => s.style?.color == Colors.transparent,
+    );
+    expect(masked.single.text, 'Secret');
   });
 
   testWidgets('Unspoiler appears on masked selections and removes range', (

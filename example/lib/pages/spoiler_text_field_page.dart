@@ -9,7 +9,7 @@ class SpoilerTextFieldPage extends StatefulWidget {
 }
 
 class _SpoilerTextFieldPageState extends State<SpoilerTextFieldPage> {
-  final _controller = TextEditingController(
+  final _controller = SpoilerEditingController(
     text: 'This is a spoiler! Tap to reveal',
   );
   final _focusNode = FocusNode();
