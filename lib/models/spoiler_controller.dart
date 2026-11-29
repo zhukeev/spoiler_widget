@@ -181,6 +181,13 @@ class SpoilerController extends ChangeNotifier {
   Offset _cachedFadeClipCenter = Offset.zero;
   int _cachedClipInputsVersion = -1;
 
+  /// Snapshot copy of [_spoilerPath] for the non-fade branch — the field
+  /// itself is mutated in place on re-init, so handing it out directly
+  /// breaks identity-based caching downstream (a stale object would pass
+  /// `identical()` while holding old geometry).
+  Path? _cachedBaseClipPath;
+  int _cachedBaseClipVersion = -1;
+
   /// Bumped whenever clip-path inputs change (see [_invalidateClipCaches]).
   int _clipInputsVersion = 0;
 
@@ -188,7 +195,12 @@ class SpoilerController extends ChangeNotifier {
   Path createClipPath(Size size) {
     final fade = _config.fadeConfig;
     if (fade == null || _fadeRadius == 0) {
-      return _spoilerPath;
+      if (_cachedBaseClipPath == null ||
+          _cachedBaseClipVersion != _clipInputsVersion) {
+        _cachedBaseClipPath = Path()..addPath(_spoilerPath, Offset.zero);
+        _cachedBaseClipVersion = _clipInputsVersion;
+      }
+      return _cachedBaseClipPath!;
     }
     if (_cachedFadeClipPath != null &&
         _cachedFadeClipRadius == _fadeRadius &&
