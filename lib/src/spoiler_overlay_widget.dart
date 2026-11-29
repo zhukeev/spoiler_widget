@@ -49,8 +49,10 @@ class _SpoilerOverlayState extends State<SpoilerOverlay>
   @override
   void didUpdateWidget(covariant SpoilerOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // Config *changes* go through updateConfiguration — it owns the
+    // isEnabled flag delta. Size-driven re-inits stay in _onPaint.
     if (oldWidget.config != widget.config) {
-      _initializeSpoilerBounds(_spoilerBounds.size);
+      _spoilerController.updateConfiguration(widget.config);
     }
   }
 
