@@ -28,6 +28,12 @@
   * `SpoilerContext` and clip paths are reused across frames: `createClipPath` caches its intersect-combine keyed on fade inputs, the render object skips normalize/combine when the path instance is unchanged, and the overlay's rect clip is rebuilt only on size change.
 * **API:**
   * `ShaderConfig.usesSpriteSampler` explicitly controls sprite-texture binding — set `true` for a renamed copy of `particles.frag`, `false` for particles-style shaders with no sampler. When null, behavior is inferred from the filename as before.
+* **Spoiler text masking model:**
+  * New `SpoilerRangeSet` — a normalized, non-overlapping set of text ranges (`add`/`remove`/`intersects`/`rangeAtOffset`) whose ranges stay attached to their characters across edits via `adjustForEdit` (prefix/suffix diff + boundary shifting).
+  * `SpoilerTextFieldWrapper` now keeps a mask of arbitrary ranges instead of a single selection: "Spoiler" in the context menu adds the selection, "Unspoiler" (offered when the selection overlaps masked text) subtracts it. Pass the field's `controller` (or let the wrapper capture it on menu use) and typing/deleting before or inside a masked range shifts and resizes it correctly.
+  * `SpoilerTextFieldWrapper.initialRanges` seeds the mask without menu use; `SpoilerRangeSet.all()` covers the whole document.
+  * `SpoilerRenderObjectWidget.textRanges` accepts multiple ranges (or `null` for whole-subtree coverage, as before). `textSelection` remains as a single-range shorthand.
+  * Breaking: `SpoilerTextFieldWrapper.onSelectionChanged` was replaced by `onRangesChanged` reporting the full `SpoilerRangeSet` after menu actions and edit adjustments.
   * `ShaderConfig.particles()` now ships a bundled sampler-free variant (`shaders/particles_nosprite.frag`) and selects it automatically in debug builds — iOS debug runs (simulator and on-device, both of which use the interpreter runtime stage that can't bind `sampler2D`) now get a working shader instead of a silent CPU fallback. Profile/release builds keep `particles.frag`; `customShaderPath` still wins when provided.
 * **Internals:**
   * Removed the paint-time rect interception layer (`SpoilerPaintingContext`/`SpoilerCanvas`) — dead since the geometry-based rect collection landed; it allocated a recording context + canvas wrapper per frame and wrapped every canvas op. Particle clips now use a canvas clip instead of a composited `ClipPathLayer` per fade frame (child clips still use a layer — the subtree may contain composited descendants).

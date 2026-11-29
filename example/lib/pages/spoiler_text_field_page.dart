@@ -31,6 +31,7 @@ class _SpoilerTextFieldPageState extends State<SpoilerTextFieldPage> {
           padding: const EdgeInsets.all(24),
           child: SpoilerTextFieldWrapper(
             config: SpoilerConfig(isEnabled: true, enableGestureReveal: true),
+            controller: _controller,
             builder: (context, contextMenuBuilder) => TextFormField(
               controller: _controller,
               focusNode: _focusNode,
