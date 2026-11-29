@@ -1,0 +1,174 @@
+{
+  "suite": "backend-comparison",
+  "generatedAt": "2026-11-29T11:16:49.008951",
+  "reports": {
+    "atlas": {
+      "schema": "spoiler_benchmark/1",
+      "generatedAt": "2026-11-29T11:16:13.922591",
+      "buildMode": "debug",
+      "backend": "ParticleRenderBackend.atlas",
+      "requestedBackend": "atlas",
+      "particleCount": 6112,
+      "peakWaves": 0,
+      "widgetRebuilds": 21,
+      "config": {
+        "density": 0.3,
+        "speed": 0.5,
+        "maxParticleSize": 2.0,
+        "maxWaveRadius": 100.0,
+        "maxActiveWaves": 15
+      },
+      "frameCount": 597,
+      "refreshHz": 59.998800023999515,
+      "budgetMs": 16.67,
+      "jankFrames": 1,
+      "buildMs": {
+        "avg": 2.195,
+        "p50": 1.697,
+        "p90": 2.698,
+        "p99": 12.313,
+        "max": 27.507
+      },
+      "rasterMs": {
+        "avg": 1.721,
+        "p50": 1.693,
+        "p90": 2.018,
+        "p99": 2.599,
+        "max": 9.031
+      },
+      "totalMs": {
+        "avg": 21.694,
+        "p50": 21.354,
+        "p90": 22.407,
+        "p99": 32.196,
+        "max": 51.934
+      }
+    },
+    "vertices": {
+      "schema": "spoiler_benchmark/1",
+      "generatedAt": "2026-11-29T11:16:23.939638",
+      "buildMode": "debug",
+      "backend": "ParticleRenderBackend.vertices",
+      "requestedBackend": "vertices",
+      "particleCount": 6112,
+      "peakWaves": 0,
+      "widgetRebuilds": 22,
+      "config": {
+        "density": 0.3,
+        "speed": 0.5,
+        "maxParticleSize": 2.0,
+        "maxWaveRadius": 100.0,
+        "maxActiveWaves": 15
+      },
+      "frameCount": 598,
+      "refreshHz": 59.998800023999515,
+      "budgetMs": 16.67,
+      "jankFrames": 0,
+      "buildMs": {
+        "avg": 2.695,
+        "p50": 2.352,
+        "p90": 3.468,
+        "p99": 11.194,
+        "max": 15.614
+      },
+      "rasterMs": {
+        "avg": 2.164,
+        "p50": 2.176,
+        "p90": 2.41,
+        "p99": 2.711,
+        "max": 2.945
+      },
+      "totalMs": {
+        "avg": 22.651,
+        "p50": 22.381,
+        "p90": 23.636,
+        "p99": 31.358,
+        "max": 35.611
+      }
+    },
+    "vector": {
+      "schema": "spoiler_benchmark/1",
+      "generatedAt": "2026-11-29T11:16:33.948833",
+      "buildMode": "debug",
+      "backend": "ParticleRenderBackend.vector",
+      "requestedBackend": "vector",
+      "particleCount": 6112,
+      "peakWaves": 0,
+      "widgetRebuilds": 21,
+      "config": {
+        "density": 0.3,
+        "speed": 0.5,
+        "maxParticleSize": 2.0,
+        "maxWaveRadius": 100.0,
+        "maxActiveWaves": 15
+      },
+      "frameCount": 606,
+      "refreshHz": 59.998800023999515,
+      "budgetMs": 16.67,
+      "jankFrames": 0,
+      "buildMs": {
+        "avg": 2.643,
+        "p50": 2.375,
+        "p90": 2.771,
+        "p99": 10.145,
+        "max": 15.343
+      },
+      "rasterMs": {
+        "avg": 3.177,
+        "p50": 3.178,
+        "p90": 3.502,
+        "p99": 3.71,
+        "max": 7.238
+      },
+      "totalMs": {
+        "avg": 23.542,
+        "p50": 23.346,
+        "p90": 23.873,
+        "p99": 30.989,
+        "max": 36.033
+      }
+    },
+    "shader": {
+      "schema": "spoiler_benchmark/1",
+      "generatedAt": "2026-11-29T11:16:49.005173",
+      "buildMode": "debug",
+      "backend": "ParticleRenderBackend.atlas",
+      "requestedBackend": "shader",
+      "particleCount": 6112,
+      "peakWaves": 6,
+      "widgetRebuilds": 21,
+      "config": {
+        "density": 0.3,
+        "speed": 0.5,
+        "maxParticleSize": 2.0,
+        "maxWaveRadius": 100.0,
+        "maxActiveWaves": 15
+      },
+      "frameCount": 595,
+      "refreshHz": 59.998800023999515,
+      "budgetMs": 16.67,
+      "jankFrames": 2,
+      "buildMs": {
+        "avg": 1.911,
+        "p50": 1.68,
+        "p90": 2.169,
+        "p99": 10.855,
+        "max": 13.595
+      },
+      "rasterMs": {
+        "avg": 1.862,
+        "p50": 1.725,
+        "p90": 2.13,
+        "p99": 2.608,
+        "max": 36.339
+      },
+      "totalMs": {
+        "avg": 21.674,
+        "p50": 21.226,
+        "p90": 22.148,
+        "p99": 32.365,
+        "max": 67.495
+      }
+    }
+  }
+}
