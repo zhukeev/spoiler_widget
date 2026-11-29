@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import 'package:spoiler_widget/models/spoiler_controller.dart';
-import 'package:spoiler_widget/models/text_spoiler_configs.dart';
-import 'package:spoiler_widget/widgets/spoiler_render_object.dart';
+import 'package:spoiler_widget/src/models/spoiler_controller.dart';
+import 'package:spoiler_widget/src/models/text_spoiler_configs.dart';
+import 'package:spoiler_widget/src/widgets/spoiler_render_object.dart';
 
 /// High-level wrapper that:
 ///  - hides all text widgets in the subtree (Text / RichText),

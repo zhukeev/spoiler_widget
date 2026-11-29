@@ -4,13 +4,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
-import 'package:spoiler_widget/models/spoiler_configs.dart';
-import 'package:spoiler_widget/models/spoiler_controller.dart';
-import 'package:spoiler_widget/models/spoiler_drawing_strategy.dart'
+import 'package:spoiler_widget/src/models/spoiler_configs.dart';
+import 'package:spoiler_widget/src/models/spoiler_controller.dart';
+import 'package:spoiler_widget/src/models/spoiler_drawing_strategy.dart'
     show ParticleRenderBackend;
-import 'package:spoiler_widget/models/spoiler_spots_controller.dart';
-import 'package:spoiler_widget/models/widget_spoiler_config.dart';
-import 'package:spoiler_widget/spoiler_overlay_widget.dart';
+import 'package:spoiler_widget/src/models/spoiler_spots_controller.dart';
+import 'package:spoiler_widget/src/models/widget_spoiler_config.dart';
+import 'package:spoiler_widget/src/spoiler_overlay_widget.dart';
 import 'package:example/benchmark/frame_metrics.dart';
 import 'package:example/benchmark/report_saver_stub.dart'
     if (dart.library.io) 'package:example/benchmark/report_saver_io.dart';

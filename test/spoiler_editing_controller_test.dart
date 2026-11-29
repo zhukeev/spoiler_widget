@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:spoiler_widget/models/spoiler_range_set.dart';
-import 'package:spoiler_widget/spoiler_editing_controller.dart';
+import 'package:spoiler_widget/src/models/spoiler_range_set.dart';
+import 'package:spoiler_widget/src/spoiler_editing_controller.dart';
 
 void main() {
   group('SpoilerEditingController mask ownership', () {

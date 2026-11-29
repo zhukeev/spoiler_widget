@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:spoiler_widget/models/spoiler_configs.dart';
-import 'package:spoiler_widget/models/text_spoiler_configs.dart';
-import 'package:spoiler_widget/spoiler_text_wrapper.dart';
+import 'package:spoiler_widget/src/models/spoiler_configs.dart';
+import 'package:spoiler_widget/src/models/text_spoiler_configs.dart';
+import 'package:spoiler_widget/src/spoiler_text_wrapper.dart';
 
 void main() {
   testWidgets('SpoilerTextWrapper toggles via tap when gestures enabled', (

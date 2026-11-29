@@ -4,9 +4,9 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:spoiler_widget/models/spoiler_configs.dart';
-import 'package:spoiler_widget/models/text_spoiler_configs.dart';
-import 'package:spoiler_widget/models/widget_spoiler_config.dart';
+import 'package:spoiler_widget/src/models/spoiler_configs.dart';
+import 'package:spoiler_widget/src/models/text_spoiler_configs.dart';
+import 'package:spoiler_widget/src/models/widget_spoiler_config.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

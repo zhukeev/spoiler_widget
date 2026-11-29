@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:spoiler_widget/widgets/spoiler_render_object.dart';
+import 'package:spoiler_widget/src/widgets/spoiler_render_object.dart';
 
 void main() {
   testWidgets('SpoilerRenderObjectWidget reports text rects', (tester) async {

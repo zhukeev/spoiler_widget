@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:spoiler_widget/models/spoiler_configs.dart';
+import 'package:spoiler_widget/src/models/spoiler_configs.dart';
 
 /// Internal helpers shared by the spoiler config `copyWith` implementations.
 ///

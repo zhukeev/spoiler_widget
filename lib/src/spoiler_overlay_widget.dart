@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:spoiler_widget/models/spoiler_spots_controller.dart';
-import 'package:spoiler_widget/models/spoiler_controller.dart';
-import 'package:spoiler_widget/models/widget_spoiler_config.dart';
-import 'package:spoiler_widget/widgets/spoiler_render_object.dart';
+import 'package:spoiler_widget/src/models/spoiler_spots_controller.dart';
+import 'package:spoiler_widget/src/models/spoiler_controller.dart';
+import 'package:spoiler_widget/src/models/widget_spoiler_config.dart';
+import 'package:spoiler_widget/src/widgets/spoiler_render_object.dart';
 
 /// Applies a spoiler overlay to any child widget using blur and particles.
 class SpoilerOverlay extends StatefulWidget {

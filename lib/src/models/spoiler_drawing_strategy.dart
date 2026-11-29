@@ -3,10 +3,10 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:spoiler_widget/models/particle.dart';
-import 'package:spoiler_widget/models/spoiler_configs.dart';
-import 'package:spoiler_widget/utils/image_factory.dart';
-import 'package:spoiler_widget/utils/spoiler_shader_renderer.dart';
+import 'package:spoiler_widget/src/models/particle.dart';
+import 'package:spoiler_widget/src/models/spoiler_configs.dart';
+import 'package:spoiler_widget/src/utils/image_factory.dart';
+import 'package:spoiler_widget/src/utils/spoiler_shader_renderer.dart';
 
 /// Context object containing all state required for drawing the spoiler.
 class SpoilerContext {

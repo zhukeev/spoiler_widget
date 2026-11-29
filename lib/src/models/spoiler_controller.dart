@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:spoiler_widget/extension/path_x.dart';
-import 'package:spoiler_widget/extension/rect_x.dart';
-import 'package:spoiler_widget/models/particle.dart';
-import 'package:spoiler_widget/models/spoiler_configs.dart';
-import 'package:spoiler_widget/models/spoiler_drawing_strategy.dart';
+import 'package:spoiler_widget/src/extension/path_x.dart';
+import 'package:spoiler_widget/src/extension/rect_x.dart';
+import 'package:spoiler_widget/src/models/particle.dart';
+import 'package:spoiler_widget/src/models/spoiler_configs.dart';
+import 'package:spoiler_widget/src/models/spoiler_drawing_strategy.dart';
 
 typedef SpoilerLogCallback = void Function(String message);
 
