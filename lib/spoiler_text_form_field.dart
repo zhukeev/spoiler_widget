@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:spoiler_widget/models/spoiler_configs.dart';
 
@@ -92,6 +95,7 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
   @override
   void initState() {
     super.initState();
+    _spoilerController.addListener(_syncRevealed);
     _attachController(widget.controller);
     _seenMask = _mask;
   }
@@ -191,13 +195,14 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
   }
 
   /// Keeps [SpoilerEditingController.isRevealed] aligned with the spoiler
-  /// runtime state — revealed text needs its normal span style back, not
-  /// just stopped particles.
+  /// runtime state — masked spans render normally until the mask fully
+  /// covers its region, so the circle transition visibly sweeps the text
+  /// away instead of spans going transparent all at once.
   void _syncRevealed() {
     final c = _listenedController;
     if (c is SpoilerEditingController) {
       c.isRevealed =
-          !_spoilerController.isEnabled || _spoilerController.isRevealing;
+          !_spoilerController.isEnabled || _spoilerController.isTransitioning;
     }
   }
 
@@ -259,9 +264,36 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
     };
   }
 
+  /// Long-press reveal state — detected manually with a timer so the
+  /// field's own inner long-press recognizer (word selection) can't steal
+  /// the gesture arena, and regular taps keep caret/focus behavior.
+  Timer? _revealTimer;
+  Offset _pressPosition = Offset.zero;
+
+  void _onPointerDown(PointerDownEvent event) {
+    if (_mask.isEmpty) return;
+    _pressPosition = event.localPosition;
+    _revealTimer?.cancel();
+    _revealTimer = Timer(kLongPressTimeout, () {
+      if (_spoilerController.toggle(_pressPosition)) {
+        _syncRevealed();
+      }
+    });
+  }
+
+  void _onPointerMove(PointerMoveEvent event) {
+    if ((event.localPosition - _pressPosition).distance > kTouchSlop) {
+      _revealTimer?.cancel();
+    }
+  }
+
+  void _cancelRevealTimer(PointerEvent _) => _revealTimer?.cancel();
+
   @override
   void dispose() {
+    _revealTimer?.cancel();
     _listenedController?.removeListener(_onTextChanged);
+    _spoilerController.removeListener(_syncRevealed);
     _spoilerController.dispose();
     super.dispose();
   }
@@ -298,14 +330,12 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
         );
 
         if (widget.config.enableGestureReveal) {
-          return GestureDetector(
+          return Listener(
             behavior: HitTestBehavior.translucent,
-            onTapDown: (details) {
-              if (_mask.isEmpty) return;
-              if (_spoilerController.toggle(details.localPosition)) {
-                _syncRevealed();
-              }
-            },
+            onPointerDown: _onPointerDown,
+            onPointerMove: _onPointerMove,
+            onPointerUp: _cancelRevealTimer,
+            onPointerCancel: _cancelRevealTimer,
             child: spoiler,
           );
         }

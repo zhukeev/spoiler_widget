@@ -38,9 +38,10 @@ class SpoilerEditingController extends TextEditingController {
 
   bool _isRevealed = false;
 
-  /// Whether the spoiler effect is currently revealed (disabled/revealing).
-  /// When true, masked segments render with their normal style — the mask
-  /// is a data-model property while visibility is runtime state.
+  /// Whether masked segments currently render with their normal style.
+  /// True while the mask is revealed (disabled) or mid-transition — the
+  /// circle clip does the visible sweeping, so hiding glyphs early would
+  /// make them vanish before the circle reaches them.
   bool get isRevealed => _isRevealed;
   set isRevealed(bool next) {
     if (next == _isRevealed) return;
