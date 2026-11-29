@@ -3,7 +3,6 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:spoiler_widget/extension/path_x.dart';
 import 'package:spoiler_widget/models/particle.dart';
 import 'package:spoiler_widget/models/spoiler_configs.dart';
 import 'package:spoiler_widget/utils/image_factory.dart';
@@ -35,7 +34,7 @@ class SpoilerContext {
 ///   efficient batch rendering.
 /// - [vector]: Renders particles as individual vector shapes (paths) without
 ///   using a sprite atlas.
-enum ParticleRenderBackend { shader, atlas, vector }
+enum ParticleRenderBackend { shader, atlas, vector, vertices }
 
 class AtlasSupportPolicy {
   const AtlasSupportPolicy({
@@ -154,7 +153,10 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
   static bool _isParticleShaderPath(String? path) {
     if (path == null) return false;
     if (path == _particlesShaderPath) return true;
-    return path.endsWith('particles.frag');
+    // Only a shader that keeps the bundled filename declares the sprite
+    // sampler — a loose endsWith also matched names like my_particles.frag
+    // and would inject an unwanted uniform.
+    return path.split('/').last == 'particles.frag';
   }
 
   CircleImage _ensureSprite(ParticleConfig config) {
@@ -197,9 +199,11 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
     final spoilerBounds = context.spoilerBounds;
     final spoilerRects = context.spoilerRects;
     final config = context.config;
-    final bool isParticleShader = _isParticleShaderPath(
-      config.shaderConfig?.customShaderPath,
-    );
+    final shaderConfig = config.shaderConfig;
+    // An explicit usesSpriteSampler wins; otherwise infer from the filename.
+    final bool isParticleShader =
+        shaderConfig?.usesSpriteSampler ??
+        _isParticleShaderPath(shaderConfig?.customShaderPath);
     final CircleImage? sprite = isParticleShader
         ? _ensureSprite(config.particleConfig)
         : null;
@@ -271,6 +275,18 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
   void dispose() {}
 }
 
+/// Hermite smoothstep — 0 below [edge0], 1 above [edge1], smooth between.
+/// Lifted out of [ParticleSpoilerDrawer.buildParticleVisual] so a closure
+/// isn't allocated per particle per draw.
+double _smoothstep(double edge0, double edge1, double x) {
+  final t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
+  return t * t * (3.0 - 2.0 * t);
+}
+
+/// Fully transparent pixel — same as `_colorToArgb(Colors.transparent)`
+/// without the per-draw recomputation.
+const int _transparentArgb = 0;
+
 int _channelToInt8(double value) =>
     (value * 255.0).round().clamp(0, 255).toInt();
 
@@ -300,6 +316,14 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
   final Random _random = Random(debugRandomSeed);
   final List<Particle> _particles = [];
 
+  /// Pre-validated spawn positions per source path. Respawns pick from the
+  /// pool instead of running the unbounded `contains()` rejection loop in
+  /// [PathX.getRandomPoint] every frame.
+  final Map<Path, List<Offset>> _pointPools = {};
+
+  static const int _pointPoolTargetSize = 1024;
+  static const int _pointPoolSampleAttempts = 8192;
+
   double _maxParticleSize = 1.0;
   Color _particleColor = Colors.white;
   double _particleSpeed = 1.0;
@@ -323,6 +347,7 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
     required SpoilerConfig config,
   }) {
     _particles.clear();
+    _pointPools.clear();
     _maxParticleSize = config.particleConfig.maxParticleSize;
     _particleColor = config.particleConfig.color;
     _particleSpeed = config.particleConfig.speed;
@@ -345,7 +370,7 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
       }
 
       for (int i = 0; i < particleCount; i++) {
-        _particles.add(_createRandomParticlePath(path));
+        _particles.add(_spawnParticle(path));
       }
     }
     onParticlesInitialized();
@@ -375,20 +400,49 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
     for (int i = 0; i < _particles.length; i++) {
       final p = _particles[i];
       _particles[i] = (p.life <= 0.1)
-          ? _createRandomParticlePath(p.path)
+          ? _spawnParticle(p.path)
           : p.moveToRandomAngle(_random, step);
     }
   }
 
-  Particle _createRandomParticlePath(Path path) {
-    final offset = path.getRandomPoint(_random);
+  List<Offset> _pointPoolFor(Path path) {
+    return _pointPools.putIfAbsent(path, () => _buildPointPool(path));
+  }
+
+  List<Offset> _buildPointPool(Path path) {
+    final bounds = path.getBounds();
+    final points = <Offset>[];
+    for (
+      var attempt = 0;
+      attempt < _pointPoolSampleAttempts &&
+          points.length < _pointPoolTargetSize;
+      attempt++
+    ) {
+      final candidate = Offset(
+        bounds.left + _random.nextDouble() * bounds.width,
+        bounds.top + _random.nextDouble() * bounds.height,
+      );
+      if (path.contains(candidate)) points.add(candidate);
+    }
+    // Path contains nothing (degenerate/empty): park particles at the bounds
+    // center rather than looping forever.
+    if (points.isEmpty) points.add(bounds.center);
+    return points;
+  }
+
+  /// Spawns a particle at a pre-validated point from [path]'s pool.
+  /// Initial life starts at 0.2+ — below that the particle would respawn
+  /// again on its very first tick (wasted allocation).
+  Particle _spawnParticle(Path path) {
+    final pool = _pointPoolFor(path);
+    final offset = pool[_random.nextInt(pool.length)];
     return Particle(
       Particle.generateId(),
       offset.dx,
       offset.dy,
       _maxParticleSize,
       _particleColor,
-      _random.nextDouble(),
+      0.2 + _random.nextDouble() * 0.8,
       _particleSpeed,
       _random.nextDouble() * 2 * pi,
       path,
@@ -405,19 +459,15 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
     final bounds = context.spoilerBounds;
     final boundaryFadePx = max(baseRadius * 3.0, 6.0);
 
-    double smoothstep(double edge0, double edge1, double x) {
-      final t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
-      return t * t * (3.0 - 2.0 * t);
-    }
-
-    final lifeScale = lifeSizeMin + (1.0 - lifeSizeMin) * particle.life;
+    final life = particle.life.clamp(0.0, 1.0);
+    final lifeScale = lifeSizeMin + (1.0 - lifeSizeMin) * life;
     final edgeDist = min(
       min(particle.dx - bounds.left, bounds.right - particle.dx),
       min(particle.dy - bounds.top, bounds.bottom - particle.dy),
     );
     final edgeFade = edgeDist <= 0.0
         ? 0.0
-        : smoothstep(0.0, boundaryFadePx, edgeDist);
+        : _smoothstep(0.0, boundaryFadePx, edgeDist);
     final particleRadius = max(baseRadius * lifeScale, 0.0001);
     final edgeClamp = (edgeDist / particleRadius).clamp(0.0, 1.0);
     final edgeScale = edgeFade * edgeClamp;
@@ -426,6 +476,9 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
       return null;
     }
 
+    // Alpha derives from life (particles fade out as they die) — the move
+    // path no longer rewrites particle.color each frame, so color.a is the
+    // spawn/config alpha rather than the remaining life.
     if (context.isFading) {
       final distSq = (context.fadeCenter - particle).distanceSquared;
       final radiusSq = context.fadeRadius * context.fadeRadius;
@@ -443,7 +496,9 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
 
       return ParticleVisual(
         scale: scaled,
-        color: tint.withValues(alpha: tint.a * edgeScale),
+        // Highlight tint keeps full alpha (old code used tint.a, which for
+        // white is 1.0 — no life factor); normal tint fades with life.
+        color: tint.withValues(alpha: (highlight ? 1.0 : life) * edgeScale),
       );
     }
 
@@ -454,7 +509,7 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
 
     return ParticleVisual(
       scale: scaled,
-      color: particle.color.withValues(alpha: particle.color.a * edgeScale),
+      color: particle.color.withValues(alpha: life * edgeScale),
     );
   }
 
@@ -471,6 +526,7 @@ class AtlasSpoilerDrawer extends ParticleSpoilerDrawer {
   Float32List? _valRects;
   Int32List? _valColors;
   int _lastParticleCount = 0;
+  bool _rectsFilled = false;
 
   final Paint _particlePaint = Paint();
   double _rasterDiameter = _minAtlasRasterDiameter;
@@ -494,6 +550,22 @@ class AtlasSpoilerDrawer extends ParticleSpoilerDrawer {
     _valRects = Float32List(count * 4);
     _valColors = Int32List(count);
     _lastParticleCount = count;
+    _rectsFilled = false;
+  }
+
+  /// Sprite-region rects encode only the (constant) atlas cell size — fill
+  /// once per buffer realloc/sprite change instead of rewriting all
+  /// 4×count floats every frame.
+  void _fillSpriteRects(CircleImage sprite) {
+    final rects = _valRects!;
+    for (var index = 0; index < particles.length; index++) {
+      final i = index * 4;
+      rects[i] = 0.0;
+      rects[i + 1] = 0.0;
+      rects[i + 2] = sprite.rasterDimension;
+      rects[i + 3] = sprite.rasterDimension;
+    }
+    _rectsFilled = true;
   }
 
   CircleImage ensureSprite() {
@@ -512,6 +584,7 @@ class AtlasSpoilerDrawer extends ParticleSpoilerDrawer {
 
     _reallocBuffers(count);
     final sprite = ensureSprite();
+    if (!_rectsFilled) _fillSpriteRects(sprite);
     final transforms = _valTransforms!;
     final rects = _valRects!;
     final colors = _valColors!;
@@ -526,17 +599,12 @@ class AtlasSpoilerDrawer extends ParticleSpoilerDrawer {
         baseRadius: particle.size * 0.5,
       );
 
-      rects[transformIndex + 0] = 0.0;
-      rects[transformIndex + 1] = 0.0;
-      rects[transformIndex + 2] = sprite.rasterDimension;
-      rects[transformIndex + 3] = sprite.rasterDimension;
-
       if (visual == null) {
         transforms[transformIndex + 0] = 0.0;
         transforms[transformIndex + 1] = 0.0;
         transforms[transformIndex + 2] = 0.0;
         transforms[transformIndex + 3] = 0.0;
-        colors[index] = _colorToArgb(Colors.transparent);
+        colors[index] = _transparentArgb;
         continue;
       }
 
@@ -556,7 +624,9 @@ class AtlasSpoilerDrawer extends ParticleSpoilerDrawer {
       rects: rects,
       colors: colors,
       blendMode: BlendMode.modulate,
-      cullRect: null,
+      // Inflate by the sprite extent so edge particles aren't culled while
+      // their scaled sprite still overlaps the bounds.
+      cullRect: context.spoilerBounds.inflate(spriteRadius),
       paint: _particlePaint,
     );
   }
@@ -623,5 +693,117 @@ class VectorSpoilerDrawer extends ParticleSpoilerDrawer {
         metrics: shapeMetrics,
       );
     }
+  }
+}
+
+/// Strategy for drawing particles as a single triangulated mesh via
+/// [Canvas.drawVertices].
+///
+/// Each particle becomes an octagon fan with per-vertex RGBA, so individual
+/// scale, tint and alpha survive batching — unlike [Canvas.drawPoints],
+/// which shares one [Paint] across all points. The fan's center vertex is
+/// fully tinted and its rim vertices are alpha-0, producing a soft radial
+/// gradient: uniform-alpha fans show dark seams along shared triangle edges
+/// (blending double-covers them), while a 0-alpha rim leaves no visible
+/// boundary at all. This exists mainly as a fast-path candidate for configs
+/// that would otherwise fall back to per-particle vector drawing.
+class VerticesSpoilerDrawer extends ParticleSpoilerDrawer {
+  static const int _sides = 8;
+  static const int _vertsPerParticle = _sides * 3;
+
+  /// Unit-circle ring vertices; index [_sides] duplicates index 0 so each
+  /// fan segment reads two consecutive entries.
+  static final List<Offset> _ring = List<Offset>.generate(
+    _sides + 1,
+    (i) => Offset(cos(2 * pi * i / _sides), sin(2 * pi * i / _sides)),
+  );
+
+  final Paint _particlePaint = Paint();
+  Float32List? _positions;
+  Int32List? _colors;
+  int _lastParticleCount = 0;
+
+  @override
+  ParticleRenderBackend get backend => ParticleRenderBackend.vertices;
+
+  @override
+  void onParticlesInitialized() {
+    _reallocBuffers(particles.length);
+  }
+
+  void _reallocBuffers(int count) {
+    if (count == _lastParticleCount && _positions != null) return;
+    _positions = Float32List(count * _vertsPerParticle * 2);
+    _colors = Int32List(count * _vertsPerParticle);
+    _lastParticleCount = count;
+  }
+
+  @override
+  void draw(Canvas canvas, SpoilerContext context) {
+    final count = particles.length;
+    if (count == 0) return;
+
+    _reallocBuffers(count);
+    final positions = _positions!;
+    final colors = _colors!;
+
+    for (var index = 0; index < count; index++) {
+      final particle = particles[index];
+      final visual = buildParticleVisual(
+        particle,
+        context,
+        baseRadius: particle.size * 0.5,
+      );
+
+      var v = index * _vertsPerParticle * 2;
+      var c = index * _vertsPerParticle;
+
+      if (visual == null) {
+        // Degenerate (zero-area, transparent) triangles — keeps buffer
+        // layout fixed so no sublist copy is needed per frame.
+        for (var t = 0; t < _vertsPerParticle; t++) {
+          positions[v] = 0;
+          positions[v + 1] = 0;
+          v += 2;
+          colors[c++] = _transparentArgb;
+        }
+        continue;
+      }
+
+      final radius = particle.size * 0.5 * visual.scale;
+      final centerArgb = _colorToArgb(visual.color);
+      // Rim at alpha 0 — gradient center→rim gives the soft disc edge and
+      // eliminates blending seams on the fan's internal triangle edges.
+      final rimArgb = centerArgb & 0x00FFFFFF;
+      final cx = particle.dx;
+      final cy = particle.dy;
+
+      for (var s = 0; s < _sides; s++) {
+        final p1 = _ring[s];
+        final p2 = _ring[s + 1];
+        positions[v++] = cx;
+        positions[v++] = cy;
+        colors[c++] = centerArgb;
+        positions[v++] = cx + p1.dx * radius;
+        positions[v++] = cy + p1.dy * radius;
+        colors[c++] = rimArgb;
+        positions[v++] = cx + p2.dx * radius;
+        positions[v++] = cy + p2.dy * radius;
+        colors[c++] = rimArgb;
+      }
+    }
+
+    canvas.drawVertices(
+      ui.Vertices.raw(ui.VertexMode.triangles, positions, colors: colors),
+      BlendMode.srcOver,
+      _particlePaint,
+    );
+  }
+
+  @override
+  void dispose() {
+    _positions = null;
+    _colors = null;
+    super.dispose();
   }
 }

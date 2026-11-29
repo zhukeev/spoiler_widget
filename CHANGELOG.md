@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.1.1
+
+* **Fixes:**
+  * Fixed a visible particle jump when re-enabling the spoiler — the frame-delta tracker now resets when the animation stops.
+  * Custom shader detection no longer injects the sprite sampler into user shaders whose filenames merely end in `particles.frag` (e.g. `my_particles.frag`).
+  * Removed the duplicated running-wave counter; wave concurrency is now derived from the active wave list.
+* **Performance:**
+  * Particle animation ticks no longer fire `notifyListeners` every frame — `RenderSpoiler` subscribes to the new `SpoilerController.repaintListenable` and repaints directly, eliminating a full widget rebuild per vsync per spoiler.
+  * Particle respawns now pick from a pre-validated point pool per path instead of an unbounded `contains()` rejection loop — bounds the worst-case respawn cost and speeds up `initializeParticles`.
+  * `drawRawAtlas` now receives a cull rect (spoiler bounds inflated by sprite radius) for engine-side culling.
+  * `initializeParticles` defers its enabled-state notification to end-of-frame so config changes applied during build/paint no longer assert.
+* **API:**
+  * Added `SpoilerController.repaintListenable` and `SpoilerRenderObjectWidget.repaintListenable` for repaint-only signals (previously every consumer rebuilt on each animation frame).
+  * `ShaderConfig.particles()` now accepts an optional `customShaderPath` override so a modified copy of the bundled shader (e.g. a sampler-free variant for iOS Simulator, where runtime-effect samplers are unsupported) can reuse the same uniform layout.
+  * Added `debugForcedParticleBackend` for benchmarking/testing — forces the particle drawer to atlas or vector regardless of the eligibility policy.
+  * Added experimental `VerticesSpoilerDrawer` (`ParticleRenderBackend.vertices`) — draws every particle as an octagon fan in a single `drawVertices` call with per-vertex RGBA (opaque center → transparent rim gives a soft radial disc and avoids blend seams on shared triangle edges). Debug-forced only; on iPhone 17 Pro (120Hz, profile) raster avg 1.07ms vs vector 1.53ms, still behind atlas (0.86ms).
+* **Fixed (particle physics audit):**
+  * `SpoilerSpotsController.toggle` no longer respawns every particle and rebuilds spawn point pools on each enable — re-init now only runs when the path, `particleConfig`, or drawer actually changed.
+  * `enable()` during a fade-out no longer leaves the spoiler stuck disabled (a pending `_stopAll` from the cancelled reverse is now invalidated).
+  * `ParticleConfig.maxWaveRadius` and `maxWaveCount` are now honored by `SpoilerSpotsController` (`0` radius = auto); previously only the shader path read them.
+  * Angle jitter now scales with `sqrt(dt)` — random-walk diffusion was ~1.4× faster at 120Hz than at 60Hz.
+  * Particle move no longer allocates a `Color` per particle per frame (draw alpha derives from `life`), and one move = one `copyWith` (was two).
+  * Spawned particles start with life ≥ 0.2 (below 0.1 they'd be respawned on their first tick).
+  * Deprecated `PathX.getRandomPoint` (unbounded rejection sampling) — internal spawning uses pre-validated pools.
+  * Non-atlas fallback is now `vertices` for circle particles (was `vector`): ~30% faster raster on device. `shapePreset` configs still use `vector`; runtime atlas failures downgrade to the same policy fallback. Note: tiny particles (`maxParticleSize <= 1`, the default) now draw with a soft radial edge instead of a hard circle.
+  * `SpoilerContext` and clip paths are reused across frames: `createClipPath` caches its intersect-combine keyed on fade inputs, the render object skips normalize/combine when the path instance is unchanged, and the overlay's rect clip is rebuilt only on size change.
+* **API:**
+  * `ShaderConfig.usesSpriteSampler` explicitly controls sprite-texture binding — set `true` for a renamed copy of `particles.frag`, `false` for particles-style shaders with no sampler. When null, behavior is inferred from the filename as before.
+  * `ShaderConfig.particles()` now defaults to the bundled sampler-free `particles_nosprite.frag` in debug builds — runtime-effect samplers are unsupported in Impeller's interpreter runtime stage, which iOS uses for every debug build (simulator AND on-device debug; verified: the bundled shader failed with 'missing sampler' and silently fell back to the CPU drawer). Profile/release builds still get `particles.frag`. An explicit `customShaderPath` always wins.
+* **Dev tools:**
+  * Added a frame-metrics benchmark harness to the example app (`example/lib/benchmark/`): rolling `FrameTiming` stats on the benchmark page, a recordable 10s session (stress-test burst, rebuild/wave counters), and JSON report export (clipboard + file). Baseline report checked in at `example/benchmark/baseline_v1.1.0_ios_sim_debug.json`.
+
 ## 1.1.0
 
 * **Correctness:**

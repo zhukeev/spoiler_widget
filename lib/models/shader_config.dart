@@ -26,9 +26,21 @@ class ShaderConfig {
   /// The [config] parameter provides access to the current configuration.
   final ShaderCallback? onGetShaderUniforms;
 
+  /// Whether the shader declares a `uSprite` sampler that the particle
+  /// sprite texture should be bound to — only the bundled `particles.frag`
+  /// family does.
+  ///
+  /// `null` (default) infers it from [customShaderPath]: only a file named
+  /// exactly `particles.frag` is treated as sprite-capable. Set explicitly
+  /// for a renamed copy of the particle shader, or `false` for a
+  /// particles-style shader with no sampler (e.g. a procedural variant for
+  /// platforms where runtime-effect samplers are unsupported).
+  final bool? usesSpriteSampler;
+
   const ShaderConfig({
     required this.onGetShaderUniforms,
     required this.customShaderPath,
+    this.usesSpriteSampler,
   });
 
   /// Shared uniform prefix: uResolution, uTime, uRect, uSeed, uColor.
@@ -147,8 +159,26 @@ class ShaderConfig {
   }
 
   /// Default particle shader with sprite support.
-  factory ShaderConfig.particles() => const ShaderConfig(
-    customShaderPath: 'packages/spoiler_widget/shaders/particles.frag',
+  ///
+  /// [customShaderPath] overrides the bundled asset path — useful for a
+  /// modified copy of `particles.frag`. When null, debug builds default to
+  /// the bundled sampler-free variant `particles_nosprite.frag`: runtime-
+  /// effect samplers are unsupported in Impeller's interpreter runtime
+  /// stage, which iOS uses for every debug build — on-device debug included
+  /// (it runs the simarm64 engine flavor). Profile/release builds on real
+  /// devices use the Metal runtime stage and get `particles.frag`.
+  /// [usesSpriteSampler] controls sprite-texture binding explicitly; leave
+  /// it null to infer it from the shader filename.
+  factory ShaderConfig.particles({
+    String? customShaderPath,
+    bool? usesSpriteSampler,
+  }) => ShaderConfig(
+    customShaderPath:
+        customShaderPath ??
+        (kDebugMode
+            ? 'packages/spoiler_widget/shaders/particles_nosprite.frag'
+            : 'packages/spoiler_widget/shaders/particles.frag'),
+    usesSpriteSampler: usesSpriteSampler,
     onGetShaderUniforms: _particleUniforms,
   );
 
@@ -183,12 +213,14 @@ class ShaderConfig {
   );
 
   @override
-  int get hashCode => Object.hash(customShaderPath, onGetShaderUniforms);
+  int get hashCode =>
+      Object.hash(customShaderPath, onGetShaderUniforms, usesSpriteSampler);
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is ShaderConfig &&
           customShaderPath == other.customShaderPath &&
-          onGetShaderUniforms == other.onGetShaderUniforms;
+          onGetShaderUniforms == other.onGetShaderUniforms &&
+          usesSpriteSampler == other.usesSpriteSampler;
 }

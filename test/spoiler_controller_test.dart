@@ -74,7 +74,7 @@ void main() {
     expect(controller.isEnabled, isFalse);
   });
 
-  test('falls back to vector when atlas sprite creation fails', () {
+  test('falls back to vertices when atlas sprite creation fails', () {
     final previousBuilder = debugCircleImageBuilder;
     var buildAttempts = 0;
     debugCircleImageBuilder =
@@ -107,14 +107,17 @@ void main() {
     final path = Path()..addRect(const Rect.fromLTWH(0, 0, 120, 40));
     expect(() => controller.initializeParticles(path, config), returnsNormally);
 
-    expect(controller.debugParticleRenderBackend, ParticleRenderBackend.vector);
+    expect(
+      controller.debugParticleRenderBackend,
+      ParticleRenderBackend.vertices,
+    );
     expect(controller.debugAtlasUnavailable, isTrue);
     expect(controller.debugAtlasDisabledByPolicy, isFalse);
     expect(controller.isInitialized, isTrue);
     expect(buildAttempts, 1);
   });
 
-  test('falls back to vector when atlas draw fails during paint', () {
+  test('falls back to vertices when atlas draw fails during paint', () {
     final previousAtlasPainter = debugRawAtlasPainter;
     debugRawAtlasPainter =
         ({
@@ -160,7 +163,10 @@ void main() {
     expect(() => controller.drawParticles(canvas), returnsNormally);
     recorder.endRecording();
 
-    expect(controller.debugParticleRenderBackend, ParticleRenderBackend.vector);
+    expect(
+      controller.debugParticleRenderBackend,
+      ParticleRenderBackend.vertices,
+    );
     expect(controller.debugAtlasUnavailable, isTrue);
     expect(notifications, 0);
   });
@@ -246,7 +252,10 @@ void main() {
     controller.initializeParticles(path, config);
 
     expect(buildAttempts, 1);
-    expect(controller.debugParticleRenderBackend, ParticleRenderBackend.vector);
+    expect(
+      controller.debugParticleRenderBackend,
+      ParticleRenderBackend.vertices,
+    );
   });
 
   test('logs atlas fallback only once per controller transition', () {
@@ -290,46 +299,52 @@ void main() {
     expect(logs.single, contains('Atlas rendering disabled at runtime'));
   });
 
-  test('default tiny particles go directly to vector without atlas probe', () {
-    final previousBuilder = debugCircleImageBuilder;
-    var buildAttempts = 0;
-    debugCircleImageBuilder =
-        ({
-          required double diameter,
-          required Color color,
-          Path? shapePath,
-          double? rasterDiameter,
-        }) {
-          buildAttempts++;
-          throw StateError('atlas probe should not happen');
-        };
-    addTearDown(() => debugCircleImageBuilder = previousBuilder);
+  test(
+    'default tiny particles go directly to vertices without atlas probe',
+    () {
+      final previousBuilder = debugCircleImageBuilder;
+      var buildAttempts = 0;
+      debugCircleImageBuilder =
+          ({
+            required double diameter,
+            required Color color,
+            Path? shapePath,
+            double? rasterDiameter,
+          }) {
+            buildAttempts++;
+            throw StateError('atlas probe should not happen');
+          };
+      addTearDown(() => debugCircleImageBuilder = previousBuilder);
 
-    final controller = SpoilerController(vsync: const TestVSync());
-    addTearDown(controller.dispose);
+      final controller = SpoilerController(vsync: const TestVSync());
+      addTearDown(controller.dispose);
 
-    final config = SpoilerConfig(
-      isEnabled: true,
-      enableGestureReveal: false,
-      enableFadeAnimation: false,
-      particleConfig: const ParticleConfig(
-        density: 0.2,
-        speed: 0.0,
-        color: Colors.white,
-        maxParticleSize: 1.0,
-      ),
-    );
+      final config = SpoilerConfig(
+        isEnabled: true,
+        enableGestureReveal: false,
+        enableFadeAnimation: false,
+        particleConfig: const ParticleConfig(
+          density: 0.2,
+          speed: 0.0,
+          color: Colors.white,
+          maxParticleSize: 1.0,
+        ),
+      );
 
-    controller.initializeParticles(
-      Path()..addRect(const Rect.fromLTWH(0, 0, 120, 40)),
-      config,
-    );
+      controller.initializeParticles(
+        Path()..addRect(const Rect.fromLTWH(0, 0, 120, 40)),
+        config,
+      );
 
-    expect(buildAttempts, 0);
-    expect(controller.debugParticleRenderBackend, ParticleRenderBackend.vector);
-    expect(controller.debugAtlasDisabledByPolicy, isTrue);
-    expect(controller.debugAtlasUnavailable, isFalse);
-  });
+      expect(buildAttempts, 0);
+      expect(
+        controller.debugParticleRenderBackend,
+        ParticleRenderBackend.vertices,
+      );
+      expect(controller.debugAtlasDisabledByPolicy, isTrue);
+      expect(controller.debugAtlasUnavailable, isFalse);
+    },
+  );
 
   test('repeated tiny-particle reinitialization never probes atlas', () {
     final previousBuilder = debugCircleImageBuilder;
@@ -366,7 +381,10 @@ void main() {
     controller.initializeParticles(path, config);
 
     expect(buildAttempts, 0);
-    expect(controller.debugParticleRenderBackend, ParticleRenderBackend.vector);
+    expect(
+      controller.debugParticleRenderBackend,
+      ParticleRenderBackend.vertices,
+    );
   });
 
   test('larger particles remain atlas-eligible', () {

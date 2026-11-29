@@ -10,6 +10,15 @@ typedef SpoilerLogCallback = void Function(String message);
 @visibleForTesting
 SpoilerLogCallback debugSpoilerLogger = debugPrint;
 
+/// Overrides automatic particle backend selection (atlas vs vector) for
+/// benchmarking and tests. Set before [SpoilerController.initializeParticles];
+/// `null` restores the default policy. The shader backend is still selected
+/// via [SpoilerConfig.shaderConfig] — this flag only steers the particle
+/// drawer. A real atlas failure always wins over a forced atlas selection.
+///
+/// Not for production use — rendering backends are chosen automatically.
+ParticleRenderBackend? debugForcedParticleBackend;
+
 /// A base controller that manages a "spoiler" effect, which involves:
 /// 1. A set of "particles" (positions, movement, lifespan).
 /// 2. An optional fade animation (a radial reveal or cover based on [_fadeCenter]).
@@ -62,6 +71,20 @@ class SpoilerController extends ChangeNotifier {
   // ---------------------------
   Path? _cachedClipPath;
   bool _isDisposed = false;
+
+  /// Clip-path inputs changed (path, fade geometry, enabled state): drop the
+  /// splash-mask cache and bump [_clipInputsVersion] so [createClipPath]'s
+  /// own cache misses on its next call.
+  void _invalidateClipCaches() {
+    _cachedClipPath = null;
+    _clipInputsVersion++;
+  }
+
+  /// Inputs of the last particle (re)initialization — used to skip the
+  /// expensive respawn + point-pool rebuild when only non-particle config
+  /// (e.g. `isEnabled` toggles) changed.
+  Path? _lastInitializedPath;
+  ParticleConfig? _lastInitializedParticleConfig;
 
   // ---------------------------
   // Visual Assets & Bounds
@@ -132,6 +155,14 @@ class SpoilerController extends ChangeNotifier {
   /// True if the spoiler effect is currently on (particles + fade).
   bool get isEnabled => _isEnabled;
 
+  /// Ticks once per animation frame while the spoiler is active.
+  ///
+  /// Render objects subscribe to this for repaint-only signals. In contrast,
+  /// [notifyListeners] on this controller fires only for structural changes
+  /// (enable/disable, fade completion, backend swaps), so widgets listening
+  /// to the controller itself no longer rebuild every vsync.
+  Listenable get repaintListenable => _particleCtrl;
+
   /// True if the fade animation is active.
   bool get isFading =>
       _config.fadeConfig != null && _fadeCtrl != null && _fadeCtrl!.isAnimating;
@@ -142,17 +173,51 @@ class SpoilerController extends ChangeNotifier {
   Rect get _splashRect =>
       Rect.fromCircle(center: _fadeCenter, radius: _fadeRadius);
 
+  /// Cached result of [createClipPath]'s intersect-combine — a new [Path]
+  /// is only built when its inputs actually change. Identity stability also
+  /// lets the render object skip its own normalize/combine work per paint.
+  Path? _cachedFadeClipPath;
+  double _cachedFadeClipRadius = 0;
+  Offset _cachedFadeClipCenter = Offset.zero;
+  int _cachedClipInputsVersion = -1;
+
+  /// Snapshot copy of [_spoilerPath] for the non-fade branch — the field
+  /// itself is mutated in place on re-init, so handing it out directly
+  /// breaks identity-based caching downstream (a stale object would pass
+  /// `identical()` while holding old geometry).
+  Path? _cachedBaseClipPath;
+  int _cachedBaseClipVersion = -1;
+
+  /// Bumped whenever clip-path inputs change (see [_invalidateClipCaches]).
+  int _clipInputsVersion = 0;
+
   /// A path function that clips only the circular fade area if there’s a non-zero fade radius.
   Path createClipPath(Size size) {
     final fade = _config.fadeConfig;
     if (fade == null || _fadeRadius == 0) {
-      return _spoilerPath;
+      if (_cachedBaseClipPath == null ||
+          _cachedBaseClipVersion != _clipInputsVersion) {
+        _cachedBaseClipPath = Path()..addPath(_spoilerPath, Offset.zero);
+        _cachedBaseClipVersion = _clipInputsVersion;
+      }
+      return _cachedBaseClipPath!;
     }
-    return Path.combine(
+    if (_cachedFadeClipPath != null &&
+        _cachedFadeClipRadius == _fadeRadius &&
+        _cachedFadeClipCenter == _fadeCenter &&
+        _cachedClipInputsVersion == _clipInputsVersion) {
+      return _cachedFadeClipPath!;
+    }
+    final path = Path.combine(
       PathOperation.intersect,
       _spoilerPath,
       Path()..addOval(_splashRect),
     );
+    _cachedFadeClipPath = path;
+    _cachedFadeClipRadius = _fadeRadius;
+    _cachedFadeClipCenter = _fadeCenter;
+    _cachedClipInputsVersion = _clipInputsVersion;
+    return path;
   }
 
   Path createSplashPathMaskClipper(Size size) {
@@ -220,7 +285,7 @@ class SpoilerController extends ChangeNotifier {
     final atlasPolicy = atlasSupportPolicyFor(config.particleConfig);
     _config = config;
     _spoilerRects = rects ?? [];
-    _cachedClipPath = null; // Invalidate cache
+    _invalidateClipCaches();
     _atlasDisabledByPolicy = !atlasPolicy.isEligible;
 
     if (_spoilerPath != path) {
@@ -260,12 +325,34 @@ class SpoilerController extends ChangeNotifier {
 
     if (_drawer is! ShaderSpoilerDrawer) {
       final particleDrawer = _ensureParticleDrawer();
-      particleDrawer.initializeParticles(paths: subPaths, config: _config);
-      _validateAtlasAvailability(particleDrawer);
+      // Skip the full respawn + point-pool rebuild when only non-particle
+      // fields changed (e.g. an isEnabled toggle): re-init only on a new
+      // path, a different particleConfig, or a fresh/empty drawer.
+      final needsParticleInit =
+          !identical(path, _lastInitializedPath) ||
+          _lastInitializedParticleConfig != _config.particleConfig ||
+          particleDrawer.particles.isEmpty;
+      if (needsParticleInit) {
+        particleDrawer.initializeParticles(paths: subPaths, config: _config);
+        _lastInitializedPath = path;
+        _lastInitializedParticleConfig = _config.particleConfig;
+        _validateAtlasAvailability(particleDrawer);
+      }
     }
 
+    final wasEnabled = _isEnabled;
     _isEnabled = config.isEnabled;
     _startParticleAnimationIfNeeded();
+
+    // Structural change: widgets reading isEnabled at build time (e.g. to
+    // toggle an image filter) need a rebuild. initializeParticles can run
+    // inside paint/build callbacks, so defer the notification to the end of
+    // the frame instead of notifying synchronously here.
+    if (_isEnabled != wasEnabled) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_isDisposed) notifyListeners();
+      });
+    }
 
     // Attempt to switch to shader if configured
     if (_config.shaderConfig?.customShaderPath != null) {
@@ -294,11 +381,17 @@ class SpoilerController extends ChangeNotifier {
   // Public Control Methods
   // ---------------------------------------------------------------------------
 
+  /// Generation counter guarding deferred [_stopAll] calls: [enable]
+  /// invalidates any pending stop so a re-enable during the fade-out can't
+  /// be clobbered by the cancelled reverse future's completion callback.
+  int _disableGeneration = 0;
+
   /// Turn on the spoiler effect: show the fade from 0→1 (if configured),
   /// and restart the particle animation.
   void enable() {
+    _disableGeneration++;
     _isEnabled = true;
-    _cachedClipPath = null; // Invalidate cache
+    _invalidateClipCaches();
     _startParticleAnimationIfNeeded();
     if (_config.fadeConfig != null) {
       _fadeCtrl?.forward();
@@ -308,6 +401,7 @@ class SpoilerController extends ChangeNotifier {
 
   /// Turn off the spoiler effect: fade from 1→0, then stop the animation entirely.
   void disable() {
+    final generation = ++_disableGeneration;
     if (_config.fadeConfig == null) {
       // If fade is disabled, just stop everything now.
       _stopAll();
@@ -316,7 +410,12 @@ class SpoilerController extends ChangeNotifier {
       if (future == null) {
         _stopAll();
       } else {
-        future.whenCompleteOrCancel(() => _stopAll());
+        // If enable() runs before the reverse completes, it cancels this
+        // future — whenCompleteOrCancel still fires, so gate on the
+        // generation to avoid stopping the re-enabled spoiler.
+        future.whenCompleteOrCancel(() {
+          if (generation == _disableGeneration) _stopAll();
+        });
       }
     }
   }
@@ -341,7 +440,7 @@ class SpoilerController extends ChangeNotifier {
     _fadeCenter = _spoilerBounds == Rect.zero
         ? fadeCenter
         : _spoilerBounds.getNearestPoint(fadeCenter);
-    _cachedClipPath = null;
+    _invalidateClipCaches();
     if (_fadeAnim != null) {
       _updateFadeRadius();
     }
@@ -389,7 +488,6 @@ class SpoilerController extends ChangeNotifier {
       0.1,
     );
     _drawer.update(dt);
-    notifyListeners();
   }
 
   /// Recomputes _fadeRadius whenever the fade animation changes.
@@ -402,8 +500,7 @@ class SpoilerController extends ChangeNotifier {
 
     // If fadeAnim goes from 0→1, we scale radius from 0→distance
     _fadeRadius = distance * _fadeAnim!.value;
-    _cachedClipPath = null; // Invalidate cache
-    notifyListeners();
+    _invalidateClipCaches();
   }
 
   // ---------------------------------------------------------------------------
@@ -416,8 +513,11 @@ class SpoilerController extends ChangeNotifier {
     if (_isDisposed) return;
     _isEnabled = false;
     _fadeRadius = 0;
-    _cachedClipPath = null; // Invalidate cache
+    _invalidateClipCaches();
     _particleCtrl.reset();
+    // The controller value restarts at 0 on the next repeat(); without this
+    // the first tick computes a ~1s delta and particles visibly jump.
+    _lastParticleValue = 0.0;
     notifyListeners();
   }
 
@@ -429,19 +529,33 @@ class SpoilerController extends ChangeNotifier {
   ///
   /// Uses shader rendering if enabled and available, otherwise falls back
   /// to [Canvas.drawRawAtlas] for optimal batched rendering.
+  /// Reused across [drawParticles] calls — a fresh context is built only
+  /// when an input field changes (during fade that's every frame; in steady
+  /// state the same instance is reused).
+  SpoilerContext? _drawContext;
+
   void drawParticles(Canvas canvas) {
     // If particle updates aren't running, skip drawing
     if (_particleCtrl.status.isDismissed) return;
     // Fallback? (or main draw now)
     // Create context
-    final context = SpoilerContext(
-      isFading: isFading,
-      fadeRadius: _fadeRadius,
-      fadeCenter: _fadeCenter,
-      spoilerBounds: _spoilerBounds,
-      spoilerRects: _spoilerRects,
-      config: _config,
-    );
+    var context = _drawContext;
+    if (context == null ||
+        context.isFading != isFading ||
+        context.fadeRadius != _fadeRadius ||
+        context.fadeCenter != _fadeCenter ||
+        context.spoilerBounds != _spoilerBounds ||
+        !identical(context.spoilerRects, _spoilerRects) ||
+        !identical(context.config, _config)) {
+      context = _drawContext = SpoilerContext(
+        isFading: isFading,
+        fadeRadius: _fadeRadius,
+        fadeCenter: _fadeCenter,
+        spoilerBounds: _spoilerBounds,
+        spoilerRects: _spoilerRects,
+        config: _config,
+      );
+    }
     try {
       _drawer.draw(canvas, context);
     } catch (error, stackTrace) {
@@ -493,23 +607,42 @@ class SpoilerController extends ChangeNotifier {
     super.dispose();
   }
 
+  /// Which particle backend should be active: a forced debug selection wins
+  /// over the policy, and a real atlas failure falls back to the same
+  /// non-atlas backend as the policy.
+  ParticleRenderBackend get _selectedParticleBackend {
+    // Circle particles draw as soft octagon discs in one drawVertices call —
+    // measurably cheaper raster than per-particle drawCircle. Shape presets
+    // still need true per-particle vector paths.
+    final fallback = _config.particleConfig.shapePreset == null
+        ? ParticleRenderBackend.vertices
+        : ParticleRenderBackend.vector;
+    if (_atlasUnavailable) return fallback;
+    final forced = debugForcedParticleBackend;
+    if (forced != null && forced != ParticleRenderBackend.shader) {
+      return forced;
+    }
+    return _atlasDisabledByPolicy ? fallback : ParticleRenderBackend.atlas;
+  }
+
   ParticleSpoilerDrawer _createDefaultParticleDrawer() {
-    final drawer = (_atlasUnavailable || _atlasDisabledByPolicy)
-        ? VectorSpoilerDrawer()
-        : AtlasSpoilerDrawer();
+    final ParticleSpoilerDrawer drawer = switch (_selectedParticleBackend) {
+      ParticleRenderBackend.vector => VectorSpoilerDrawer(),
+      ParticleRenderBackend.vertices => VerticesSpoilerDrawer(),
+      _ => AtlasSpoilerDrawer(),
+    };
     _particleRenderBackend = drawer.backend;
     return drawer;
   }
 
   ParticleSpoilerDrawer _ensureParticleDrawer() {
-    final bool needsVector = _atlasUnavailable || _atlasDisabledByPolicy;
+    final selected = _selectedParticleBackend;
 
     if (_drawer is ParticleSpoilerDrawer) {
       final currentDrawer = _drawer as ParticleSpoilerDrawer;
-      final isAtlas = currentDrawer is AtlasSpoilerDrawer;
 
       // If policy and current drawer backend match, reuse it.
-      if (isAtlas != needsVector) {
+      if (currentDrawer.backend == selected) {
         _particleRenderBackend = currentDrawer.backend;
         return currentDrawer;
       }
@@ -547,27 +680,28 @@ class SpoilerController extends ChangeNotifier {
     }
   }
 
-  VectorSpoilerDrawer _downgradeAtlasDrawer(
+  ParticleSpoilerDrawer _downgradeAtlasDrawer(
     Object error,
     StackTrace _, {
     AtlasSpoilerDrawer? failedDrawer,
   }) {
-    if (_drawer is VectorSpoilerDrawer && _atlasUnavailable) {
-      return _drawer as VectorSpoilerDrawer;
+    if (_atlasUnavailable) {
+      return _drawer as ParticleSpoilerDrawer;
     }
 
     _atlasUnavailable = true;
     final atlasDrawer = failedDrawer ?? _drawer as AtlasSpoilerDrawer;
-    final vectorDrawer = VectorSpoilerDrawer()..adoptStateFrom(atlasDrawer);
-    _replaceDrawer(vectorDrawer, disposeCurrent: false);
+    final fallbackDrawer = _createDefaultParticleDrawer()
+      ..adoptStateFrom(atlasDrawer);
+    _replaceDrawer(fallbackDrawer, disposeCurrent: false);
     atlasDrawer.dispose();
     if (!_loggedAtlasFallback) {
       _loggedAtlasFallback = true;
       debugSpoilerLogger(
         'SpoilerController: Atlas rendering disabled at runtime; using '
-        'vector fallback instead. Error: $error',
+        '${fallbackDrawer.backend.name} fallback instead. Error: $error',
       );
     }
-    return vectorDrawer;
+    return fallbackDrawer;
   }
 }
