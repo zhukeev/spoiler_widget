@@ -668,11 +668,14 @@ class VectorSpoilerDrawer extends ParticleSpoilerDrawer {
 /// Strategy for drawing particles as a single triangulated mesh via
 /// [Canvas.drawVertices].
 ///
-/// Each particle becomes an octagon fan (a close enough disc at particle
-/// sizes) with per-vertex RGBA, so individual scale, tint and alpha survive
-/// batching — unlike [Canvas.drawPoints], which shares one [Paint] across
-/// all points. This exists mainly as a fast-path candidate for configs that
-/// would otherwise fall back to per-particle vector drawing.
+/// Each particle becomes an octagon fan with per-vertex RGBA, so individual
+/// scale, tint and alpha survive batching — unlike [Canvas.drawPoints],
+/// which shares one [Paint] across all points. The fan's center vertex is
+/// fully tinted and its rim vertices are alpha-0, producing a soft radial
+/// gradient: uniform-alpha fans show dark seams along shared triangle edges
+/// (blending double-covers them), while a 0-alpha rim leaves no visible
+/// boundary at all. This exists mainly as a fast-path candidate for configs
+/// that would otherwise fall back to per-particle vector drawing.
 class VerticesSpoilerDrawer extends ParticleSpoilerDrawer {
   static const int _sides = 8;
   static const int _vertsPerParticle = _sides * 3;
@@ -738,7 +741,10 @@ class VerticesSpoilerDrawer extends ParticleSpoilerDrawer {
       }
 
       final radius = particle.size * 0.5 * visual.scale;
-      final argb = _colorToArgb(visual.color);
+      final centerArgb = _colorToArgb(visual.color);
+      // Rim at alpha 0 — gradient center→rim gives the soft disc edge and
+      // eliminates blending seams on the fan's internal triangle edges.
+      final rimArgb = centerArgb & 0x00FFFFFF;
       final cx = particle.dx;
       final cy = particle.dy;
 
@@ -747,13 +753,13 @@ class VerticesSpoilerDrawer extends ParticleSpoilerDrawer {
         final p2 = _ring[s + 1];
         positions[v++] = cx;
         positions[v++] = cy;
-        colors[c++] = argb;
+        colors[c++] = centerArgb;
         positions[v++] = cx + p1.dx * radius;
         positions[v++] = cy + p1.dy * radius;
-        colors[c++] = argb;
+        colors[c++] = rimArgb;
         positions[v++] = cx + p2.dx * radius;
         positions[v++] = cy + p2.dy * radius;
-        colors[c++] = argb;
+        colors[c++] = rimArgb;
       }
     }
 

@@ -15,6 +15,7 @@
   * Added `SpoilerController.repaintListenable` and `SpoilerRenderObjectWidget.repaintListenable` for repaint-only signals (previously every consumer rebuilt on each animation frame).
   * `ShaderConfig.particles()` now accepts an optional `customShaderPath` override so a modified copy of the bundled shader (e.g. a sampler-free variant for iOS Simulator, where runtime-effect samplers are unsupported) can reuse the same uniform layout.
   * Added `debugForcedParticleBackend` for benchmarking/testing — forces the particle drawer to atlas or vector regardless of the eligibility policy.
+  * Added experimental `VerticesSpoilerDrawer` (`ParticleRenderBackend.vertices`) — draws every particle as an octagon fan in a single `drawVertices` call with per-vertex RGBA (opaque center → transparent rim gives a soft radial disc and avoids blend seams on shared triangle edges). Debug-forced only; on iPhone 17 Pro (120Hz, profile) raster avg 1.07ms vs vector 1.53ms, still behind atlas (0.86ms).
 * **Dev tools:**
   * Added a frame-metrics benchmark harness to the example app (`example/lib/benchmark/`): rolling `FrameTiming` stats on the benchmark page, a recordable 10s session (stress-test burst, rebuild/wave counters), and JSON report export (clipboard + file). Baseline report checked in at `example/benchmark/baseline_v1.1.0_ios_sim_debug.json`.
 

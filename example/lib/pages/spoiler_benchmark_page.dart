@@ -74,6 +74,12 @@ class _SpoilerBenchmarkPageState extends State<SpoilerBenchmarkPage>
         });
       }
     })..start();
+
+    // --dart-define=SPOILER_BENCH_AUTO=1: auto-run the full backend suite
+    // (profile mode on physical devices — no `evaluate`, no reliable taps).
+    if (const bool.fromEnvironment('SPOILER_BENCH_AUTO')) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _runAllBackends());
+    }
   }
 
   WidgetSpoilerConfig _buildConfig({required bool gestureReveal}) {
@@ -83,12 +89,15 @@ class _SpoilerBenchmarkPageState extends State<SpoilerBenchmarkPage>
       isEnabled: true,
       enableGestureReveal: gestureReveal,
       // The bundled particles.frag declares a sampler2D, which the engine
-      // can't bind on the iOS simulator ("missing sampler"). The nosprite
-      // variant strips the sampler and runs the same procedural path — on
-      // physical devices the bundled shader works.
+      // can't bind on the iOS simulator ("missing sampler") — pass
+      // --dart-define=SPOILER_NOSPRITE_SHADER=1 for sim runs. On physical
+      // devices the bundled shader with the sprite path runs as shipped.
       shaderConfig: _backend == ParticleRenderBackend.shader
           ? ShaderConfig.particles(
-              customShaderPath: 'shaders/particles_nosprite.frag',
+              customShaderPath:
+                  const bool.fromEnvironment('SPOILER_NOSPRITE_SHADER')
+                  ? 'shaders/particles_nosprite.frag'
+                  : 'packages/spoiler_widget/shaders/particles.frag',
             )
           : null,
       particleConfig: ParticleConfig(
@@ -229,6 +238,9 @@ class _SpoilerBenchmarkPageState extends State<SpoilerBenchmarkPage>
         'generatedAt': DateTime.now().toIso8601String(),
         'reports': _suiteReports,
       });
+      // Profile-mode runs have no `evaluate` — the JSON reaches the
+      // `flutter run` console via this print instead.
+      debugPrint('SUITE_JSON_BEGIN\n$_lastReportJson\nSUITE_JSON_END');
     } finally {
       _suiteRunning = false;
       if (mounted) setState(() {});
