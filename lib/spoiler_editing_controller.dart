@@ -36,6 +36,18 @@ class SpoilerEditingController extends TextEditingController {
     notifyListeners();
   }
 
+  bool _isRevealed = false;
+
+  /// Whether the spoiler effect is currently revealed (disabled/revealing).
+  /// When true, masked segments render with their normal style — the mask
+  /// is a data-model property while visibility is runtime state.
+  bool get isRevealed => _isRevealed;
+  set isRevealed(bool next) {
+    if (next == _isRevealed) return;
+    _isRevealed = next;
+    notifyListeners();
+  }
+
   /// Assigns a new editing value. The mask is adjusted against the
   /// transition *before* the value (and the notification) lands, so
   /// listeners always observe a consistent mask+text pair.
@@ -86,7 +98,8 @@ class SpoilerEditingController extends TextEditingController {
       final end = sorted[i + 1];
       if (start >= end) continue;
 
-      final masked = _mask.coversAll || _mask.containsOffset(start);
+      final masked =
+          !_isRevealed && (_mask.coversAll || _mask.containsOffset(start));
       final inComposing =
           composingValid &&
           start < value.composing.end &&

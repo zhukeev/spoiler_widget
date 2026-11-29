@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spoiler_widget/models/spoiler_configs.dart';
 import 'package:spoiler_widget/models/spoiler_range_set.dart';
+import 'package:spoiler_widget/models/spoiler_controller.dart';
 import 'package:spoiler_widget/spoiler_editing_controller.dart';
 import 'package:spoiler_widget/spoiler_text_form_field.dart';
 
@@ -216,6 +217,110 @@ void main() {
       (s) => s.style?.color == Colors.transparent,
     );
     expect(masked.single.text, 'Secret');
+  });
+
+  testWidgets('re-masking after Unspoiler re-enables the spoiler', (
+    tester,
+  ) async {
+    final controller = SpoilerEditingController(text: 'Secret text');
+    final focusNode = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focusNode.dispose);
+
+    SpoilerConfig buildConfig() => SpoilerConfig(
+      isEnabled: true,
+      enableGestureReveal: false,
+      enableFadeAnimation: true,
+      particleConfig: const ParticleConfig(
+        density: 0.1,
+        speed: 0.0,
+        color: Colors.white,
+        maxParticleSize: 1.0,
+      ),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SpoilerTextFieldWrapper(
+            config: buildConfig(),
+            controller: controller,
+            builder: (context, contextMenuBuilder) => TextField(
+              controller: controller,
+              focusNode: focusNode,
+              contextMenuBuilder: contextMenuBuilder,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    focusNode.requestFocus();
+    await tester.pump();
+
+    final editable = tester.state<EditableTextState>(find.byType(EditableText));
+    void selectRange(int start, int end) {
+      editable.userUpdateTextEditingValue(
+        editable.textEditingValue.copyWith(
+          selection: TextSelection(baseOffset: start, extentOffset: end),
+        ),
+        SelectionChangedCause.tap,
+      );
+    }
+
+    // A ticker's clock starts on its first delivered frame — pump a settle
+    // frame first so the duration pump actually advances the animation.
+    Future<void> playAnimations() async {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    // Mask [0,6).
+    selectRange(0, 6);
+    await tester.pump();
+    editable.showToolbar();
+    await tester.pump();
+    await tester.tap(find.text('Spoiler'));
+    await playAnimations();
+    expect(controller.mask.ranges, [const TextRange(start: 0, end: 6)]);
+
+    // Remove it — the fade-out plays, then _stopAll disables the spoiler.
+    selectRange(0, 6);
+    await tester.pump();
+    editable.showToolbar();
+    await tester.pump();
+    await tester.tap(find.text('Unspoiler'));
+    await playAnimations();
+    expect(controller.mask.isEmpty, isTrue);
+    expect(controller.isRevealed, isTrue);
+
+    final state = tester.state<State<SpoilerTextFieldWrapper>>(
+      find.byType(SpoilerTextFieldWrapper),
+    );
+    final spoiler = (state as dynamic).spoilerController as SpoilerController;
+    expect(spoiler.isEnabled, isFalse);
+
+    // Mask the same range again — must re-enable.
+    selectRange(0, 6);
+    await tester.pump();
+    editable.showToolbar();
+    await tester.pump();
+    await tester.tap(find.text('Spoiler'));
+
+    // The reveal fade must actually animate (the circled mask transition),
+    // not snap on instantly.
+    await tester.pump();
+    expect(spoiler.isFading, isTrue);
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(spoiler.isFading, isTrue);
+
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(controller.mask.ranges, [const TextRange(start: 0, end: 6)]);
+    expect(spoiler.isEnabled, isTrue);
+    expect(spoiler.isInitialized, isTrue);
+    expect(controller.isRevealed, isFalse);
   });
 
   testWidgets('Unspoiler appears on masked selections and removes range', (
