@@ -1,4 +1,4 @@
-import 'dart:math' hide log;
+import 'dart:math';
 import 'dart:ui' show Color, Offset, Path;
 
 /// Particle class to represent a single particle
@@ -74,12 +74,20 @@ class Particle extends Offset {
   ///
   /// [random] supplies the jitter source (defaults to a new [Random]).
   /// [step] scales the per-frame motion and life decay; `1.0` matches the
-  /// historical 60 fps frame unit.
+  /// historical 60 fps frame unit. The angle jitter is a random walk — its
+  /// amplitude scales with `sqrt(step)` so diffusion stays frame-rate
+  /// independent (a linear `step` factor would diffuse ~1.4× faster at
+  /// 120Hz than at 60Hz).
   Particle moveToRandomAngle([Random? random, double step = 1.0]) {
     final rng = random ?? Random();
-    return moveWithAngle(angle, step: step).copyWith(
-      // Random angle
-      angle: angle + (rng.nextDouble() - 0.5) * step,
+    // Single allocation: the old implementation delegated to moveWithAngle
+    // then copyWith'd again — two Particles plus a Color per frame.
+    final nextAngle = angle + (rng.nextDouble() - 0.5) * sqrt(step);
+    return copyWith(
+      dx: dx + cos(angle) * speed * step,
+      dy: dy + sin(angle) * speed * step,
+      life: life - 0.01 * step,
+      angle: nextAngle,
     );
   }
 

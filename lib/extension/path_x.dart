@@ -24,12 +24,17 @@ extension PathX on Path {
   ///
   /// **Note:** This method relies on a random search approach, which may be
   /// inefficient for complex or thin paths where finding an inside point takes
-  /// multiple iterations.
+  /// multiple iterations — it can loop (nearly) forever on degenerate paths.
+  /// Internal particle spawning uses pre-validated point pools instead.
   ///
   /// [random] optionally supplies the random source so callers can share a
   /// single [Random] instance across many lookups.
   ///
   /// **Returns:** A randomly selected [Offset] that lies within the path.
+  @Deprecated(
+    'Unbounded rejection sampling — use a pre-validated point pool instead. '
+    'Will be removed in a future release.',
+  )
   Offset getRandomPoint([Random? random]) {
     final rng = random ?? Random();
     final boundingBox = getBounds();

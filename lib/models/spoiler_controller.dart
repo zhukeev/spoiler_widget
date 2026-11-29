@@ -72,6 +72,12 @@ class SpoilerController extends ChangeNotifier {
   Path? _cachedClipPath;
   bool _isDisposed = false;
 
+  /// Inputs of the last particle (re)initialization — used to skip the
+  /// expensive respawn + point-pool rebuild when only non-particle config
+  /// (e.g. `isEnabled` toggles) changed.
+  Path? _lastInitializedPath;
+  ParticleConfig? _lastInitializedParticleConfig;
+
   // ---------------------------
   // Visual Assets & Bounds
   // ---------------------------
@@ -277,8 +283,19 @@ class SpoilerController extends ChangeNotifier {
 
     if (_drawer is! ShaderSpoilerDrawer) {
       final particleDrawer = _ensureParticleDrawer();
-      particleDrawer.initializeParticles(paths: subPaths, config: _config);
-      _validateAtlasAvailability(particleDrawer);
+      // Skip the full respawn + point-pool rebuild when only non-particle
+      // fields changed (e.g. an isEnabled toggle): re-init only on a new
+      // path, a different particleConfig, or a fresh/empty drawer.
+      final needsParticleInit =
+          !identical(path, _lastInitializedPath) ||
+          _lastInitializedParticleConfig != _config.particleConfig ||
+          particleDrawer.particles.isEmpty;
+      if (needsParticleInit) {
+        particleDrawer.initializeParticles(paths: subPaths, config: _config);
+        _lastInitializedPath = path;
+        _lastInitializedParticleConfig = _config.particleConfig;
+        _validateAtlasAvailability(particleDrawer);
+      }
     }
 
     final wasEnabled = _isEnabled;
@@ -322,9 +339,15 @@ class SpoilerController extends ChangeNotifier {
   // Public Control Methods
   // ---------------------------------------------------------------------------
 
+  /// Generation counter guarding deferred [_stopAll] calls: [enable]
+  /// invalidates any pending stop so a re-enable during the fade-out can't
+  /// be clobbered by the cancelled reverse future's completion callback.
+  int _disableGeneration = 0;
+
   /// Turn on the spoiler effect: show the fade from 0→1 (if configured),
   /// and restart the particle animation.
   void enable() {
+    _disableGeneration++;
     _isEnabled = true;
     _cachedClipPath = null; // Invalidate cache
     _startParticleAnimationIfNeeded();
@@ -336,6 +359,7 @@ class SpoilerController extends ChangeNotifier {
 
   /// Turn off the spoiler effect: fade from 1→0, then stop the animation entirely.
   void disable() {
+    final generation = ++_disableGeneration;
     if (_config.fadeConfig == null) {
       // If fade is disabled, just stop everything now.
       _stopAll();
@@ -344,7 +368,12 @@ class SpoilerController extends ChangeNotifier {
       if (future == null) {
         _stopAll();
       } else {
-        future.whenCompleteOrCancel(() => _stopAll());
+        // If enable() runs before the reverse completes, it cancels this
+        // future — whenCompleteOrCancel still fires, so gate on the
+        // generation to avoid stopping the re-enabled spoiler.
+        future.whenCompleteOrCancel(() {
+          if (generation == _disableGeneration) _stopAll();
+        });
       }
     }
   }

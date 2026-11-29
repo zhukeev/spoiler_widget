@@ -19,12 +19,19 @@ import 'package:spoiler_widget/models/widget_spoiler_config.dart';
 ///
 /// The frequency and concurrency of waves is governed by:
 ///  - A periodic timer firing every second (by default).
-///  - Randomized delayed timers for each wave (up to 3 per second).
+///  - [ParticleConfig.maxWaveCount] randomized delayed timers per second.
+///  - [ParticleConfig.maxWaveRadius] bounding each wave (0 = auto).
 ///  - [WidgetSpoilerConfig.maxActiveWaves] limiting simultaneous waves.
 class SpoilerSpotsController extends SpoilerController {
   // ---------------------------------------------------------------------------
   // Fields
   // ---------------------------------------------------------------------------
+
+  /// Upper bound for the randomized delay before each scheduled wave fires.
+  static const int _maxWaveDelayMs = 3000;
+
+  /// Duration of one wave animation.
+  static const Duration _waveDuration = Duration(seconds: 3);
 
   /// Random generator for wave timings, offsets, radii, etc.
   final Random _random = Random(ParticleSpoilerDrawer.debugRandomSeed);
@@ -75,10 +82,9 @@ class SpoilerSpotsController extends SpoilerController {
     // Cancel any existing timer to avoid duplicates.
     _periodicWaveTimer?.cancel();
 
-    // Every second, schedule three waves with random delays.
+    // Every second, schedule up to maxWaveCount waves with random delays.
     _periodicWaveTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      // Attempt to schedule 3 waves in quick succession:
-      for (int i = 0; i < 3; i++) {
+      for (int i = 0; i < _config.particleConfig.maxWaveCount; i++) {
         _scheduleRandomWave();
       }
     });
@@ -94,7 +100,7 @@ class SpoilerSpotsController extends SpoilerController {
   void _scheduleRandomWave() {
     if (!isEnabled) return; // skip if spoiler is disabled
 
-    final delay = Duration(milliseconds: _random.nextInt(3000));
+    final delay = Duration(milliseconds: _random.nextInt(_maxWaveDelayMs));
     late Timer waveTimer;
 
     waveTimer = Timer(delay, () {
@@ -118,12 +124,16 @@ class SpoilerSpotsController extends SpoilerController {
     // Enforce max wave concurrency.
     if (_activeWaves.length >= _config.maxActiveWaves) return;
 
-    // Determine wave radius
-    final maxRadius = spoilerBounds.shortestSide ~/ 4;
-    if (maxRadius == 0) {
+    // Determine wave radius — ParticleConfig.maxWaveRadius wins; 0 means
+    // "auto" (a quarter of the bounds' shortest side, the historical default).
+    final configuredRadius = _config.particleConfig.maxWaveRadius;
+    final maxRadius = configuredRadius > 0
+        ? configuredRadius
+        : spoilerBounds.shortestSide / 4;
+    if (maxRadius <= 0) {
       return;
     }
-    final waveRadius = _random.nextInt(maxRadius).toDouble();
+    final waveRadius = _random.nextDouble() * maxRadius;
 
     // Pick a random wave origin
     final waveOrigin = spoilerBounds.randomOffset(_random);
@@ -193,7 +203,7 @@ class SpoilerSpotsController extends SpoilerController {
 
     // Create a dedicated controller for this wave
     final waveCtrl = AnimationController(
-      duration: const Duration(seconds: 3),
+      duration: _waveDuration,
       vsync: tickerProvider,
     );
     final activeWave = _ActiveWave(

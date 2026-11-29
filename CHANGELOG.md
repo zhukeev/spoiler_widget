@@ -16,6 +16,14 @@
   * `ShaderConfig.particles()` now accepts an optional `customShaderPath` override so a modified copy of the bundled shader (e.g. a sampler-free variant for iOS Simulator, where runtime-effect samplers are unsupported) can reuse the same uniform layout.
   * Added `debugForcedParticleBackend` for benchmarking/testing — forces the particle drawer to atlas or vector regardless of the eligibility policy.
   * Added experimental `VerticesSpoilerDrawer` (`ParticleRenderBackend.vertices`) — draws every particle as an octagon fan in a single `drawVertices` call with per-vertex RGBA (opaque center → transparent rim gives a soft radial disc and avoids blend seams on shared triangle edges). Debug-forced only; on iPhone 17 Pro (120Hz, profile) raster avg 1.07ms vs vector 1.53ms, still behind atlas (0.86ms).
+* **Fixed (particle physics audit):**
+  * `SpoilerSpotsController.toggle` no longer respawns every particle and rebuilds spawn point pools on each enable — re-init now only runs when the path, `particleConfig`, or drawer actually changed.
+  * `enable()` during a fade-out no longer leaves the spoiler stuck disabled (a pending `_stopAll` from the cancelled reverse is now invalidated).
+  * `ParticleConfig.maxWaveRadius` and `maxWaveCount` are now honored by `SpoilerSpotsController` (`0` radius = auto); previously only the shader path read them.
+  * Angle jitter now scales with `sqrt(dt)` — random-walk diffusion was ~1.4× faster at 120Hz than at 60Hz.
+  * Particle move no longer allocates a `Color` per particle per frame (draw alpha derives from `life`), and one move = one `copyWith` (was two).
+  * Spawned particles start with life ≥ 0.2 (below 0.1 they'd be respawned on their first tick).
+  * Deprecated `PathX.getRandomPoint` (unbounded rejection sampling) — internal spawning uses pre-validated pools.
 * **Dev tools:**
   * Added a frame-metrics benchmark harness to the example app (`example/lib/benchmark/`): rolling `FrameTiming` stats on the benchmark page, a recordable 10s session (stress-test burst, rebuild/wave counters), and JSON report export (clipboard + file). Baseline report checked in at `example/benchmark/baseline_v1.1.0_ios_sim_debug.json`.
 
