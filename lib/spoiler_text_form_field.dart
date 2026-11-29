@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:spoiler_widget/models/spoiler_configs.dart';
 
 import 'package:spoiler_widget/models/spoiler_controller.dart';
@@ -7,21 +8,148 @@ import 'package:spoiler_widget/models/spoiler_range_set.dart';
 import 'package:spoiler_widget/spoiler_editing_controller.dart';
 import 'package:spoiler_widget/widgets/spoiler_render_object.dart';
 
-/// Wraps a text field to apply spoiler masking to the selected text while
+/// A drop-in [TextField] replacement with built-in spoiler masking.
+///
+/// Pass a [SpoilerEditingController] — it owns the mask, hides the masked
+/// glyphs, provides the "Spoiler"/"Unspoiler" context-menu items, and
+/// handles tap-to-reveal. Everything else behaves like a normal field.
+///
+/// ```dart
+/// final controller = SpoilerEditingController(text: 'Secret');
+/// SpoilerTextField(
+///   controller: controller,
+///   spoilerConfig: SpoilerConfig(isEnabled: true),
+///   decoration: InputDecoration(...),
+/// )
+/// ```
+class SpoilerTextField extends StatelessWidget {
+  const SpoilerTextField({
+    super.key,
+    required this.controller,
+    required this.spoilerConfig,
+    this.spoilerLabelBuilder,
+    this.unspoilerLabelBuilder,
+    this.onRangesChanged,
+    this.decoration,
+    this.style,
+    this.focusNode,
+    this.keyboardType,
+    this.textInputAction,
+    this.textCapitalization = TextCapitalization.none,
+    this.textAlign = TextAlign.start,
+    this.autofocus = false,
+    this.readOnly = false,
+    this.obscureText = false,
+    this.obscuringCharacter = '•',
+    this.maxLines = 1,
+    this.minLines,
+    this.expands = false,
+    this.maxLength,
+    this.onChanged,
+    this.onSubmitted,
+    this.onTap,
+    this.enabled,
+    this.cursorColor,
+    this.inputFormatters,
+  });
+
+  /// The field's editing controller — must be a [SpoilerEditingController]
+  /// so the mask tracks edits and masked spans render transparent.
+  final SpoilerEditingController controller;
+
+  /// Configuration controlling particles, fade, and gesture behavior.
+  final SpoilerConfig spoilerConfig;
+
+  /// Optional label builder for the "Spoiler" context menu item.
+  final String Function()? spoilerLabelBuilder;
+
+  /// Optional label builder for the "Unspoiler" context menu item.
+  final String Function()? unspoilerLabelBuilder;
+
+  /// Called whenever the mask changes — menu additions/removals and
+  /// edit-driven range adjustments alike.
+  final ValueChanged<SpoilerRangeSet>? onRangesChanged;
+
+  // ------------------------------------------------------------------
+  // Standard TextField parameters, forwarded.
+  // ------------------------------------------------------------------
+  final InputDecoration? decoration;
+  final TextStyle? style;
+  final FocusNode? focusNode;
+  final TextInputType? keyboardType;
+  final TextInputAction? textInputAction;
+  final TextCapitalization textCapitalization;
+  final TextAlign textAlign;
+  final bool autofocus;
+  final bool readOnly;
+  final bool obscureText;
+  final String obscuringCharacter;
+  final int? maxLines;
+  final int? minLines;
+  final bool expands;
+  final int? maxLength;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final GestureTapCallback? onTap;
+  final bool? enabled;
+  final Color? cursorColor;
+  final List<TextInputFormatter>? inputFormatters;
+
+  @override
+  Widget build(BuildContext context) {
+    return SpoilerTextFieldWrapper(
+      config: spoilerConfig,
+      controller: controller,
+      spoilerLabelBuilder: spoilerLabelBuilder,
+      unspoilerLabelBuilder: unspoilerLabelBuilder,
+      onRangesChanged: onRangesChanged,
+      builder: (context, contextMenuBuilder) => TextField(
+        controller: controller,
+        contextMenuBuilder: contextMenuBuilder,
+        decoration: decoration,
+        style: style,
+        focusNode: focusNode,
+        keyboardType: keyboardType,
+        textInputAction: textInputAction,
+        textCapitalization: textCapitalization,
+        textAlign: textAlign,
+        autofocus: autofocus,
+        readOnly: readOnly,
+        obscureText: obscureText,
+        obscuringCharacter: obscuringCharacter,
+        maxLines: obscureText ? 1 : maxLines,
+        minLines: minLines,
+        expands: expands,
+        maxLength: maxLength,
+        onChanged: onChanged,
+        onSubmitted: onSubmitted,
+        onTap: onTap,
+        enabled: enabled,
+        cursorColor: cursorColor,
+        inputFormatters: inputFormatters,
+      ),
+    );
+  }
+}
+
+/// Wraps a text field to apply spoiler masking to ranges of its text while
 /// preserving the native context menu and cursor behavior.
 ///
-/// The mask is a [SpoilerRangeSet] — a set of text ranges. "Spoiler" in the
-/// context menu adds the current selection; "Unspoiler" (shown when the
-/// selection overlaps masked text) removes it. Pass [controller] — or rely
-/// on the controller captured when the menu is used — and the mask keeps
-/// covering the same characters through edits via [SpoilerRangeSet.adjustForEdit].
+/// All spoiler state and behavior lives in [controller] — a
+/// [SpoilerEditingController] owns the [SpoilerRangeSet] mask, adjusts it on
+/// every text edit, hides masked glyphs via `buildTextSpan`, and exposes the
+/// context-menu items and tap-toggle. This widget only supplies the visual
+/// plumbing: a [SpoilerController], the render object, and pointer events.
+///
+/// "Spoiler" in the context menu adds the current selection; "Unspoiler"
+/// (shown when the selection overlaps masked text) removes it. A short tap
+/// on masked text toggles the reveal; long-press keeps selection behavior.
 class SpoilerTextFieldWrapper extends StatefulWidget {
   const SpoilerTextFieldWrapper({
     super.key,
     required this.builder,
     required this.config,
-    this.controller,
-    this.initialRanges = const SpoilerRangeSet.empty(),
+    required this.controller,
     this.spoilerLabelBuilder,
     this.unspoilerLabelBuilder,
     this.onRangesChanged,
@@ -30,14 +158,9 @@ class SpoilerTextFieldWrapper extends StatefulWidget {
   /// Configuration controlling particles, fade, and gesture behavior.
   final SpoilerConfig config;
 
-  /// The field's [TextEditingController]. When provided (or captured from
-  /// the editable on first menu use), text edits adjust the mask ranges so
-  /// they keep covering the same characters.
-  final TextEditingController? controller;
-
-  /// Mask applied before any user interaction. [SpoilerRangeSet.all] covers
-  /// the whole document and disables the context-menu items.
-  final SpoilerRangeSet initialRanges;
+  /// The field's [SpoilerEditingController] — must be the same instance the
+  /// inner editable uses, so the mask tracks edits and hides masked spans.
+  final SpoilerEditingController controller;
 
   /// Optional label builder for the "Spoiler" context menu item.
   final String Function()? spoilerLabelBuilder;
@@ -68,34 +191,21 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
   );
 
   /// Exposes the internal [SpoilerController] for tests — production code
-  /// should interact with the mask via [controller] instead.
+  /// should interact with the mask via [SpoilerTextFieldWrapper.controller].
   @visibleForTesting
   SpoilerController get spoilerController => _spoilerController;
 
-  /// Local fallback when the field uses a plain [TextEditingController] —
-  /// with a [SpoilerEditingController] the mask lives in the controller.
-  late SpoilerRangeSet _localMask = widget.initialRanges;
-
-  /// The mask the last rebuild/report used — dedupes notifications.
+  /// The mask the last rebuild reported — dedupes controller notifications
+  /// (which also fire for plain text edits and [isRevealed] flips).
   SpoilerRangeSet _seenMask = const SpoilerRangeSet.empty();
-
-  TextEditingController? _listenedController;
-  TextEditingValue? _lastValue;
-
-  /// Effective mask: controller-owned for [SpoilerEditingController],
-  /// wrapper-side otherwise.
-  SpoilerRangeSet get _mask {
-    final c = _listenedController;
-    if (c is SpoilerEditingController) return c.mask;
-    return _localMask;
-  }
 
   @override
   void initState() {
     super.initState();
-    _spoilerController.addListener(_syncRevealed);
-    _attachController(widget.controller);
-    _seenMask = _mask;
+    _seenMask = widget.controller.mask;
+    widget.controller
+      ..attachSpoiler(_spoilerController)
+      ..addListener(_onControllerChanged);
   }
 
   @override
@@ -109,152 +219,36 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
       _spoilerController.updateConfiguration(widget.config);
     }
     if (!identical(oldWidget.controller, widget.controller)) {
-      _attachController(widget.controller);
-    }
-    if (oldWidget.initialRanges != widget.initialRanges &&
-        _mask == oldWidget.initialRanges) {
-      _setMask(widget.initialRanges);
-    }
-  }
-
-  void _attachController(TextEditingController? controller) {
-    if (identical(_listenedController, controller)) return;
-    _listenedController?.removeListener(_onTextChanged);
-    _listenedController = controller;
-    _lastValue = controller?.value;
-    controller?.addListener(_onTextChanged);
-
-    // Seed a controller-owned mask from initialRanges — only when the
-    // controller doesn't already carry one.
-    if (controller is SpoilerEditingController &&
-        controller.mask.isEmpty &&
-        widget.initialRanges.isNotEmpty) {
-      controller.mask = widget.initialRanges;
-    }
-    _seenMask = _mask;
-  }
-
-  /// The menu callback is the wrapper's only channel to the editable —
-  /// capture its controller there so edit tracking works even when no
-  /// explicit [SpoilerTextFieldWrapper.controller] was provided.
-  void _captureController(EditableTextState editableTextState) {
-    final controller = editableTextState.widget.controller;
-    if (identical(_listenedController, controller)) return;
-    _attachController(controller);
-  }
-
-  void _onTextChanged() {
-    final controller = _listenedController;
-    if (controller == null) return;
-
-    if (controller is SpoilerEditingController) {
-      // Mask adjustments already happened inside `set value` — only react
-      // when the mask itself changed (edit-driven shifts).
-      final next = controller.mask;
-      if (next == _seenMask) return;
-      _seenMask = next;
-      setState(() {});
-      widget.onRangesChanged?.call(next);
-      if (next.isEmpty && _spoilerController.isEnabled) {
-        _spoilerController.disable();
-      }
-      _syncRevealed();
-      return;
-    }
-
-    final next = controller.value;
-    final prev = _lastValue;
-    _lastValue = next;
-    if (prev == null) return;
-
-    final adjusted = _localMask.adjustForEdit(prev, next);
-    if (!identical(adjusted, _localMask) && adjusted != _localMask) {
-      _localMask = adjusted;
-      _seenMask = adjusted;
-      setState(() {});
-      widget.onRangesChanged?.call(adjusted);
-      if (adjusted.isEmpty && _spoilerController.isEnabled) {
-        _spoilerController.disable();
-      }
-      _syncRevealed();
+      oldWidget.controller
+        ..detachSpoiler(_spoilerController)
+        ..removeListener(_onControllerChanged);
+      _seenMask = widget.controller.mask;
+      widget.controller
+        ..attachSpoiler(_spoilerController)
+        ..addListener(_onControllerChanged);
     }
   }
 
-  void _setMask(SpoilerRangeSet next) {
+  /// The controller notifies on every text edit and reveal-state flip —
+  /// only rebuild (and report) when the mask itself changed.
+  void _onControllerChanged() {
+    final next = widget.controller.mask;
+    if (next == _seenMask) return;
     _seenMask = next;
-    final c = _listenedController;
-    if (c is SpoilerEditingController) {
-      c.mask = next; // notifies → _onTextChanged sees _seenMask, skips
-    } else {
-      _localMask = next;
-    }
     setState(() {});
     widget.onRangesChanged?.call(next);
   }
 
-  /// Keeps [SpoilerEditingController.isRevealed] aligned with the spoiler
-  /// runtime state — masked spans render normally until the mask fully
-  /// covers its region, so the circle transition visibly sweeps the text
-  /// away instead of spans going transparent all at once.
-  void _syncRevealed() {
-    final c = _listenedController;
-    if (c is SpoilerEditingController) {
-      c.isRevealed =
-          !_spoilerController.isEnabled || _spoilerController.isTransitioning;
-    }
-  }
-
   EditableTextContextMenuBuilder _buildContextMenu() {
     return (context, editableTextState) {
-      final value = editableTextState.textEditingValue;
-      final selection = value.selection;
-
       final items = editableTextState.contextMenuButtonItems.toList();
-
-      // coversAll: everything is already masked — no useful menu items.
-      if (selection.isValid && !selection.isCollapsed && !_mask.coversAll) {
-        items.add(
-          ContextMenuButtonItem(
-            label: widget.spoilerLabelBuilder?.call() ?? 'Spoiler',
-            onPressed: () {
-              _captureController(editableTextState);
-              editableTextState.hideToolbar();
-              editableTextState.userUpdateTextEditingValue(
-                value.copyWith(
-                  selection: TextSelection.collapsed(
-                    offset: value.selection.extentOffset,
-                  ),
-                ),
-                SelectionChangedCause.toolbar,
-              );
-
-              _setMask(_mask.add(value.selection));
-              _spoilerController.enable();
-              _syncRevealed();
-            },
-          ),
-        );
-
-        if (_mask.intersects(value.selection)) {
-          items.add(
-            ContextMenuButtonItem(
-              label: widget.unspoilerLabelBuilder?.call() ?? 'Unspoiler',
-              onPressed: () {
-                _captureController(editableTextState);
-                editableTextState.hideToolbar();
-
-                final next = _mask.remove(value.selection);
-                _setMask(next);
-                if (next.isEmpty) {
-                  _spoilerController.disable();
-                }
-                _syncRevealed();
-              },
-            ),
-          );
-        }
-      }
-
+      items.addAll(
+        widget.controller.spoilerMenuItems(
+          editableTextState,
+          spoilerLabelBuilder: widget.spoilerLabelBuilder,
+          unspoilerLabelBuilder: widget.unspoilerLabelBuilder,
+        ),
+      );
       return AdaptiveTextSelectionToolbar.buttonItems(
         anchors: editableTextState.contextMenuAnchors,
         buttonItems: items,
@@ -270,7 +264,7 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
   Duration _pressTime = Duration.zero;
 
   void _onPointerDown(PointerDownEvent event) {
-    if (_mask.isEmpty) return;
+    if (widget.controller.mask.isEmpty) return;
     _pressPosition = event.localPosition;
     _pressTime = event.timeStamp;
   }
@@ -291,8 +285,8 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
     final isTap =
         event.timeStamp - _pressTime < kLongPressTimeout &&
         (event.localPosition - down).distance <= kTouchSlop;
-    if (isTap && _spoilerController.toggle(down)) {
-      _syncRevealed();
+    if (isTap) {
+      widget.controller.toggle(down);
     }
   }
 
@@ -300,8 +294,9 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
 
   @override
   void dispose() {
-    _listenedController?.removeListener(_onTextChanged);
-    _spoilerController.removeListener(_syncRevealed);
+    widget.controller
+      ..detachSpoiler(_spoilerController)
+      ..removeListener(_onControllerChanged);
     _spoilerController.dispose();
     super.dispose();
   }
@@ -313,6 +308,7 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
       listenable: _spoilerController,
       child: child,
       builder: (context, _) {
+        final mask = widget.controller.mask;
         final spoiler = SpoilerRenderObjectWidget(
           repaintListenable: _spoilerController.repaintListenable,
           onPaint: (canvas, size) {
@@ -320,7 +316,7 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
               _spoilerController.drawParticles(canvas);
             }
           },
-          textRanges: _mask.coversAll ? null : _mask.ranges,
+          textRanges: mask.coversAll ? null : mask.ranges,
           onClipPath: (size) =>
               _spoilerController.createSplashPathMaskClipper(size),
           onInit: (rects) {
