@@ -1,5 +1,3 @@
-// ignore_for_file: override_on_non_overriding_member
-
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
@@ -8,7 +6,6 @@ import 'package:flutter/widgets.dart';
 import 'canvas_callback_painter.dart';
 import 'package:spoiler_widget/utils/spoiler_path_builder.dart';
 import 'package:spoiler_widget/utils/text_layout_client.dart';
-import 'spoiler_canvas.dart';
 
 /// Render object widget that paints a child while exposing hook points
 /// for clipping, particle painting, and rectangle collection.
@@ -286,9 +283,7 @@ class RenderSpoiler extends RenderProxyBox {
           offset,
           paintBounds.shift(offset),
           clipPath,
-          (c, o) {
-            _paintOverlayContent(c, o);
-          },
+          _paintOverlayContent,
         );
       } else {
         _paintOverlayContent(context, offset);
@@ -297,63 +292,39 @@ class RenderSpoiler extends RenderProxyBox {
       return;
     }
 
-    void paintSpoilerLayer(PaintingContext layerContext, Offset layerOffset) {
-      final spoilerContext = layerContext is SpoilerPaintingContext
-          ? layerContext
-          : SpoilerPaintingContext(
-              layer: layer!,
-              estimatedBounds: paintBounds.shift(layerOffset),
-              calculateRects: _rectsDirty,
-            );
+    final particleClipPath = _particleClipPath;
+    final canvas = context.canvas;
 
-      final particleClipPath = _particleClipPath;
-
-      void paintParticlesIfAny(PaintCallback? callback) {
-        if (callback == null) return;
-        if (particleClipPath != null) {
-          spoilerContext.pushClipPath(
-            needsCompositing,
-            layerOffset,
-            paintBounds.shift(layerOffset),
-            particleClipPath,
-            (c, o) {
-              _drawParticles(c, o, callback);
-            },
-          );
-        } else {
-          _drawParticles(spoilerContext, layerOffset, callback);
-        }
-      }
-
-      paintParticlesIfAny(_onPaint);
-
-      if (clipPath != null) {
-        spoilerContext.pushClipPath(
-          needsCompositing,
-          layerOffset,
-          paintBounds.shift(layerOffset),
-          clipPath,
-          (c, o) {
-            _paintChildWithFilter(c, o);
-          },
-        );
-      } else {
-        _paintChildWithFilter(spoilerContext, layerOffset);
-      }
-
-      paintParticlesIfAny(_onAfterPaint);
+    // Particles are pure canvas draws — a canvas clip suffices; only the
+    // child subtree (which may contain composited descendants) needs a real
+    // ClipPathLayer via pushClipPath.
+    void paintParticlesIfAny(PaintCallback? callback) {
+      if (callback == null) return;
+      canvas
+        ..save()
+        ..translate(offset.dx, offset.dy);
+      if (particleClipPath != null) canvas.clipPath(particleClipPath);
+      callback(canvas, size);
+      canvas.restore();
     }
 
-    final rootSpoilerContext = SpoilerPaintingContext(
-      layer: layer!,
-      estimatedBounds: paintBounds.shift(offset),
-      calculateRects: _rectsDirty,
-    );
+    paintParticlesIfAny(_onPaint);
 
-    paintSpoilerLayer(rootSpoilerContext, offset);
+    if (clipPath != null) {
+      context.pushClipPath(
+        needsCompositing,
+        offset,
+        paintBounds.shift(offset),
+        clipPath,
+        (c, o) {
+          _paintChildWithFilter(c, o);
+        },
+      );
+    } else {
+      _paintChildWithFilter(context, offset);
+    }
 
-    // ignore: invalid_use_of_protected_member
-    rootSpoilerContext.stopRecordingIfNeeded();
+    paintParticlesIfAny(_onAfterPaint);
 
     _syncEditableOffsets(visitedOffsets);
   }
@@ -593,4 +564,49 @@ class RenderSpoiler extends RenderProxyBox {
       _onInit?.call(rects);
     }
   }
+}
+
+/// Compensates for scroll offsets when mapping editable text boxes into
+/// spoiler-local coordinates.
+Offset editablePaintOffset(RenderEditable editable) {
+  // Use a stable reference: first glyph box vs caret at offset 0.
+  try {
+    final text = editable.plainText;
+    if (text.isNotEmpty) {
+      final caret = editable.getLocalRectForCaret(
+        const TextPosition(offset: 0),
+      );
+      final boxes = editable.getBoxesForSelection(
+        const TextSelection(baseOffset: 0, extentOffset: 1),
+      );
+      if (boxes.isNotEmpty) {
+        return caret.topLeft - boxes.first.toRect().topLeft;
+      }
+    }
+  } catch (_) {
+    // ignore and fall back
+  }
+
+  // Fallback to scroll-based approximation if caret metrics aren't available.
+  final pixels = editable.offset.pixels;
+  if (pixels == 0) return Offset.zero;
+  final isSingleLine = editable.maxLines == 1;
+  if (isSingleLine) {
+    return editable.textDirection == TextDirection.rtl
+        ? Offset(pixels, 0)
+        : Offset(-pixels, 0);
+  }
+  return Offset(0, -pixels);
+}
+
+Rect normalizeEditableRect(Rect rect, RenderEditable editable) {
+  final minHeight = editable.preferredLineHeight;
+  const double leftPadding =
+      2.0; // cover leading-side clipping (e.g., descenders at start)
+  return Rect.fromLTRB(
+    rect.left - leftPadding,
+    rect.top,
+    rect.right,
+    rect.top + minHeight,
+  );
 }
