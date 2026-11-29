@@ -532,11 +532,26 @@ class RenderSpoiler extends RenderProxyBox {
 
     if (ranges != null) {
       for (final range in ranges) {
+        // Ranges index the concatenation of editable texts in tree order —
+        // the same running-offset convention paragraphs use below. With a
+        // single editable this reduces to a local selection; applying the
+        // same offsets to every editable would mis-mask multi-field subtrees.
+        int editableOffset = 0;
         for (final editable in editables) {
-          appendEditable(
-            editable,
-            TextSelection(baseOffset: range.start, extentOffset: range.end),
-          );
+          final text = editable.plainText;
+          final length = text.length;
+          if (length == 0) continue;
+
+          final localStart = (range.start - editableOffset).clamp(0, length);
+          final localEnd = (range.end - editableOffset).clamp(0, length);
+          if (localStart < localEnd) {
+            appendEditable(
+              editable,
+              TextSelection(baseOffset: localStart, extentOffset: localEnd),
+            );
+          }
+          editableOffset += length;
+          if (editableOffset >= range.end) break;
         }
 
         int paragraphOffset = 0;

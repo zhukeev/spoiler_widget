@@ -1,7 +1,6 @@
 /// Public exports for spoiler widgets, overlays, and configuration models.
 library;
 
-export 'package:spoiler_widget/spoiler_text_widget.dart';
 export 'package:spoiler_widget/spoiler_text_wrapper.dart';
 export 'package:spoiler_widget/spoiler_text_form_field.dart';
 export 'package:spoiler_widget/spoiler_overlay_widget.dart';

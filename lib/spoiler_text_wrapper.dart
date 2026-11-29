@@ -35,10 +35,9 @@ class _SpoilerTextWrapperState extends State<SpoilerTextWrapper>
   void didUpdateWidget(covariant SpoilerTextWrapper oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    final configChanged = oldWidget.config != widget.config;
-    final childChanged = oldWidget.child != widget.child;
-
-    if (configChanged || childChanged) {
+    // Only the config drives a re-init — child subtree changes surface
+    // through the render object's rect collection → onInit instead.
+    if (oldWidget.config != widget.config) {
       _spoilerController.updateConfiguration(widget.config);
     }
   }
