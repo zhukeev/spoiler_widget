@@ -25,6 +25,30 @@ class SpoilerContext {
   final Rect spoilerBounds;
   final List<Rect> spoilerRects;
   final SpoilerConfig config;
+
+  /// Scalars compare by value; [spoilerRects] and [config] compare by
+  /// identity — callers hand in freshly-built collections/configs whenever
+  /// the contents change, so identity is both correct and cheaper than a
+  /// deep comparison per frame.
+  @override
+  bool operator ==(Object other) =>
+      other is SpoilerContext &&
+      other.isFading == isFading &&
+      other.fadeRadius == fadeRadius &&
+      other.fadeCenter == fadeCenter &&
+      other.spoilerBounds == spoilerBounds &&
+      identical(other.spoilerRects, spoilerRects) &&
+      identical(other.config, config);
+
+  @override
+  int get hashCode => Object.hash(
+    isFading,
+    fadeRadius,
+    fadeCenter,
+    spoilerBounds,
+    identityHashCode(spoilerRects),
+    identityHashCode(config),
+  );
 }
 
 /// Backend strategies for particle rendering:

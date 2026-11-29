@@ -629,24 +629,20 @@ class SpoilerController extends ChangeNotifier {
   void drawParticles(Canvas canvas) {
     // If particle updates aren't running, skip drawing
     if (_particleCtrl.status.isDismissed) return;
-    // Fallback? (or main draw now)
-    // Create context
-    var context = _drawContext;
-    if (context == null ||
-        context.isFading != isFading ||
-        context.fadeRadius != _fadeRadius ||
-        context.fadeCenter != _fadeCenter ||
-        context.spoilerBounds != _spoilerBounds ||
-        !identical(context.spoilerRects, _spoilerRects) ||
-        !identical(context.config, _config)) {
-      context = _drawContext = SpoilerContext(
-        isFading: isFading,
-        fadeRadius: _fadeRadius,
-        fadeCenter: _fadeCenter,
-        spoilerBounds: _spoilerBounds,
-        spoilerRects: _spoilerRects,
-        config: _config,
-      );
+    // Reused across drawParticles calls — SpoilerContext.== makes the
+    // rebuild happen only when an input actually changed.
+    var context = SpoilerContext(
+      isFading: isFading,
+      fadeRadius: _fadeRadius,
+      fadeCenter: _fadeCenter,
+      spoilerBounds: _spoilerBounds,
+      spoilerRects: _spoilerRects,
+      config: _config,
+    );
+    if (context == _drawContext) {
+      context = _drawContext!;
+    } else {
+      _drawContext = context;
     }
     try {
       _drawer.draw(canvas, context);

@@ -38,6 +38,12 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
 
   /// Text ranges to collect spoiler geometry for. `null` covers the whole
   /// subtree; an empty list covers nothing.
+  ///
+  /// Ranges address two parallel coordinate spaces at once: the
+  /// concatenation of editable texts (tree order) *and* the concatenation
+  /// of paragraph texts (tree order). Single-purpose subtrees (a field, or
+  /// static text) behave intuitively; a subtree mixing both would mask
+  /// matching offsets in each space.
   final List<TextRange>? textRanges;
 
   /// Fires when the spoiler's visuals advance (e.g. a particle animation
@@ -115,30 +121,19 @@ class RenderSpoiler extends RenderProxyBox {
 
   final Set<ViewportOffset> _listenedOffsets = <ViewportOffset>{};
 
-  List<RenderEditable> _findRenderEditables(
+  /// Walks [root] collecting render objects of type [T]. [offsets], when
+  /// given, additionally captures the [ViewportOffset] of every
+  /// [RenderEditable] found — scrolling editables invalidate rect caches.
+  List<T> _collectRenderObjects<T extends RenderObject>(
     RenderObject root, {
     Set<ViewportOffset>? offsets,
   }) {
-    final out = <RenderEditable>[];
+    final out = <T>[];
 
     void visit(RenderObject node) {
-      if (node is RenderEditable) {
-        out.add(node);
-        if (offsets != null) offsets.add(node.offset);
-      }
-      node.visitChildren(visit);
-    }
-
-    visit(root);
-    return out;
-  }
-
-  List<RenderParagraph> _findRenderParagraphs(RenderObject root) {
-    final out = <RenderParagraph>[];
-
-    void visit(RenderObject node) {
-      if (node is RenderParagraph) {
-        out.add(node);
+      if (node is T) out.add(node);
+      if (node is RenderEditable && offsets != null) {
+        offsets.add(node.offset);
       }
       node.visitChildren(visit);
     }
@@ -257,10 +252,10 @@ class RenderSpoiler extends RenderProxyBox {
     final childRo = child;
     final visited = <ViewportOffset>{};
     _cachedEditables = childRo != null
-        ? _findRenderEditables(childRo, offsets: visited)
+        ? _collectRenderObjects<RenderEditable>(childRo, offsets: visited)
         : const <RenderEditable>[];
     _cachedParagraphs = childRo != null
-        ? _findRenderParagraphs(childRo)
+        ? _collectRenderObjects<RenderParagraph>(childRo)
         : const <RenderParagraph>[];
     _cachedVisitedOffsets = visited;
     _subtreeScanValid = true;
