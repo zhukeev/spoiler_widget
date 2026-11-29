@@ -438,7 +438,7 @@ void main() {
     },
   );
 
-  testWidgets('long-press on the mask toggles reveal, taps do not', (
+  testWidgets('tap on the mask toggles reveal, long-press does not', (
     tester,
   ) async {
     final controller = SpoilerEditingController(text: 'Secret text');
@@ -496,28 +496,28 @@ void main() {
     await tester.pump();
     expect(spoiler.isEnabled, isTrue);
 
-    // A plain tap must not toggle — caret/focus behavior stays intact.
     // Press inside the masked region (spoiler bounds, mapped to global).
     final origin = tester.getTopLeft(find.byType(SpoilerTextFieldWrapper));
     final maskCenter = origin + spoiler.spoilerBounds.center;
-    await tester.tapAt(maskCenter);
-    await tester.pump(const Duration(milliseconds: 600));
-    expect(spoiler.isEnabled, isTrue);
-    expect(controller.isRevealed, isFalse);
 
-    // Long-press on the masked region reveals it.
-    final gesture = await tester.startGesture(maskCenter);
-    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    // A tap toggles the reveal.
+    await tester.tapAt(maskCenter);
+    await tester.pump();
     expect(spoiler.isEnabled, isFalse);
     expect(controller.isRevealed, isTrue);
-    await gesture.up();
-    await tester.pump();
 
-    // A second long-press re-enables the mask.
-    final gesture2 = await tester.startGesture(maskCenter);
+    // A second tap re-masks.
+    await tester.tapAt(maskCenter);
+    await tester.pump();
+    expect(spoiler.isEnabled, isTrue);
+    expect(controller.isRevealed, isFalse);
+
+    // A long-press stays reserved for selection — no toggle.
+    final gesture = await tester.startGesture(maskCenter);
     await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
     expect(spoiler.isEnabled, isTrue);
     expect(controller.isRevealed, isFalse);
-    await gesture2.up();
+    await gesture.up();
+    await tester.pump();
   });
 }

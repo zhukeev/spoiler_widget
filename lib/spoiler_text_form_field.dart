@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:spoiler_widget/models/spoiler_configs.dart';
@@ -264,34 +262,44 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
     };
   }
 
-  /// Long-press reveal state — detected manually with a timer so the
-  /// field's own inner long-press recognizer (word selection) can't steal
-  /// the gesture arena, and regular taps keep caret/focus behavior.
-  Timer? _revealTimer;
-  Offset _pressPosition = Offset.zero;
+  /// Tap-reveal state, tracked manually via pointer events: a toggle fires
+  /// on pointer-up when the press was short (tap) and didn't drag. A
+  /// competing GestureDetector would lose the arena to the field's own
+  /// recognizers; long-presses stay reserved for selection/context menu.
+  Offset? _pressPosition;
+  Duration _pressTime = Duration.zero;
 
   void _onPointerDown(PointerDownEvent event) {
     if (_mask.isEmpty) return;
     _pressPosition = event.localPosition;
-    _revealTimer?.cancel();
-    _revealTimer = Timer(kLongPressTimeout, () {
-      if (_spoilerController.toggle(_pressPosition)) {
-        _syncRevealed();
-      }
-    });
+    _pressTime = event.timeStamp;
   }
 
   void _onPointerMove(PointerMoveEvent event) {
-    if ((event.localPosition - _pressPosition).distance > kTouchSlop) {
-      _revealTimer?.cancel();
+    final down = _pressPosition;
+    if (down != null && (event.localPosition - down).distance > kTouchSlop) {
+      _pressPosition = null;
     }
   }
 
-  void _cancelRevealTimer(PointerEvent _) => _revealTimer?.cancel();
+  void _onPointerUp(PointerUpEvent event) {
+    final down = _pressPosition;
+    _pressPosition = null;
+    if (down == null) return;
+    // Only a short press toggles — a long-press belongs to the field's
+    // selection/context-menu gestures.
+    final isTap =
+        event.timeStamp - _pressTime < kLongPressTimeout &&
+        (event.localPosition - down).distance <= kTouchSlop;
+    if (isTap && _spoilerController.toggle(down)) {
+      _syncRevealed();
+    }
+  }
+
+  void _onPointerCancel(PointerCancelEvent _) => _pressPosition = null;
 
   @override
   void dispose() {
-    _revealTimer?.cancel();
     _listenedController?.removeListener(_onTextChanged);
     _spoilerController.removeListener(_syncRevealed);
     _spoilerController.dispose();
@@ -334,8 +342,8 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
             behavior: HitTestBehavior.translucent,
             onPointerDown: _onPointerDown,
             onPointerMove: _onPointerMove,
-            onPointerUp: _cancelRevealTimer,
-            onPointerCancel: _cancelRevealTimer,
+            onPointerUp: _onPointerUp,
+            onPointerCancel: _onPointerCancel,
             child: spoiler,
           );
         }
