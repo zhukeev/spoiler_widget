@@ -267,7 +267,7 @@ class RenderSpoiler extends RenderProxyBox {
       _rectsDirty = false;
     }
 
-    final clipPath = _normalizeClipPath(_onClipPath?.call(size));
+    final clipPath = _resolveClipPath(size);
 
     if (_enableOverlay) {
       super.paint(context, offset);
@@ -306,14 +306,7 @@ class RenderSpoiler extends RenderProxyBox {
               calculateRects: _rectsDirty,
             );
 
-      Path? particleClipPath;
-      if (clipPath != null) {
-        particleClipPath = Path.combine(
-          PathOperation.difference,
-          Path()..addRect(Offset.zero & size),
-          clipPath,
-        );
-      }
+      final particleClipPath = _particleClipPath;
 
       void paintParticlesIfAny(PaintCallback? callback) {
         if (callback == null) return;
@@ -416,6 +409,32 @@ class RenderSpoiler extends RenderProxyBox {
     if (path == null) return null;
     final metrics = path.computeMetrics();
     return metrics.isEmpty ? null : path;
+  }
+
+  /// Clip-path resolution is cached by the source path's identity: a
+  /// controller that returns the same [Path] instance (its own cache hit)
+  /// also skips this normalize + combine work entirely.
+  Path? _clipSourcePath;
+  Size _clipSourceSize = Size.zero;
+  Path? _normalizedClipPath;
+  Path? _particleClipPath;
+
+  Path? _resolveClipPath(Size size) {
+    final source = _onClipPath?.call(size);
+    if (!identical(source, _clipSourcePath) || size != _clipSourceSize) {
+      _clipSourcePath = source;
+      _clipSourceSize = size;
+      _normalizedClipPath = _normalizeClipPath(source);
+      final normalized = _normalizedClipPath;
+      _particleClipPath = normalized == null
+          ? null
+          : Path.combine(
+              PathOperation.difference,
+              Path()..addRect(Offset.zero & size),
+              normalized,
+            );
+    }
+    return _normalizedClipPath;
   }
 
   void _syncEditableOffsets(Set<ViewportOffset> visited) {

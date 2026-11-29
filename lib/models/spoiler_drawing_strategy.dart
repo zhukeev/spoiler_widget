@@ -199,9 +199,11 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
     final spoilerBounds = context.spoilerBounds;
     final spoilerRects = context.spoilerRects;
     final config = context.config;
-    final bool isParticleShader = _isParticleShaderPath(
-      config.shaderConfig?.customShaderPath,
-    );
+    final shaderConfig = config.shaderConfig;
+    // An explicit usesSpriteSampler wins; otherwise infer from the filename.
+    final bool isParticleShader =
+        shaderConfig?.usesSpriteSampler ??
+        _isParticleShaderPath(shaderConfig?.customShaderPath);
     final CircleImage? sprite = isParticleShader
         ? _ensureSprite(config.particleConfig)
         : null;

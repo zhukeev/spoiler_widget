@@ -23,6 +23,11 @@ class _SpoilerOverlayState extends State<SpoilerOverlay>
   late SpoilerController _spoilerController;
   Rect _spoilerBounds = Rect.zero;
 
+  /// Steady-state clip for the enabled spoiler — rebuilt only on size change
+  /// so identity lets the render object skip its own clip work per paint.
+  Path? _fullRectClipPath;
+  Size _fullRectClipSize = Size.zero;
+
   @override
   void initState() {
     super.initState();
@@ -74,7 +79,11 @@ class _SpoilerOverlayState extends State<SpoilerOverlay>
           onAfterPaint: (canvas, size) => _onPaint(canvas, size),
           onClipPath: (size) {
             if (_spoilerController.isEnabled && !_spoilerController.isFading) {
-              return Path()..addRect(Offset.zero & size);
+              if (_fullRectClipPath == null || _fullRectClipSize != size) {
+                _fullRectClipSize = size;
+                _fullRectClipPath = Path()..addRect(Offset.zero & size);
+              }
+              return _fullRectClipPath!;
             }
 
             return _spoilerController.createClipPath(size);
