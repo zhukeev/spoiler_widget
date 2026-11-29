@@ -15,19 +15,6 @@ import 'package:example/benchmark/frame_metrics.dart';
 import 'package:example/benchmark/report_saver_stub.dart'
     if (dart.library.io) 'package:example/benchmark/report_saver_io.dart';
 
-/// `--dart-define=SPOILER_NOSPRITE_SHADER=true` (or `=1`): use the sampler-free
-/// fragment shader. Defaults to true in debug builds: runtime-effect samplers
-/// are unsupported in Impeller's interpreter runtime stage, which is what iOS
-/// uses for ALL debug builds — simulator AND on-device debug (the device debug
-/// embed runs the simarm64 engine flavor). Profile/release on a real device
-/// uses the Metal runtime stage, where the bundled sampler binds fine.
-const _kNoSpriteShader = String.fromEnvironment('SPOILER_NOSPRITE_SHADER');
-
-bool get _noSpriteShader =>
-    _kNoSpriteShader == 'true' ||
-    _kNoSpriteShader == '1' ||
-    (_kNoSpriteShader.isEmpty && kDebugMode);
-
 class SpoilerBenchmarkPage extends StatefulWidget {
   const SpoilerBenchmarkPage({super.key});
 
@@ -104,18 +91,11 @@ class _SpoilerBenchmarkPageState extends State<SpoilerBenchmarkPage>
       maxActiveWaves: _maxActiveWaves,
       isEnabled: true,
       enableGestureReveal: gestureReveal,
-      // The bundled particles.frag declares a sampler2D, which the engine
-      // can't bind on the iOS simulator ("missing sampler") — pass
-      // --dart-define=SPOILER_NOSPRITE_SHADER=true for sim runs. On physical
-      // devices the bundled shader with the sprite path runs as shipped.
-      // Read as String: bool.fromEnvironment only accepts 'true', so `=1`
-      // would silently fall back to the sprite variant and fail on sim.
+      // ShaderConfig.particles() defaults to the bundled sampler-free
+      // variant in debug builds (iOS debug can't bind runtime-effect
+      // samplers) and particles.frag elsewhere.
       shaderConfig: _backend == ParticleRenderBackend.shader
-          ? ShaderConfig.particles(
-              customShaderPath: _noSpriteShader
-                  ? 'shaders/particles_nosprite.frag'
-                  : 'packages/spoiler_widget/shaders/particles.frag',
-            )
+          ? ShaderConfig.particles()
           : null,
       particleConfig: ParticleConfig(
         density: _density,

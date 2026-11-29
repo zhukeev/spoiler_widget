@@ -161,8 +161,12 @@ class ShaderConfig {
   /// Default particle shader with sprite support.
   ///
   /// [customShaderPath] overrides the bundled asset path — useful for a
-  /// modified copy of `particles.frag` (e.g. a sampler-free variant where
-  /// runtime-effect samplers are unsupported, such as the iOS simulator).
+  /// modified copy of `particles.frag`. When null, debug builds default to
+  /// the bundled sampler-free variant `particles_nosprite.frag`: runtime-
+  /// effect samplers are unsupported in Impeller's interpreter runtime
+  /// stage, which iOS uses for every debug build — on-device debug included
+  /// (it runs the simarm64 engine flavor). Profile/release builds on real
+  /// devices use the Metal runtime stage and get `particles.frag`.
   /// [usesSpriteSampler] controls sprite-texture binding explicitly; leave
   /// it null to infer it from the shader filename.
   factory ShaderConfig.particles({
@@ -170,7 +174,10 @@ class ShaderConfig {
     bool? usesSpriteSampler,
   }) => ShaderConfig(
     customShaderPath:
-        customShaderPath ?? 'packages/spoiler_widget/shaders/particles.frag',
+        customShaderPath ??
+        (kDebugMode
+            ? 'packages/spoiler_widget/shaders/particles_nosprite.frag'
+            : 'packages/spoiler_widget/shaders/particles.frag'),
     usesSpriteSampler: usesSpriteSampler,
     onGetShaderUniforms: _particleUniforms,
   );

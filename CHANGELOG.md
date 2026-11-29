@@ -28,6 +28,7 @@
   * `SpoilerContext` and clip paths are reused across frames: `createClipPath` caches its intersect-combine keyed on fade inputs, the render object skips normalize/combine when the path instance is unchanged, and the overlay's rect clip is rebuilt only on size change.
 * **API:**
   * `ShaderConfig.usesSpriteSampler` explicitly controls sprite-texture binding — set `true` for a renamed copy of `particles.frag`, `false` for particles-style shaders with no sampler. When null, behavior is inferred from the filename as before.
+  * `ShaderConfig.particles()` now defaults to the bundled sampler-free `particles_nosprite.frag` in debug builds — runtime-effect samplers are unsupported in Impeller's interpreter runtime stage, which iOS uses for every debug build (simulator AND on-device debug; verified: the bundled shader failed with 'missing sampler' and silently fell back to the CPU drawer). Profile/release builds still get `particles.frag`. An explicit `customShaderPath` always wins.
 * **Dev tools:**
   * Added a frame-metrics benchmark harness to the example app (`example/lib/benchmark/`): rolling `FrameTiming` stats on the benchmark page, a recordable 10s session (stress-test burst, rebuild/wave counters), and JSON report export (clipboard + file). Baseline report checked in at `example/benchmark/baseline_v1.1.0_ios_sim_debug.json`.
 
