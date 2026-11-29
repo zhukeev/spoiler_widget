@@ -693,4 +693,86 @@ void main() {
     );
     expect(controller.mask.ranges.length, 2);
   });
+
+  testWidgets('tap during fade-out bounces the circle back to masked', (
+    tester,
+  ) async {
+    final controller = SpoilerEditingController(text: 'Secret text');
+    final focusNode = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focusNode.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SpoilerTextFieldWrapper(
+            config: SpoilerConfig(
+              isEnabled: true,
+              enableGestureReveal: true,
+              enableFadeAnimation: true,
+              particleConfig: const ParticleConfig(
+                density: 0.1,
+                speed: 0.0,
+                color: Colors.white,
+                maxParticleSize: 1.0,
+              ),
+            ),
+            controller: controller,
+            builder: (context, contextMenuBuilder) => TextField(
+              controller: controller,
+              focusNode: focusNode,
+              contextMenuBuilder: contextMenuBuilder,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    focusNode.requestFocus();
+    await tester.pump();
+
+    final state = tester.state<State<SpoilerTextFieldWrapper>>(
+      find.byType(SpoilerTextFieldWrapper),
+    );
+    final spoiler = (state as dynamic).spoilerController as SpoilerController;
+
+    final editable = tester.state<EditableTextState>(find.byType(EditableText));
+    editable.userUpdateTextEditingValue(
+      editable.textEditingValue.copyWith(
+        selection: const TextSelection(baseOffset: 0, extentOffset: 6),
+      ),
+      SelectionChangedCause.tap,
+    );
+    await tester.pump();
+    editable.showToolbar();
+    await tester.pump();
+    await tester.tap(find.text('Spoiler'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(spoiler.isEnabled, isTrue);
+    expect(spoiler.isFading, isFalse);
+
+    final origin = tester.getTopLeft(find.byType(SpoilerTextFieldWrapper));
+    final maskCenter = origin + spoiler.spoilerBounds.center;
+
+    // Tap → fade-out begins.
+    await tester.tapAt(maskCenter);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(spoiler.isFading, isTrue);
+    expect(spoiler.isRevealing, isTrue);
+
+    // Tap again mid-reverse — the circle must bounce back toward masked
+    // instead of being dropped or continuing the reveal.
+    await tester.tapAt(maskCenter);
+    await tester.pump();
+    expect(spoiler.isEnabled, isTrue);
+    expect(spoiler.isRevealing, isFalse, reason: 'direction must flip upward');
+
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(spoiler.isEnabled, isTrue);
+    expect(spoiler.isFading, isFalse);
+    expect(controller.isRevealed, isFalse);
+  });
 }

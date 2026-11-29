@@ -47,6 +47,13 @@
   * `enable()` on an already-enabled spoiler no longer restarts the reveal sweep from radius 0 — adding a second mask range via "Spoiler" covers it instantly instead of re-transitioning the whole mask.
   * Particle re-init now keys on covered-rect content instead of path object identity — `updateConfiguration` (and any parent rebuild) no longer triggers a spurious respawn + point-pool rebuild.
   * Particle count is capped at 20k per path — large masked regions at high density could previously allocate ~10⁵–10⁶ particle objects moved per frame.
+  * `SpoilerController.toggle` now flips direction mid-fade — a tap during the reveal fade-out bounces the circle back toward masked (and vice versa) instead of dropping the tap for the ~300ms transition window.
+  * `SpoilerEditingController.isEnabled` renamed to `isMasking` — clearer semantics: "the mask is actively hidden" (particles attached) vs config `isEnabled` flags.
+  * `SpoilerEditingController.isRevealed` now fails closed until the spoiler is initialized — masked spans no longer flash visible for one frame at startup for `mask:`-seeded controllers.
+  * `textRanges` now index the concatenation of all `EditableText` texts in the subtree (running-offset, same convention as paragraphs) — the same offsets are no longer applied to every editable in multi-field subtrees.
+  * Removed deprecated `SpoilerText` (use `SpoilerTextWrapper`).
+  * `maskedStyle` doc now covers the censor-bar variant (`color: transparent, backgroundColor: black`) and notes the a11y boundary: masking is visual — the model text remains in `TextEditingValue`, so screen readers/copy still expose it (the framework can't partially mask EditableText semantics).
+  * Dropped the always-true `childChanged` re-init condition in the field and text wrappers — config changes are the only `updateConfiguration` trigger now.
   * `SpoilerEditingController.isRevealed` lets masked spans render normally while the spoiler is revealed — transparent `maskedStyle` is a mask-state property, not an enabled-state one, so revealed text now actually reappears. Masked spans also stay visible through the reveal sweep so the growing circle visibly wipes text away; they go transparent once the sweep completes.
   * `SpoilerTextFieldWrapper` toggles reveal on tap via a manual press-duration check in its `Listener` — taps on the mask toggle, long-press keeps the field's native selection/context-menu behavior. (A `GestureDetector` recognizer can't be used: the field's inner recognizers register first and win the arena.)
 * **Internals:**

@@ -509,16 +509,20 @@ class SpoilerController extends ChangeNotifier {
 
   /// Toggle the spoiler effect on/off. Optional [fadeOffset] for the radial center.
   bool toggle(Offset fadeOffset) {
-    // If we’re mid-fade, skip to avoid partial toggles.
-    if ((_config.fadeConfig != null && isFading) ||
-        !_spoilerPath.contains(fadeOffset)) {
+    // Mid-fade taps are allowed: reversing direction continues the circle
+    // from the current radius in both directions (forward↔reverse), so the
+    // toggle stays responsive through the ~300ms transition.
+    if (!_spoilerPath.contains(fadeOffset)) {
       return false;
     }
 
     // Record the offset from which the radial fade expands.
     setFadeCenter(fadeOffset);
 
-    _onEnabledChanged(!_isEnabled);
+    // Flip the *destination*, not the flag: while a reveal fade-out is
+    // mid-flight (_isEnabled is still true) a tap should bounce the circle
+    // back toward masked, not re-run disable().
+    _onEnabledChanged(isRevealing || !_isEnabled);
 
     return true;
   }

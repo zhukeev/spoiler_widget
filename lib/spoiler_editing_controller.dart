@@ -28,8 +28,15 @@ class SpoilerEditingController extends TextEditingController {
   }) : _mask = mask;
 
   /// Style applied to masked segments. Must keep the text metrics unchanged
-  /// (color-only variants) — layout, caret and selection geometry stay
-  /// identical to the unmasked field.
+  /// (color/background-only variants) — layout, caret and selection
+  /// geometry stay identical to the unmasked field. For a "censor bar"
+  /// look instead of invisible glyphs, use e.g.
+  /// `TextStyle(color: Colors.transparent, backgroundColor: Colors.black)`.
+  ///
+  /// Note: this is a *visual* mask — the real text remains in
+  /// [TextEditingValue], so screen readers and select-all/copy still
+  /// expose it. Framework semantics can't partially mask an EditableText;
+  /// treat spoiler masking as a visual effect, not a security control.
   final TextStyle maskedStyle;
 
   SpoilerRangeSet _mask;
@@ -68,9 +75,13 @@ class SpoilerEditingController extends TextEditingController {
 
   void _onSpoilerChanged() {
     final spoiler = _spoiler;
-    isRevealed = spoiler == null
-        ? false
-        : !spoiler.isEnabled || spoiler.isTransitioning;
+    // Fail closed: while the spoiler is missing or not yet initialized we
+    // can't know whether the mask is covered, so masked spans stay hidden
+    // (prevents a one-frame text flash on startup for seeded masks).
+    isRevealed =
+        spoiler != null &&
+        spoiler.isInitialized &&
+        (!spoiler.isEnabled || spoiler.isTransitioning);
   }
 
   @override
@@ -80,8 +91,9 @@ class SpoilerEditingController extends TextEditingController {
     super.dispose();
   }
 
-  /// Whether the spoiler particles are currently covering the mask.
-  bool get isEnabled => _spoiler?.isEnabled ?? _mask.isNotEmpty;
+  /// Whether the mask is actively hidden by the spoiler — particles
+  /// covering it when attached, or (before attachment) simply masked.
+  bool get isMasking => _spoiler?.isEnabled ?? _mask.isNotEmpty;
 
   /// Whether the circular mask transition is animating or armed.
   bool get isTransitioning => _spoiler?.isTransitioning ?? false;
