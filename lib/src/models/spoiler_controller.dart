@@ -274,20 +274,59 @@ class SpoilerController extends ChangeNotifier {
     )..addListener(_onParticleFrameTick);
   }
 
+  /// True after the first [initializeParticles] — distinguishes initial
+  /// setup (where [SpoilerConfig.isEnabled] applies) from rect refreshes
+  /// (where runtime state owns the flag).
+  bool _hasInitialized = false;
+
   /// Initializes the particle system with necessary bounds and configuration.
   ///
   /// [path]: The area where particles can exist (e.g. text outlines).
   /// [config]: Configuration for speed, density, color, etc.
   /// [rects]: Optional explicit list of rectangles (e.g. for individual words).
   ///          If provided, this is preferred for shader rendering to ensure precise per-rect shapes.
+  ///
+  /// [SpoilerConfig.isEnabled] is authoritative only at first init — and
+  /// only until a runtime toggle happens (an [enable] that ran before
+  /// geometry existed must survive it). Rect-driven re-inits never touch
+  /// the flag; push config *changes* through [updateConfiguration].
   void initializeParticles(
     Path path,
     SpoilerConfig config, {
     List<Rect>? rects,
   }) {
+    final wasEnabled = _isEnabled;
+    if (!_hasInitialized && !_hasRuntimeToggle) {
+      _isEnabled = config.isEnabled;
+    }
+    _hasInitialized = true;
+    _initializeGeometry(path, config, rects: rects, wasEnabled: wasEnabled);
+  }
+
+  /// Applies an explicit config change: the [SpoilerConfig.isEnabled]
+  /// flag is honored when it moved between configs (user intent); all
+  /// other fields re-init geometry/particles without touching the
+  /// runtime-owned enabled state.
+  void updateConfiguration(SpoilerConfig config) {
+    final wasEnabled = _isEnabled;
+    if (config.isEnabled != _config.isEnabled) {
+      _isEnabled = config.isEnabled;
+    }
+    _initializeGeometry(_spoilerPath, config, wasEnabled: wasEnabled);
+  }
+
+  /// The geometry/particle/backend half of initialization — shared by
+  /// [initializeParticles] and [updateConfiguration], which handle the
+  /// [SpoilerConfig.isEnabled] policy at their own entry points and hand
+  /// in the pre-call [wasEnabled] for the deferred-change notify.
+  void _initializeGeometry(
+    Path path,
+    SpoilerConfig config, {
+    List<Rect>? rects,
+    required bool wasEnabled,
+  }) {
     final previousShaderPath = _config.shaderConfig?.customShaderPath;
     final nextShaderPath = config.shaderConfig?.customShaderPath;
-    final previousIsEnabled = _config.isEnabled;
 
     // Ensure maxParticleSize is valid
     assert(
@@ -364,21 +403,12 @@ class SpoilerController extends ChangeNotifier {
       }
     }
 
-    // isEnabled in the config is an initial/explicit override — apply it
-    // while no runtime toggle has happened yet, or when the flag itself
-    // changes between configs. Otherwise runtime state wins: copying the
-    // static flag on every rect refresh would silently re-enable a
-    // spoiler the user just revealed via enable/disable/toggle/_stopAll.
-    final wasEnabled = _isEnabled;
-    if (!_hasRuntimeToggle || config.isEnabled != previousIsEnabled) {
-      _isEnabled = config.isEnabled;
-    }
     _startParticleAnimationIfNeeded();
 
     // Structural change: widgets reading isEnabled at build time (e.g. to
-    // toggle an image filter) need a rebuild. initializeParticles can run
-    // inside paint/build callbacks, so defer the notification to the end of
-    // the frame instead of notifying synchronously here.
+    // toggle an image filter) need a rebuild. _initializeGeometry can run
+    // inside paint/build callbacks, so defer the notification to the end
+    // of the frame instead of notifying synchronously here.
     if (_isEnabled != wasEnabled) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!_isDisposed) notifyListeners();
@@ -391,15 +421,11 @@ class SpoilerController extends ChangeNotifier {
     }
   }
 
-  void updateConfiguration(SpoilerConfig config) {
-    initializeParticles(_spoilerPath, config);
-  }
-
   /// If fade animation is enabled, create the controller (once).
   void _initFadeIfNeeded() {
     if (_config.fadeConfig != null && _fadeCtrl == null) {
       _fadeCtrl = AnimationController(
-        value: _config.isEnabled ? 1 : 0,
+        value: _isEnabled ? 1 : 0,
         duration: const Duration(milliseconds: 300),
         vsync: _tickerProvider,
       );
