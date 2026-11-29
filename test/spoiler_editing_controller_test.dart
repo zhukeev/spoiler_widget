@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spoiler_widget/models/spoiler_range_set.dart';
 import 'package:spoiler_widget/spoiler_editing_controller.dart';
@@ -147,6 +146,27 @@ void main() {
       expect(composing.length, 1);
       expect(composing.single.text, 'el');
       expect(composing.single.style?.color, Colors.transparent);
+    });
+
+    testWidgets('isRevealed renders masked text with normal style', (
+      tester,
+    ) async {
+      final c = SpoilerEditingController(text: 'hello')
+        ..mask = SpoilerRangeSet([const TextRange(start: 0, end: 5)])
+        ..isRevealed = true;
+      addTearDown(c.dispose);
+
+      await tester.pumpWidget(harness(c));
+      final span = c.buildTextSpan(
+        context: capturedContext!,
+        style: const TextStyle(fontSize: 20),
+        withComposing: false,
+      );
+
+      final children = span.children!.cast<TextSpan>();
+      expect(children, hasLength(1));
+      expect(children.single.text, 'hello');
+      expect(children.single.style, isNull);
     });
   });
 }

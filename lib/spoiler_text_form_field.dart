@@ -66,6 +66,11 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
     vsync: this,
   );
 
+  /// Exposes the internal [SpoilerController] for tests — production code
+  /// should interact with the mask via [controller] instead.
+  @visibleForTesting
+  SpoilerController get spoilerController => _spoilerController;
+
   /// Local fallback when the field uses a plain [TextEditingController] —
   /// with a [SpoilerEditingController] the mask lives in the controller.
   late SpoilerRangeSet _localMask = widget.initialRanges;
@@ -151,6 +156,7 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
       if (next.isEmpty && _spoilerController.isEnabled) {
         _spoilerController.disable();
       }
+      _syncRevealed();
       return;
     }
 
@@ -168,6 +174,7 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
       if (adjusted.isEmpty && _spoilerController.isEnabled) {
         _spoilerController.disable();
       }
+      _syncRevealed();
     }
   }
 
@@ -181,6 +188,17 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
     }
     setState(() {});
     widget.onRangesChanged?.call(next);
+  }
+
+  /// Keeps [SpoilerEditingController.isRevealed] aligned with the spoiler
+  /// runtime state — revealed text needs its normal span style back, not
+  /// just stopped particles.
+  void _syncRevealed() {
+    final c = _listenedController;
+    if (c is SpoilerEditingController) {
+      c.isRevealed =
+          !_spoilerController.isEnabled || _spoilerController.isRevealing;
+    }
   }
 
   EditableTextContextMenuBuilder _buildContextMenu() {
@@ -209,6 +227,7 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
 
               _setMask(_mask.add(value.selection));
               _spoilerController.enable();
+              _syncRevealed();
             },
           ),
         );
@@ -226,6 +245,7 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
                 if (next.isEmpty) {
                   _spoilerController.disable();
                 }
+                _syncRevealed();
               },
             ),
           );
@@ -281,7 +301,10 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
           return GestureDetector(
             behavior: HitTestBehavior.translucent,
             onTapDown: (details) {
-              _spoilerController.toggle(details.localPosition);
+              if (_mask.isEmpty) return;
+              if (_spoilerController.toggle(details.localPosition)) {
+                _syncRevealed();
+              }
             },
             child: spoiler,
           );

@@ -221,8 +221,9 @@ class SpoilerController extends ChangeNotifier {
   }
 
   Path createSplashPathMaskClipper(Size size) {
-    // show black screen while initializing
-    if (!isInitialized) {
+    // Uninitialized or disabled: no child clip — the spoiler region
+    // doesn't hide anything when the effect is off (revealed).
+    if (!isInitialized || !_isEnabled) {
       return Path();
     }
 
@@ -276,6 +277,7 @@ class SpoilerController extends ChangeNotifier {
   }) {
     final previousShaderPath = _config.shaderConfig?.customShaderPath;
     final nextShaderPath = config.shaderConfig?.customShaderPath;
+    final previousIsEnabled = _config.isEnabled;
 
     // Ensure maxParticleSize is valid
     assert(
@@ -284,11 +286,20 @@ class SpoilerController extends ChangeNotifier {
     );
     final atlasPolicy = atlasSupportPolicyFor(config.particleConfig);
     _config = config;
-    _spoilerRects = rects ?? [];
     _invalidateClipCaches();
     _atlasDisabledByPolicy = !atlasPolicy.isEligible;
 
-    if (_spoilerPath != path) {
+    // While the fade-out is playing, keep the previous region so the
+    // shrinking-circle clip and its particles survive the transition —
+    // applying an empty region now would make the mask vanish instantly.
+    final keepRegionDuringFadeOut =
+        isRevealing && path.computeMetrics().isEmpty;
+
+    if (!keepRegionDuringFadeOut) {
+      _spoilerRects = rects ?? [];
+    }
+
+    if (_spoilerPath != path && !keepRegionDuringFadeOut) {
       _spoilerPath.reset();
       if (config.maskConfig != null) {
         final newPath = Path.combine(
@@ -302,6 +313,10 @@ class SpoilerController extends ChangeNotifier {
       }
       _spoilerBounds = _spoilerPath.getBounds();
     }
+    // Create the fade controller before kicking a pending reveal — the
+    // kick needs it to exist.
+    _initFadeIfNeeded();
+    _kickFadeForward();
 
     // Materialize sub-paths once — each subPaths iteration re-extracts
     // paths via computeMetrics, so iterating the lazy iterable repeatedly
@@ -312,8 +327,6 @@ class SpoilerController extends ChangeNotifier {
     if (_spoilerRects.isEmpty) {
       _spoilerRects = subPaths.map((p) => p.getBounds()).toList();
     }
-
-    _initFadeIfNeeded();
 
     // If shader changed (or removed), allow re-init and fall back to atlas while loading.
     if (previousShaderPath != nextShaderPath) {
@@ -340,8 +353,15 @@ class SpoilerController extends ChangeNotifier {
       }
     }
 
+    // isEnabled in the config is an initial/explicit override — apply it
+    // while no runtime toggle has happened yet, or when the flag itself
+    // changes between configs. Otherwise runtime state wins: copying the
+    // static flag on every rect refresh would silently re-enable a
+    // spoiler the user just revealed via enable/disable/toggle/_stopAll.
     final wasEnabled = _isEnabled;
-    _isEnabled = config.isEnabled;
+    if (!_hasRuntimeToggle || config.isEnabled != previousIsEnabled) {
+      _isEnabled = config.isEnabled;
+    }
     _startParticleAnimationIfNeeded();
 
     // Structural change: widgets reading isEnabled at build time (e.g. to
@@ -386,15 +406,49 @@ class SpoilerController extends ChangeNotifier {
   /// be clobbered by the cancelled reverse future's completion callback.
   int _disableGeneration = 0;
 
+  /// True once [enable]/[disable]/[_stopAll] has run — from then on the
+  /// enabled state is owned by runtime calls, not [SpoilerConfig.isEnabled].
+  bool _hasRuntimeToggle = false;
+
+  /// A reveal fade was requested while the spoiler geometry was empty
+  /// (e.g. [enable] ran before the render object delivered rects). The
+  /// forward animation is armed here and started by [_kickFadeForward]
+  /// once [initializeParticles] lands the bounds — animating earlier
+  /// would run the whole fade against a zero-radius mask.
+  bool _pendingReveal = false;
+
+  /// True while the fade animation is running backwards (revealing).
+  bool get isRevealing =>
+      _fadeCtrl != null &&
+      _fadeCtrl!.isAnimating &&
+      _fadeCtrl!.status == AnimationStatus.reverse;
+
+  /// Starts the reveal fade if one is pending and geometry exists.
+  /// A fresh reveal sweeps the circle from 0; re-enabling while the
+  /// fade-out is still mid-flight continues upward from the current
+  /// radius instead.
+  void _kickFadeForward() {
+    if (!_pendingReveal || _fadeCtrl == null || _spoilerBounds == Rect.zero) {
+      return;
+    }
+    _pendingReveal = false;
+    if (_fadeCenter == Offset.zero) {
+      setFadeCenter(_spoilerBounds.center);
+    }
+    _fadeCtrl!.forward(from: isRevealing ? null : 0.0);
+  }
+
   /// Turn on the spoiler effect: show the fade from 0→1 (if configured),
   /// and restart the particle animation.
   void enable() {
     _disableGeneration++;
+    _hasRuntimeToggle = true;
     _isEnabled = true;
     _invalidateClipCaches();
     _startParticleAnimationIfNeeded();
     if (_config.fadeConfig != null) {
-      _fadeCtrl?.forward();
+      _pendingReveal = true;
+      _kickFadeForward();
     }
     notifyListeners();
   }
@@ -402,6 +456,7 @@ class SpoilerController extends ChangeNotifier {
   /// Turn off the spoiler effect: fade from 1→0, then stop the animation entirely.
   void disable() {
     final generation = ++_disableGeneration;
+    _hasRuntimeToggle = true;
     if (_config.fadeConfig == null) {
       // If fade is disabled, just stop everything now.
       _stopAll();
@@ -511,6 +566,7 @@ class SpoilerController extends ChangeNotifier {
   /// and stops the particle animation.
   void _stopAll() {
     if (_isDisposed) return;
+    _hasRuntimeToggle = true;
     _isEnabled = false;
     _fadeRadius = 0;
     _invalidateClipCaches();
