@@ -31,11 +31,10 @@ class _SpoilerOverlayState extends State<SpoilerOverlay>
   @override
   void initState() {
     super.initState();
-    if (widget.config.shaderConfig == null) {
-      _spoilerController = SpoilerSpotsController(vsync: this);
-    } else {
-      _spoilerController = SpoilerController(vsync: this);
-    }
+    // Always the wave-capable controller — SpoilerSpotsController gates
+    // wave scheduling on shaderConfig internally, so a config change
+    // can't leave a stale controller type behind.
+    _spoilerController = SpoilerSpotsController(vsync: this);
   }
 
   void _initializeSpoilerBounds(Size size) {
