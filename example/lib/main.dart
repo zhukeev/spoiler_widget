@@ -6,6 +6,10 @@ import 'pages/spoiler_text_page.dart';
 import 'pages/spoiler_text_wrapper_page.dart';
 import 'pages/spoiler_benchmark_page.dart';
 
+const bool _benchAuto =
+    String.fromEnvironment('SPOILER_BENCH_AUTO') == 'true' ||
+    String.fromEnvironment('SPOILER_BENCH_AUTO') == '1';
+
 void main() {
   // Enables `flutter_driver`/VM-service commands (tap, get_text, …) in
   // profile/release mode where `evaluate` is unavailable — needed to drive
@@ -26,11 +30,12 @@ class _MainAppState extends State<MainApp> {
   Widget build(BuildContext context) {
     return const MaterialApp(
       showPerformanceOverlay: false,
-      // --dart-define=SPOILER_BENCH_AUTO=1 boots straight into the benchmark
-      // page (profile mode has no `evaluate`, so the suite auto-runs there).
-      home: bool.fromEnvironment('SPOILER_BENCH_AUTO')
-          ? const SpoilerBenchmarkPage()
-          : _DemoListPage(),
+      // --dart-define=SPOILER_BENCH_AUTO=true boots straight into the
+      // benchmark page (profile mode has no `evaluate`, so the suite
+      // auto-runs there). Read as String: bool.fromEnvironment only accepts
+      // the literal 'true', so the common `=1` flag would silently boot the
+      // demo list instead.
+      home: _benchAuto ? const SpoilerBenchmarkPage() : _DemoListPage(),
     );
   }
 }

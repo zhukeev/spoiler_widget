@@ -15,6 +15,13 @@ import 'package:example/benchmark/frame_metrics.dart';
 import 'package:example/benchmark/report_saver_stub.dart'
     if (dart.library.io) 'package:example/benchmark/report_saver_io.dart';
 
+/// `--dart-define=SPOILER_NOSPRITE_SHADER=true` (or `=1`): use the sampler-free
+/// fragment shader — required on the iOS simulator, which can't bind sampler2D.
+const _kNoSpriteShader = String.fromEnvironment('SPOILER_NOSPRITE_SHADER');
+
+bool get _noSpriteShader =>
+    _kNoSpriteShader == 'true' || _kNoSpriteShader == '1';
+
 class SpoilerBenchmarkPage extends StatefulWidget {
   const SpoilerBenchmarkPage({super.key});
 
@@ -75,9 +82,12 @@ class _SpoilerBenchmarkPageState extends State<SpoilerBenchmarkPage>
       }
     })..start();
 
-    // --dart-define=SPOILER_BENCH_AUTO=1: auto-run the full backend suite
+    // --dart-define=SPOILER_BENCH_AUTO=true: auto-run the full backend suite
     // (profile mode on physical devices — no `evaluate`, no reliable taps).
-    if (const bool.fromEnvironment('SPOILER_BENCH_AUTO')) {
+    // Read as String: bool.fromEnvironment only accepts the literal 'true',
+    // so the common `=1` flag style would silently evaluate to false.
+    const autoRun = String.fromEnvironment('SPOILER_BENCH_AUTO');
+    if (autoRun == 'true' || autoRun == '1') {
       WidgetsBinding.instance.addPostFrameCallback((_) => _runAllBackends());
     }
   }
@@ -90,12 +100,13 @@ class _SpoilerBenchmarkPageState extends State<SpoilerBenchmarkPage>
       enableGestureReveal: gestureReveal,
       // The bundled particles.frag declares a sampler2D, which the engine
       // can't bind on the iOS simulator ("missing sampler") — pass
-      // --dart-define=SPOILER_NOSPRITE_SHADER=1 for sim runs. On physical
+      // --dart-define=SPOILER_NOSPRITE_SHADER=true for sim runs. On physical
       // devices the bundled shader with the sprite path runs as shipped.
+      // Read as String: bool.fromEnvironment only accepts 'true', so `=1`
+      // would silently fall back to the sprite variant and fail on sim.
       shaderConfig: _backend == ParticleRenderBackend.shader
           ? ShaderConfig.particles(
-              customShaderPath:
-                  const bool.fromEnvironment('SPOILER_NOSPRITE_SHADER')
+              customShaderPath: _noSpriteShader
                   ? 'shaders/particles_nosprite.frag'
                   : 'packages/spoiler_widget/shaders/particles.frag',
             )
