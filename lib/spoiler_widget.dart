@@ -9,6 +9,7 @@ export 'package:spoiler_widget/models/widget_spoiler_config.dart';
 export 'package:spoiler_widget/models/spoiler_configs.dart';
 export 'package:spoiler_widget/models/text_spoiler_configs.dart';
 export 'package:spoiler_widget/models/spoiler_controller.dart';
+export 'package:spoiler_widget/models/spoiler_range_set.dart';
 export 'package:spoiler_widget/models/spoiler_spots_controller.dart';
 export 'package:spoiler_widget/models/spoiler_drawing_strategy.dart'
     show ParticleRenderBackend;

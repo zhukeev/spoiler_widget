@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -19,6 +20,7 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
     this.onInit,
     this.imageFilter,
     this.textSelection,
+    this.textRanges,
     this.repaintListenable,
     this.enableOverlay = false,
   });
@@ -29,7 +31,14 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
   final ValueChanged<List<Rect>>? onInit;
   final ui.ImageFilter? imageFilter;
   final bool enableOverlay;
+
+  /// Single-range shorthand for [textRanges]. When both are set,
+  /// [textRanges] wins.
   final TextSelection? textSelection;
+
+  /// Text ranges to collect spoiler geometry for. `null` covers the whole
+  /// subtree; an empty list covers nothing.
+  final List<TextRange>? textRanges;
 
   /// Fires when the spoiler's visuals advance (e.g. a particle animation
   /// tick). Triggers [RenderSpoiler.markNeedsPaint] directly, keeping widget
@@ -45,7 +54,7 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
       onInit: onInit,
       imageFilter: imageFilter,
       enableOverlay: enableOverlay,
-      textSelection: textSelection,
+      textRanges: _resolvedTextRanges,
       repaintListenable: repaintListenable,
     );
   }
@@ -61,10 +70,18 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
       ..onClipPath = onClipPath
       ..onInit = onInit
       ..imageFilter = imageFilter
-      ..textSelection = textSelection
+      ..textRanges = _resolvedTextRanges
       ..repaintListenable = repaintListenable
       ..enableOverlay = enableOverlay;
   }
+
+  List<TextRange>? get _resolvedTextRanges =>
+      textRanges ??
+      (textSelection == null
+          ? null
+          : <TextRange>[
+              TextRange(start: textSelection!.start, end: textSelection!.end),
+            ]);
 }
 
 /// RenderBox that can paint overlay effects (before/after child), apply
@@ -76,7 +93,7 @@ class RenderSpoiler extends RenderProxyBox {
     Path Function(Size size)? onClipPath,
     ValueChanged<List<Rect>>? onInit,
     ui.ImageFilter? imageFilter,
-    TextSelection? textSelection,
+    List<TextRange>? textRanges,
     Listenable? repaintListenable,
     bool enableOverlay = false,
     RenderBox? child,
@@ -85,6 +102,7 @@ class RenderSpoiler extends RenderProxyBox {
        _onClipPath = onClipPath,
        _onInit = onInit,
        _imageFilter = imageFilter,
+       _textRanges = textRanges,
        _repaintListenable = repaintListenable,
        _enableOverlay = enableOverlay,
        super(child);
@@ -169,13 +187,20 @@ class RenderSpoiler extends RenderProxyBox {
     }
   }
 
-  TextSelection? _textSelection;
-  set textSelection(TextSelection? value) {
-    if (_textSelection != value) {
-      _textSelection = value;
+  /// `null` covers the whole subtree; an empty list covers nothing.
+  List<TextRange>? _textRanges;
+  set textRanges(List<TextRange>? value) {
+    if (!listEquals(_textRanges, value)) {
+      _textRanges = value;
       _rectsDirty = true;
       markNeedsPaint();
     }
+  }
+
+  set textSelection(TextSelection? value) {
+    textRanges = value == null
+        ? null
+        : <TextRange>[TextRange(start: value.start, end: value.end)];
   }
 
   bool _enableOverlay;
@@ -217,7 +242,7 @@ class RenderSpoiler extends RenderProxyBox {
 
   bool _rectsDirty = true;
   int _lastInitRectsHash = 0;
-  TextSelection? _lastSelection;
+  List<TextRange>? _lastRanges;
   List<Rect> _cachedSelectionRects = const [];
 
   // Cached render-subtree scan. The child subtree is only re-walked after
@@ -247,20 +272,20 @@ class RenderSpoiler extends RenderProxyBox {
     final editables = _cachedEditables;
     final paragraphs = _cachedParagraphs;
     final visitedOffsets = _cachedVisitedOffsets;
-    final selection = _textSelection;
+    final ranges = _textRanges;
 
     final shouldRecalculate =
         _rectsDirty ||
-        _lastSelection != selection ||
+        !listEquals(_lastRanges, ranges) ||
         _cachedSelectionRects.isEmpty;
     if (shouldRecalculate) {
       final collected = _collectSpoilerRects(
         editables: editables,
         paragraphs: paragraphs,
-        selection: selection,
+        ranges: ranges,
       );
       _updateCachedRects(collected);
-      _lastSelection = selection;
+      _lastRanges = ranges;
       _rectsDirty = false;
     }
 
@@ -480,7 +505,7 @@ class RenderSpoiler extends RenderProxyBox {
   List<Rect> _collectSpoilerRects({
     required List<RenderEditable> editables,
     required List<RenderParagraph> paragraphs,
-    required TextSelection? selection,
+    required List<TextRange>? ranges,
   }) {
     final collected = <Rect>[];
 
@@ -505,32 +530,32 @@ class RenderSpoiler extends RenderProxyBox {
       collected.addAll(rects.map((r) => MatrixUtils.transformRect(m, r)));
     }
 
-    if (selection != null) {
-      for (final editable in editables) {
-        appendEditable(editable, selection);
-      }
-
-      // TextSelection.start/end are already ordered (start <= end).
-      final rawStart = selection.start;
-      final rawEnd = selection.end;
-      int paragraphOffset = 0;
-
-      for (final paragraph in paragraphs) {
-        final text = paragraph.text.toPlainText();
-        final length = text.length;
-        if (length == 0) continue;
-
-        final int localStart = (rawStart - paragraphOffset).clamp(0, length);
-        final int localEnd = (rawEnd - paragraphOffset).clamp(0, length);
-        if (localStart >= localEnd) {
-          paragraphOffset += length;
-          if (paragraphOffset >= rawEnd) break;
-          continue;
+    if (ranges != null) {
+      for (final range in ranges) {
+        for (final editable in editables) {
+          appendEditable(
+            editable,
+            TextSelection(baseOffset: range.start, extentOffset: range.end),
+          );
         }
 
-        appendParagraph(paragraph, localStart, localEnd);
-        paragraphOffset += length;
-        if (paragraphOffset >= rawEnd) break;
+        int paragraphOffset = 0;
+        for (final paragraph in paragraphs) {
+          final text = paragraph.text.toPlainText();
+          final length = text.length;
+          if (length == 0) continue;
+
+          final int localStart = (range.start - paragraphOffset).clamp(
+            0,
+            length,
+          );
+          final int localEnd = (range.end - paragraphOffset).clamp(0, length);
+          if (localStart < localEnd) {
+            appendParagraph(paragraph, localStart, localEnd);
+          }
+          paragraphOffset += length;
+          if (paragraphOffset >= range.end) break;
+        }
       }
     } else {
       for (final editable in editables) {

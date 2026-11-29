@@ -3,10 +3,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spoiler_widget/models/spoiler_configs.dart';
+import 'package:spoiler_widget/models/spoiler_range_set.dart';
 import 'package:spoiler_widget/spoiler_text_form_field.dart';
 
 void main() {
-  testWidgets('SpoilerTextFieldWrapper adds menu item and reports selection', (
+  testWidgets('SpoilerTextFieldWrapper adds menu item and reports mask', (
     tester,
   ) async {
     final controller = TextEditingController(text: 'Secret text');
@@ -14,7 +15,7 @@ void main() {
     addTearDown(controller.dispose);
     addTearDown(focusNode.dispose);
 
-    TextSelection? receivedSelection;
+    SpoilerRangeSet? receivedMask;
 
     await tester.pumpWidget(
       MaterialApp(
@@ -31,7 +32,7 @@ void main() {
                 maxParticleSize: 1.0,
               ),
             ),
-            onSelectionChanged: (selection) => receivedSelection = selection,
+            onRangesChanged: (mask) => receivedMask = mask,
             builder: (context, contextMenuBuilder) => TextField(
               controller: controller,
               focusNode: focusNode,
@@ -63,7 +64,153 @@ void main() {
     await tester.tap(find.text('Spoiler'));
     await tester.pump();
 
-    expect(receivedSelection, selection);
+    expect(receivedMask, isNotNull);
+    expect(receivedMask!.ranges, [const TextRange(start: 0, end: 6)]);
+  });
+
+  testWidgets('mask ranges track text edits through the controller', (
+    tester,
+  ) async {
+    final controller = TextEditingController(text: 'Secret text');
+    final focusNode = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focusNode.dispose);
+
+    SpoilerRangeSet? lastMask;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SpoilerTextFieldWrapper(
+            config: SpoilerConfig(
+              isEnabled: true,
+              enableGestureReveal: false,
+              enableFadeAnimation: false,
+              particleConfig: const ParticleConfig(
+                density: 0.0,
+                speed: 0.0,
+                color: Colors.white,
+                maxParticleSize: 1.0,
+              ),
+            ),
+            controller: controller,
+            onRangesChanged: (mask) => lastMask = mask,
+            builder: (context, contextMenuBuilder) => TextField(
+              controller: controller,
+              focusNode: focusNode,
+              contextMenuBuilder: contextMenuBuilder,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    focusNode.requestFocus();
+    await tester.pump();
+
+    final editable = tester.state<EditableTextState>(find.byType(EditableText));
+    editable.userUpdateTextEditingValue(
+      editable.textEditingValue.copyWith(
+        selection: const TextSelection(baseOffset: 7, extentOffset: 11),
+      ),
+      SelectionChangedCause.tap,
+    );
+    await tester.pump();
+
+    editable.showToolbar();
+    await tester.pump();
+    await tester.tap(find.text('Spoiler'));
+    await tester.pump();
+
+    expect(lastMask!.ranges, [const TextRange(start: 7, end: 11)]);
+
+    // Insert two characters before the masked range — it must shift.
+    controller.text = 'XXSecret text';
+    await tester.pump();
+
+    expect(lastMask!.ranges, [const TextRange(start: 9, end: 13)]);
+
+    // Deleting part of the masked text shrinks the range.
+    controller.text = 'XXSecret txt';
+    await tester.pump();
+
+    expect(lastMask!.ranges, [const TextRange(start: 9, end: 12)]);
+  });
+
+  testWidgets('Unspoiler appears on masked selections and removes range', (
+    tester,
+  ) async {
+    final controller = TextEditingController(text: 'Secret text');
+    final focusNode = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focusNode.dispose);
+
+    SpoilerRangeSet? lastMask;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SpoilerTextFieldWrapper(
+            config: SpoilerConfig(
+              isEnabled: true,
+              enableGestureReveal: false,
+              enableFadeAnimation: false,
+              particleConfig: const ParticleConfig(
+                density: 0.0,
+                speed: 0.0,
+                color: Colors.white,
+                maxParticleSize: 1.0,
+              ),
+            ),
+            controller: controller,
+            onRangesChanged: (mask) => lastMask = mask,
+            builder: (context, contextMenuBuilder) => TextField(
+              controller: controller,
+              focusNode: focusNode,
+              contextMenuBuilder: contextMenuBuilder,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    focusNode.requestFocus();
+    await tester.pump();
+
+    final editable = tester.state<EditableTextState>(find.byType(EditableText));
+    void selectRange(int start, int end) {
+      editable.userUpdateTextEditingValue(
+        editable.textEditingValue.copyWith(
+          selection: TextSelection(baseOffset: start, extentOffset: end),
+        ),
+        SelectionChangedCause.tap,
+      );
+    }
+
+    // No mask yet → no Unspoiler item.
+    selectRange(0, 6);
+    await tester.pump();
+    editable.showToolbar();
+    await tester.pump();
+    expect(find.text('Unspoiler'), findsNothing);
+
+    // Mask the range.
+    await tester.tap(find.text('Spoiler'));
+    await tester.pump();
+
+    // Reselect overlapping text → Unspoiler shows.
+    selectRange(2, 6);
+    await tester.pump();
+    editable.showToolbar();
+    await tester.pump();
+    expect(find.text('Unspoiler'), findsOneWidget);
+
+    await tester.tap(find.text('Unspoiler'));
+    await tester.pump();
+
+    expect(lastMask!.ranges, [const TextRange(start: 0, end: 2)]);
   });
 
   testWidgets(
