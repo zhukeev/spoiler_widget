@@ -483,6 +483,10 @@ class SpoilerController extends ChangeNotifier {
         });
       }
     }
+    // isTransitioning just flipped true — listeners (e.g. the editing
+    // controller's isRevealed) must re-evaluate before the first reverse
+    // frame, or masked content stays hidden while the circle sweeps.
+    notifyListeners();
   }
 
   /// Toggle the spoiler effect on/off. Optional [fadeOffset] for the radial center.

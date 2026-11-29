@@ -525,4 +525,91 @@ void main() {
     await gesture.up();
     await tester.pump();
   });
+
+  testWidgets('disable keeps particles and clip alive through fade-out', (
+    tester,
+  ) async {
+    final controller = SpoilerEditingController(text: 'Secret text');
+    final focusNode = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focusNode.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SpoilerTextFieldWrapper(
+            config: SpoilerConfig(
+              isEnabled: true,
+              enableGestureReveal: true,
+              enableFadeAnimation: true,
+              particleConfig: const ParticleConfig(
+                density: 0.1,
+                speed: 0.0,
+                color: Colors.white,
+                maxParticleSize: 1.0,
+              ),
+            ),
+            controller: controller,
+            builder: (context, contextMenuBuilder) => TextField(
+              controller: controller,
+              focusNode: focusNode,
+              contextMenuBuilder: contextMenuBuilder,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    focusNode.requestFocus();
+    await tester.pump();
+
+    final state = tester.state<State<SpoilerTextFieldWrapper>>(
+      find.byType(SpoilerTextFieldWrapper),
+    );
+    final spoiler = (state as dynamic).spoilerController as SpoilerController;
+
+    final editable = tester.state<EditableTextState>(find.byType(EditableText));
+    editable.userUpdateTextEditingValue(
+      editable.textEditingValue.copyWith(
+        selection: const TextSelection(baseOffset: 0, extentOffset: 6),
+      ),
+      SelectionChangedCause.tap,
+    );
+    await tester.pump();
+    editable.showToolbar();
+    await tester.pump();
+    await tester.tap(find.text('Spoiler'));
+    // Settle frame then duration pump so the reveal fade actually ticks.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(spoiler.isEnabled, isTrue);
+    expect(spoiler.isFading, isFalse);
+    expect(controller.isRevealed, isFalse);
+
+    // Tap to reveal — the fade-out must keep drawing through the reverse.
+    final origin = tester.getTopLeft(find.byType(SpoilerTextFieldWrapper));
+    final maskCenter = origin + spoiler.spoilerBounds.center;
+    await tester.tapAt(maskCenter);
+    await tester.pump();
+
+    // Mid-reverse invariants.
+    expect(
+      spoiler.isEnabled,
+      isTrue,
+      reason: 'stopAll must defer to reverse end',
+    );
+    expect(spoiler.isFading, isTrue);
+    expect(controller.isRevealed, isTrue);
+    expect(spoiler.particleCount, greaterThan(0));
+
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(spoiler.isEnabled, isTrue);
+    expect(spoiler.isFading, isTrue);
+
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(spoiler.isEnabled, isFalse);
+    expect(spoiler.isFading, isFalse);
+    expect(controller.isRevealed, isTrue);
+  });
 }
