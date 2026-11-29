@@ -69,15 +69,16 @@ class SpoilerController extends ChangeNotifier {
   // ---------------------------
   // Caching
   // ---------------------------
-  Path? _cachedClipPath;
   bool _isDisposed = false;
 
-  /// Clip-path inputs changed (path, fade geometry, enabled state): drop the
-  /// splash-mask cache and bump [_clipInputsVersion] so [createClipPath]'s
-  /// own cache misses on its next call.
+  /// Bumped whenever structural clip inputs change (spoiler path, enabled
+  /// state) — see [_syncClipKey] for the full cache key.
+  int _clipEpoch = 0;
+
+  /// Clip-path inputs changed (path, fade geometry, enabled state): bump
+  /// the epoch so both clip caches miss on their next lookup.
   void _invalidateClipCaches() {
-    _cachedClipPath = null;
-    _clipInputsVersion++;
+    _clipEpoch++;
   }
 
   /// Inputs of the last particle (re)initialization — used to skip the
@@ -183,51 +184,53 @@ class SpoilerController extends ChangeNotifier {
   Rect get _splashRect =>
       Rect.fromCircle(center: _fadeCenter, radius: _fadeRadius);
 
-  /// Cached result of [createClipPath]'s intersect-combine — a new [Path]
-  /// is only built when its inputs actually change. Identity stability also
-  /// lets the render object skip its own normalize/combine work per paint.
-  Path? _cachedFadeClipPath;
-  double _cachedFadeClipRadius = 0;
-  Offset _cachedFadeClipCenter = Offset.zero;
-  int _cachedClipInputsVersion = -1;
+  /// The key both clip caches are built under: the structural epoch
+  /// ([_clipEpoch] — spoiler path, enabled state) plus fade geometry and
+  /// the target size. Radius == 0 covers the non-fade case, so one key
+  /// space serves [createClipPath] and [createSplashPathMaskClipper].
+  int _clipKeyEpoch = -1;
+  double _clipKeyRadius = -1;
+  Offset _clipKeyCenter = Offset.zero;
+  Size _clipKeySize = Size.zero;
 
-  /// Snapshot copy of [_spoilerPath] for the non-fade branch — the field
-  /// itself is mutated in place on re-init, so handing it out directly
-  /// breaks identity-based caching downstream (a stale object would pass
-  /// `identical()` while holding old geometry).
-  Path? _cachedBaseClipPath;
-  int _cachedBaseClipVersion = -1;
+  /// Child clip for [createClipPath]; mask clip for
+  /// [createSplashPathMaskClipper]. Both reset by [_syncClipKey].
+  Path? _cachedChildClipPath;
+  Path? _cachedMaskClipPath;
 
-  /// Bumped whenever clip-path inputs change (see [_invalidateClipCaches]).
-  int _clipInputsVersion = 0;
+  /// Refreshes the cache key; a changed key drops both cached paths so a
+  /// stale hit can't paint the previous frame's circle.
+  void _syncClipKey(Size size) {
+    if (_clipKeyEpoch == _clipEpoch &&
+        _clipKeyRadius == _fadeRadius &&
+        _clipKeyCenter == _fadeCenter &&
+        _clipKeySize == size) {
+      return;
+    }
+    _clipKeyEpoch = _clipEpoch;
+    _clipKeyRadius = _fadeRadius;
+    _clipKeyCenter = _fadeCenter;
+    _clipKeySize = size;
+    _cachedChildClipPath = null;
+    _cachedMaskClipPath = null;
+  }
 
-  /// A path function that clips only the circular fade area if there’s a non-zero fade radius.
+  /// A path that clips the child to the spoiler region — intersected with
+  /// the circular fade area when the radius is non-zero. The returned
+  /// [Path] is a snapshot (copy) since [_spoilerPath] mutates in place.
   Path createClipPath(Size size) {
+    _syncClipKey(size);
+    final cached = _cachedChildClipPath;
+    if (cached != null) return cached;
+
     final fade = _config.fadeConfig;
-    if (fade == null || _fadeRadius == 0) {
-      if (_cachedBaseClipPath == null ||
-          _cachedBaseClipVersion != _clipInputsVersion) {
-        _cachedBaseClipPath = Path()..addPath(_spoilerPath, Offset.zero);
-        _cachedBaseClipVersion = _clipInputsVersion;
-      }
-      return _cachedBaseClipPath!;
-    }
-    if (_cachedFadeClipPath != null &&
-        _cachedFadeClipRadius == _fadeRadius &&
-        _cachedFadeClipCenter == _fadeCenter &&
-        _cachedClipInputsVersion == _clipInputsVersion) {
-      return _cachedFadeClipPath!;
-    }
-    final path = Path.combine(
-      PathOperation.intersect,
-      _spoilerPath,
-      Path()..addOval(_splashRect),
-    );
-    _cachedFadeClipPath = path;
-    _cachedFadeClipRadius = _fadeRadius;
-    _cachedFadeClipCenter = _fadeCenter;
-    _cachedClipInputsVersion = _clipInputsVersion;
-    return path;
+    return _cachedChildClipPath = (fade == null || _fadeRadius == 0)
+        ? (Path()..addPath(_spoilerPath, Offset.zero))
+        : Path.combine(
+            PathOperation.intersect,
+            _spoilerPath,
+            Path()..addOval(_splashRect),
+          );
   }
 
   Path createSplashPathMaskClipper(Size size) {
@@ -237,9 +240,9 @@ class SpoilerController extends ChangeNotifier {
       return Path();
     }
 
-    if (_cachedClipPath != null) {
-      return _cachedClipPath!;
-    }
+    _syncClipKey(size);
+    final cached = _cachedMaskClipPath;
+    if (cached != null) return cached;
 
     final clippedSpoilerPath = Path.combine(
       PathOperation.intersect,
@@ -250,14 +253,11 @@ class SpoilerController extends ChangeNotifier {
       _spoilerPath,
     );
 
-    final finalClipPath = Path.combine(
+    return _cachedMaskClipPath = Path.combine(
       PathOperation.difference,
       Path()..addRect(Offset.zero & size),
       clippedSpoilerPath,
     );
-
-    _cachedClipPath = finalClipPath;
-    return finalClipPath;
   }
 
   // ---------------------------------------------------------------------------
