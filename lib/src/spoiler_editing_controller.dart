@@ -163,6 +163,10 @@ class SpoilerEditingController extends TextEditingController {
   /// circle clip does the visible sweeping, so hiding glyphs early would
   /// make them vanish before the circle reaches them. Maintained
   /// automatically once a [SpoilerController] is attached.
+  ///
+  /// The setter exists for detached controllers (e.g. unit tests without
+  /// a wrapper) — while a spoiler is attached it is overwritten on every
+  /// controller notification, so manual writes don't stick.
   bool get isRevealed => _isRevealed;
   set isRevealed(bool next) {
     if (next == _isRevealed) return;
