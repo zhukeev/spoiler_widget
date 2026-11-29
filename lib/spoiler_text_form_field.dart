@@ -1,6 +1,5 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:spoiler_widget/models/spoiler_configs.dart';
 
 import 'package:spoiler_widget/models/spoiler_controller.dart';
@@ -8,142 +7,32 @@ import 'package:spoiler_widget/models/spoiler_range_set.dart';
 import 'package:spoiler_widget/spoiler_editing_controller.dart';
 import 'package:spoiler_widget/widgets/spoiler_render_object.dart';
 
-/// A drop-in [TextField] replacement with built-in spoiler masking.
-///
-/// Pass a [SpoilerEditingController] — it owns the mask, hides the masked
-/// glyphs, provides the "Spoiler"/"Unspoiler" context-menu items, and
-/// handles tap-to-reveal. Everything else behaves like a normal field.
-///
-/// ```dart
-/// final controller = SpoilerEditingController(text: 'Secret');
-/// SpoilerTextField(
-///   controller: controller,
-///   spoilerConfig: SpoilerConfig(isEnabled: true),
-///   decoration: InputDecoration(...),
-/// )
-/// ```
-class SpoilerTextField extends StatelessWidget {
-  const SpoilerTextField({
-    super.key,
-    required this.controller,
-    required this.spoilerConfig,
-    this.spoilerLabelBuilder,
-    this.unspoilerLabelBuilder,
-    this.onRangesChanged,
-    this.decoration,
-    this.style,
-    this.focusNode,
-    this.keyboardType,
-    this.textInputAction,
-    this.textCapitalization = TextCapitalization.none,
-    this.textAlign = TextAlign.start,
-    this.autofocus = false,
-    this.readOnly = false,
-    this.obscureText = false,
-    this.obscuringCharacter = '•',
-    this.maxLines = 1,
-    this.minLines,
-    this.expands = false,
-    this.maxLength,
-    this.onChanged,
-    this.onSubmitted,
-    this.onTap,
-    this.enabled,
-    this.cursorColor,
-    this.inputFormatters,
-  });
-
-  /// The field's editing controller — must be a [SpoilerEditingController]
-  /// so the mask tracks edits and masked spans render transparent.
-  final SpoilerEditingController controller;
-
-  /// Configuration controlling particles, fade, and gesture behavior.
-  final SpoilerConfig spoilerConfig;
-
-  /// Optional label builder for the "Spoiler" context menu item.
-  final String Function()? spoilerLabelBuilder;
-
-  /// Optional label builder for the "Unspoiler" context menu item.
-  final String Function()? unspoilerLabelBuilder;
-
-  /// Called whenever the mask changes — menu additions/removals and
-  /// edit-driven range adjustments alike.
-  final ValueChanged<SpoilerRangeSet>? onRangesChanged;
-
-  // ------------------------------------------------------------------
-  // Standard TextField parameters, forwarded.
-  // ------------------------------------------------------------------
-  final InputDecoration? decoration;
-  final TextStyle? style;
-  final FocusNode? focusNode;
-  final TextInputType? keyboardType;
-  final TextInputAction? textInputAction;
-  final TextCapitalization textCapitalization;
-  final TextAlign textAlign;
-  final bool autofocus;
-  final bool readOnly;
-  final bool obscureText;
-  final String obscuringCharacter;
-  final int? maxLines;
-  final int? minLines;
-  final bool expands;
-  final int? maxLength;
-  final ValueChanged<String>? onChanged;
-  final ValueChanged<String>? onSubmitted;
-  final GestureTapCallback? onTap;
-  final bool? enabled;
-  final Color? cursorColor;
-  final List<TextInputFormatter>? inputFormatters;
-
-  @override
-  Widget build(BuildContext context) {
-    return SpoilerTextFieldWrapper(
-      config: spoilerConfig,
-      controller: controller,
-      spoilerLabelBuilder: spoilerLabelBuilder,
-      unspoilerLabelBuilder: unspoilerLabelBuilder,
-      onRangesChanged: onRangesChanged,
-      builder: (context, contextMenuBuilder) => TextField(
-        controller: controller,
-        contextMenuBuilder: contextMenuBuilder,
-        decoration: decoration,
-        style: style,
-        focusNode: focusNode,
-        keyboardType: keyboardType,
-        textInputAction: textInputAction,
-        textCapitalization: textCapitalization,
-        textAlign: textAlign,
-        autofocus: autofocus,
-        readOnly: readOnly,
-        obscureText: obscureText,
-        obscuringCharacter: obscuringCharacter,
-        maxLines: obscureText ? 1 : maxLines,
-        minLines: minLines,
-        expands: expands,
-        maxLength: maxLength,
-        onChanged: onChanged,
-        onSubmitted: onSubmitted,
-        onTap: onTap,
-        enabled: enabled,
-        cursorColor: cursorColor,
-        inputFormatters: inputFormatters,
-      ),
-    );
-  }
-}
-
 /// Wraps a text field to apply spoiler masking to ranges of its text while
 /// preserving the native context menu and cursor behavior.
 ///
-/// All spoiler state and behavior lives in [controller] — a
-/// [SpoilerEditingController] owns the [SpoilerRangeSet] mask, adjusts it on
-/// every text edit, hides masked glyphs via `buildTextSpan`, and exposes the
-/// context-menu items and tap-toggle. This widget only supplies the visual
-/// plumbing: a [SpoilerController], the render object, and pointer events.
+/// Your existing field stays untouched — three small changes:
+/// 1. `TextEditingController` → [SpoilerEditingController] (it owns the mask,
+///    adjusts it on every edit, and hides masked glyphs via `buildTextSpan`)
+/// 2. Wrap the field with this widget
+/// 3. Forward `contextMenuBuilder` so the "Spoiler"/"Unspoiler" items appear
+///
+/// ```dart
+/// SpoilerTextFieldWrapper(
+///   config: SpoilerConfig(isEnabled: true),
+///   controller: myController, // SpoilerEditingController
+///   builder: (context, contextMenuBuilder) => TextField(
+///     controller: myController,
+///     contextMenuBuilder: contextMenuBuilder, // the only added line
+///     decoration: ..., // your params unchanged
+///   ),
+/// )
+/// ```
 ///
 /// "Spoiler" in the context menu adds the current selection; "Unspoiler"
 /// (shown when the selection overlaps masked text) removes it. A short tap
 /// on masked text toggles the reveal; long-press keeps selection behavior.
+/// Works with any `EditableText` descendant — `TextField`, `TextFormField`,
+/// `CupertinoTextField` — because the wrapping is a widget, not a subclass.
 class SpoilerTextFieldWrapper extends StatefulWidget {
   const SpoilerTextFieldWrapper({
     super.key,
