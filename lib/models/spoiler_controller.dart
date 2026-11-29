@@ -423,6 +423,12 @@ class SpoilerController extends ChangeNotifier {
       _fadeCtrl!.isAnimating &&
       _fadeCtrl!.status == AnimationStatus.reverse;
 
+  /// True while the mask is mid-transition — a fade is animating or a
+  /// reveal is armed waiting for bounds. During this window the growing /
+  /// shrinking circle clip controls visibility, so consumers that hide
+  /// masked content directly (e.g. transparent text spans) should hold off.
+  bool get isTransitioning => isFading || _pendingReveal;
+
   /// Starts the reveal fade if one is pending and geometry exists.
   /// A fresh reveal sweeps the circle from 0; re-enabling while the
   /// fade-out is still mid-flight continues upward from the current
@@ -435,7 +441,11 @@ class SpoilerController extends ChangeNotifier {
     if (_fadeCenter == Offset.zero) {
       setFadeCenter(_spoilerBounds.center);
     }
-    _fadeCtrl!.forward(from: isRevealing ? null : 0.0);
+    _fadeCtrl!.forward(from: isRevealing ? null : 0.0).whenCompleteOrCancel(() {
+      // Sweep finished (or was cancelled by a fade-out) — listeners that
+      // read isTransitioning/isFading need to re-evaluate their state.
+      if (!_isDisposed) notifyListeners();
+    });
   }
 
   /// Turn on the spoiler effect: show the fade from 0→1 (if configured),

@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use_from_same_package
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spoiler_widget/models/spoiler_configs.dart';
@@ -399,7 +400,7 @@ void main() {
   });
 
   testWidgets(
-    'SpoilerTextFieldWrapper adds gesture detector only when enabled',
+    'SpoilerTextFieldWrapper adds gesture listener only when enabled',
     (tester) async {
       Widget buildWrapper({required bool enableGestureReveal}) {
         return MaterialApp(
@@ -422,18 +423,101 @@ void main() {
         );
       }
 
-      final gestureDetector = find.descendant(
+      final listener = find.descendant(
         of: find.byType(SpoilerTextFieldWrapper),
-        matching: find.byType(GestureDetector),
+        matching: find.byType(Listener),
       );
 
       await tester.pumpWidget(buildWrapper(enableGestureReveal: false));
       await tester.pump();
-      expect(gestureDetector, findsNothing);
+      expect(listener, findsNothing);
 
       await tester.pumpWidget(buildWrapper(enableGestureReveal: true));
       await tester.pump();
-      expect(gestureDetector, findsOneWidget);
+      expect(listener, findsOneWidget);
     },
   );
+
+  testWidgets('long-press on the mask toggles reveal, taps do not', (
+    tester,
+  ) async {
+    final controller = SpoilerEditingController(text: 'Secret text');
+    final focusNode = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focusNode.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SpoilerTextFieldWrapper(
+            config: SpoilerConfig(
+              isEnabled: true,
+              enableGestureReveal: true,
+              enableFadeAnimation: false,
+              particleConfig: const ParticleConfig(
+                density: 0.1,
+                speed: 0.0,
+                color: Colors.white,
+                maxParticleSize: 1.0,
+              ),
+            ),
+            controller: controller,
+            builder: (context, contextMenuBuilder) => TextField(
+              controller: controller,
+              focusNode: focusNode,
+              contextMenuBuilder: contextMenuBuilder,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    focusNode.requestFocus();
+    await tester.pump();
+
+    final state = tester.state<State<SpoilerTextFieldWrapper>>(
+      find.byType(SpoilerTextFieldWrapper),
+    );
+    final spoiler = (state as dynamic).spoilerController as SpoilerController;
+
+    // Mask the field so the long-press reveal is armed.
+    final editable = tester.state<EditableTextState>(find.byType(EditableText));
+    editable.userUpdateTextEditingValue(
+      editable.textEditingValue.copyWith(
+        selection: const TextSelection(baseOffset: 0, extentOffset: 6),
+      ),
+      SelectionChangedCause.tap,
+    );
+    await tester.pump();
+    editable.showToolbar();
+    await tester.pump();
+    await tester.tap(find.text('Spoiler'));
+    await tester.pump();
+    expect(spoiler.isEnabled, isTrue);
+
+    // A plain tap must not toggle — caret/focus behavior stays intact.
+    // Press inside the masked region (spoiler bounds, mapped to global).
+    final origin = tester.getTopLeft(find.byType(SpoilerTextFieldWrapper));
+    final maskCenter = origin + spoiler.spoilerBounds.center;
+    await tester.tapAt(maskCenter);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(spoiler.isEnabled, isTrue);
+    expect(controller.isRevealed, isFalse);
+
+    // Long-press on the masked region reveals it.
+    final gesture = await tester.startGesture(maskCenter);
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    expect(spoiler.isEnabled, isFalse);
+    expect(controller.isRevealed, isTrue);
+    await gesture.up();
+    await tester.pump();
+
+    // A second long-press re-enables the mask.
+    final gesture2 = await tester.startGesture(maskCenter);
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    expect(spoiler.isEnabled, isTrue);
+    expect(controller.isRevealed, isFalse);
+    await gesture2.up();
+  });
 }
