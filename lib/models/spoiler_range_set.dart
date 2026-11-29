@@ -141,9 +141,19 @@ class SpoilerRangeSet {
     final spanEnd = prefix + removedLen; // in OLD coordinates
     final delta = insertedLen - removedLen;
 
-    // A boundary inside the replaced span clamps into the inserted text —
-    // the range keeps covering whatever the user typed in its place.
-    int shiftBoundary(int pos) {
+    // Boundaries inside the replaced span clamp into the inserted text —
+    // the range keeps covering whatever the user typed in its place. At a
+    // pure insertion point (removedLen == 0) the roles differ: a start
+    // boundary shifts past the inserted text (it isn't masked content),
+    // an end boundary stays (the range shouldn't grow onto new text).
+    int shiftStart(int pos) {
+      if (pos < spanStart) return pos;
+      if (removedLen == 0 && pos == spanStart) return pos + delta;
+      if (pos >= spanEnd) return pos + delta;
+      return spanStart + math.min(pos - spanStart, insertedLen);
+    }
+
+    int shiftEnd(int pos) {
       if (pos <= spanStart) return pos;
       if (pos >= spanEnd) return pos + delta;
       return spanStart + math.min(pos - spanStart, insertedLen);
@@ -151,8 +161,8 @@ class SpoilerRangeSet {
 
     final shifted = <TextRange>[];
     for (final r in ranges) {
-      final start = shiftBoundary(r.start);
-      final end = shiftBoundary(r.end);
+      final start = shiftStart(r.start);
+      final end = shiftEnd(r.end);
       if (end > start) shifted.add(TextRange(start: start, end: end));
     }
     return SpoilerRangeSet._(shifted, coversAll: false);
