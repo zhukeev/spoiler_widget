@@ -16,11 +16,17 @@ import 'package:example/benchmark/report_saver_stub.dart'
     if (dart.library.io) 'package:example/benchmark/report_saver_io.dart';
 
 /// `--dart-define=SPOILER_NOSPRITE_SHADER=true` (or `=1`): use the sampler-free
-/// fragment shader — required on the iOS simulator, which can't bind sampler2D.
+/// fragment shader. Defaults to true in debug builds: runtime-effect samplers
+/// are unsupported in Impeller's interpreter runtime stage, which is what iOS
+/// uses for ALL debug builds — simulator AND on-device debug (the device debug
+/// embed runs the simarm64 engine flavor). Profile/release on a real device
+/// uses the Metal runtime stage, where the bundled sampler binds fine.
 const _kNoSpriteShader = String.fromEnvironment('SPOILER_NOSPRITE_SHADER');
 
 bool get _noSpriteShader =>
-    _kNoSpriteShader == 'true' || _kNoSpriteShader == '1';
+    _kNoSpriteShader == 'true' ||
+    _kNoSpriteShader == '1' ||
+    (_kNoSpriteShader.isEmpty && kDebugMode);
 
 class SpoilerBenchmarkPage extends StatefulWidget {
   const SpoilerBenchmarkPage({super.key});
