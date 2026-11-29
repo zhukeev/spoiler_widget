@@ -24,6 +24,10 @@
   * Particle move no longer allocates a `Color` per particle per frame (draw alpha derives from `life`), and one move = one `copyWith` (was two).
   * Spawned particles start with life ≥ 0.2 (below 0.1 they'd be respawned on their first tick).
   * Deprecated `PathX.getRandomPoint` (unbounded rejection sampling) — internal spawning uses pre-validated pools.
+  * Non-atlas fallback is now `vertices` for circle particles (was `vector`): ~30% faster raster on device. `shapePreset` configs still use `vector`; runtime atlas failures downgrade to the same policy fallback. Note: tiny particles (`maxParticleSize <= 1`, the default) now draw with a soft radial edge instead of a hard circle.
+  * `SpoilerContext` and clip paths are reused across frames: `createClipPath` caches its intersect-combine keyed on fade inputs, the render object skips normalize/combine when the path instance is unchanged, and the overlay's rect clip is rebuilt only on size change.
+* **API:**
+  * `ShaderConfig.usesSpriteSampler` explicitly controls sprite-texture binding — set `true` for a renamed copy of `particles.frag`, `false` for particles-style shaders with no sampler. When null, behavior is inferred from the filename as before.
 * **Dev tools:**
   * Added a frame-metrics benchmark harness to the example app (`example/lib/benchmark/`): rolling `FrameTiming` stats on the benchmark page, a recordable 10s session (stress-test burst, rebuild/wave counters), and JSON report export (clipboard + file). Baseline report checked in at `example/benchmark/baseline_v1.1.0_ios_sim_debug.json`.
 
