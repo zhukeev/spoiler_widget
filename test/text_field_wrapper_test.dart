@@ -612,4 +612,85 @@ void main() {
     expect(spoiler.isFading, isFalse);
     expect(controller.isRevealed, isTrue);
   });
+
+  testWidgets('masking a second range does not restart the reveal sweep', (
+    tester,
+  ) async {
+    final controller = SpoilerEditingController(text: 'Secret text here');
+    final focusNode = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focusNode.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SpoilerTextFieldWrapper(
+            config: SpoilerConfig(
+              isEnabled: true,
+              enableGestureReveal: false,
+              enableFadeAnimation: true,
+              particleConfig: const ParticleConfig(
+                density: 0.1,
+                speed: 0.0,
+                color: Colors.white,
+                maxParticleSize: 1.0,
+              ),
+            ),
+            controller: controller,
+            builder: (context, contextMenuBuilder) => TextField(
+              controller: controller,
+              focusNode: focusNode,
+              contextMenuBuilder: contextMenuBuilder,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    focusNode.requestFocus();
+    await tester.pump();
+
+    final state = tester.state<State<SpoilerTextFieldWrapper>>(
+      find.byType(SpoilerTextFieldWrapper),
+    );
+    final spoiler = (state as dynamic).spoilerController as SpoilerController;
+
+    final editable = tester.state<EditableTextState>(find.byType(EditableText));
+    void selectRange(int start, int end) {
+      editable.userUpdateTextEditingValue(
+        editable.textEditingValue.copyWith(
+          selection: TextSelection(baseOffset: start, extentOffset: end),
+        ),
+        SelectionChangedCause.tap,
+      );
+    }
+
+    // Mask [0,6) and let its reveal sweep complete.
+    selectRange(0, 6);
+    await tester.pump();
+    editable.showToolbar();
+    await tester.pump();
+    await tester.tap(find.text('Spoiler'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(spoiler.isFading, isFalse);
+    expect(controller.mask.ranges.length, 1);
+
+    // Mask [7,12) — the existing coverage must not re-sweep from 0.
+    selectRange(7, 12);
+    await tester.pump();
+    editable.showToolbar();
+    await tester.pump();
+    await tester.tap(find.text('Spoiler'));
+    await tester.pump();
+
+    expect(spoiler.isEnabled, isTrue);
+    expect(
+      spoiler.isFading,
+      isFalse,
+      reason: 're-enable must not restart the sweep',
+    );
+    expect(controller.mask.ranges.length, 2);
+  });
 }

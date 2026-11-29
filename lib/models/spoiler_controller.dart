@@ -82,9 +82,19 @@ class SpoilerController extends ChangeNotifier {
 
   /// Inputs of the last particle (re)initialization — used to skip the
   /// expensive respawn + point-pool rebuild when only non-particle config
-  /// (e.g. `isEnabled` toggles) changed.
-  Path? _lastInitializedPath;
+  /// (e.g. `isEnabled` toggles) changed. Keyed on the rects' *content* —
+  /// object identity can't be used since callers hand in fresh [Path]
+  /// objects carrying identical geometry.
+  int _lastInitRectsHash = -1;
   ParticleConfig? _lastInitializedParticleConfig;
+
+  static int _rectsHash(List<Rect> rects) {
+    var h = rects.length;
+    for (final r in rects) {
+      h = Object.hash(h, r.left, r.top, r.right, r.bottom);
+    }
+    return h;
+  }
 
   // ---------------------------
   // Visual Assets & Bounds
@@ -339,15 +349,16 @@ class SpoilerController extends ChangeNotifier {
     if (_drawer is! ShaderSpoilerDrawer) {
       final particleDrawer = _ensureParticleDrawer();
       // Skip the full respawn + point-pool rebuild when only non-particle
-      // fields changed (e.g. an isEnabled toggle): re-init only on a new
-      // path, a different particleConfig, or a fresh/empty drawer.
+      // fields changed (e.g. an isEnabled toggle): re-init only when the
+      // covered rects, the particleConfig, or a fresh/empty drawer demand it.
+      final rectsHash = _rectsHash(_spoilerRects);
       final needsParticleInit =
-          !identical(path, _lastInitializedPath) ||
+          rectsHash != _lastInitRectsHash ||
           _lastInitializedParticleConfig != _config.particleConfig ||
           particleDrawer.particles.isEmpty;
       if (needsParticleInit) {
         particleDrawer.initializeParticles(paths: subPaths, config: _config);
-        _lastInitializedPath = path;
+        _lastInitRectsHash = rectsHash;
         _lastInitializedParticleConfig = _config.particleConfig;
         _validateAtlasAvailability(particleDrawer);
       }
@@ -453,6 +464,13 @@ class SpoilerController extends ChangeNotifier {
   void enable() {
     _disableGeneration++;
     _hasRuntimeToggle = true;
+    if (_isEnabled && !isRevealing && _spoilerBounds != Rect.zero) {
+      // Already fully enabled — re-arming the reveal would restart the
+      // whole sweep from radius 0 (e.g. adding a second mask range via
+      // the context menu), flickering the existing mask.
+      _startParticleAnimationIfNeeded();
+      return;
+    }
     _isEnabled = true;
     _invalidateClipCaches();
     _startParticleAnimationIfNeeded();

@@ -324,6 +324,12 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
   static const int _pointPoolTargetSize = 1024;
   static const int _pointPoolSampleAttempts = 8192;
 
+  /// Hard bound on live particles per path — the count formula scales with
+  /// masked area and each particle is an object moved every frame, so a
+  /// large region at high density could otherwise allocate ~10⁵–10⁶ objects
+  /// and tank the frame budget. 20k 1px discs already reads as solid grain.
+  static const int _maxParticlesPerPath = 20000;
+
   double _maxParticleSize = 1.0;
   Color _particleColor = Colors.white;
   double _particleSpeed = 1.0;
@@ -364,7 +370,7 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
           config.particleConfig.areaFactor;
 
       final rawCount = (screenArea * coverage) / particleArea;
-      final particleCount = rawCount.round();
+      final particleCount = min(rawCount.round(), _maxParticlesPerPath);
       if (particleCount <= 0) {
         continue;
       }
