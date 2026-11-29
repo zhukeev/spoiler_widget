@@ -209,8 +209,8 @@ class _SpoilerBenchmarkPageState extends State<SpoilerBenchmarkPage>
     return _controller.renderBackend == expected;
   }
 
-  /// Runs the 10s benchmark once per backend (atlas → vector → shader) and
-  /// combines the reports into a single suite JSON.
+  /// Runs the 10s benchmark once per backend (atlas → vertices → vector →
+  /// shader) and combines the reports into a single suite JSON.
   Future<void> _runAllBackends() async {
     if (_metrics.recording || _suiteRunning) return;
     _suiteRunning = true;
@@ -451,7 +451,7 @@ class _SpoilerBenchmarkPageState extends State<SpoilerBenchmarkPage>
                               : _runAllBackends,
                           icon: const Icon(Icons.view_list, size: 16),
                           label: Text(
-                            _suiteRunning ? 'Suite…' : 'All 3 Backends',
+                            _suiteRunning ? 'Suite…' : 'All 4 Backends',
                           ),
                         ),
                         if (_lastReportJson != null) ...[
@@ -687,7 +687,8 @@ class _ReportSummary extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Last run: ${report['frameCount']}f @ ${report['refreshHz']}Hz · '
+            'Last run: ${report['frameCount']}f @ '
+            '${(report['refreshHz'] as num).toStringAsFixed(1)}Hz · '
             'jank ${report['jankFrames']} · rebuilds ${report['widgetRebuilds']}',
             style: const TextStyle(
               color: Colors.cyanAccent,
