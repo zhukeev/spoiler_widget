@@ -13,7 +13,7 @@ void main() {
   testWidgets('SpoilerTextFieldWrapper adds menu item and reports mask', (
     tester,
   ) async {
-    final controller = TextEditingController(text: 'Secret text');
+    final controller = SpoilerEditingController(text: 'Secret text');
     final focusNode = FocusNode();
     addTearDown(controller.dispose);
     addTearDown(focusNode.dispose);
@@ -35,6 +35,7 @@ void main() {
                 maxParticleSize: 1.0,
               ),
             ),
+            controller: controller,
             onRangesChanged: (mask) => receivedMask = mask,
             builder: (context, contextMenuBuilder) => TextField(
               controller: controller,
@@ -74,7 +75,7 @@ void main() {
   testWidgets('mask ranges track text edits through the controller', (
     tester,
   ) async {
-    final controller = TextEditingController(text: 'Secret text');
+    final controller = SpoilerEditingController(text: 'Secret text');
     final focusNode = FocusNode();
     addTearDown(controller.dispose);
     addTearDown(focusNode.dispose);
@@ -327,7 +328,7 @@ void main() {
   testWidgets('Unspoiler appears on masked selections and removes range', (
     tester,
   ) async {
-    final controller = TextEditingController(text: 'Secret text');
+    final controller = SpoilerEditingController(text: 'Secret text');
     final focusNode = FocusNode();
     addTearDown(controller.dispose);
     addTearDown(focusNode.dispose);
@@ -402,6 +403,9 @@ void main() {
   testWidgets(
     'SpoilerTextFieldWrapper adds gesture listener only when enabled',
     (tester) async {
+      final controller = SpoilerEditingController(text: 'secret');
+      addTearDown(controller.dispose);
+
       Widget buildWrapper({required bool enableGestureReveal}) {
         return MaterialApp(
           home: Scaffold(
@@ -417,6 +421,7 @@ void main() {
                   maxParticleSize: 1.0,
                 ),
               ),
+              controller: controller,
               builder: (context, contextMenuBuilder) => const Text('secret'),
             ),
           ),
@@ -519,5 +524,61 @@ void main() {
     expect(controller.isRevealed, isFalse);
     await gesture.up();
     await tester.pump();
+  });
+
+  testWidgets('SpoilerTextField drop-in masks via the context menu', (
+    tester,
+  ) async {
+    final controller = SpoilerEditingController(text: 'Secret text');
+    final focusNode = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focusNode.dispose);
+
+    SpoilerRangeSet? lastMask;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SpoilerTextField(
+            spoilerConfig: SpoilerConfig(
+              isEnabled: true,
+              enableGestureReveal: true,
+              enableFadeAnimation: false,
+              particleConfig: const ParticleConfig(
+                density: 0.0,
+                speed: 0.0,
+                color: Colors.white,
+                maxParticleSize: 1.0,
+              ),
+            ),
+            controller: controller,
+            focusNode: focusNode,
+            onRangesChanged: (mask) => lastMask = mask,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(TextField), findsOneWidget);
+
+    focusNode.requestFocus();
+    await tester.pump();
+
+    final editable = tester.state<EditableTextState>(find.byType(EditableText));
+    editable.userUpdateTextEditingValue(
+      editable.textEditingValue.copyWith(
+        selection: const TextSelection(baseOffset: 0, extentOffset: 6),
+      ),
+      SelectionChangedCause.tap,
+    );
+    await tester.pump();
+    editable.showToolbar();
+    await tester.pump();
+    await tester.tap(find.text('Spoiler'));
+    await tester.pump();
+
+    expect(controller.mask.ranges, [const TextRange(start: 0, end: 6)]);
+    expect(lastMask!.ranges, [const TextRange(start: 0, end: 6)]);
+    expect(controller.isEnabled, isTrue);
   });
 }

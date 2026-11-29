@@ -29,17 +29,16 @@ class _SpoilerTextFieldPageState extends State<SpoilerTextFieldPage> {
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: SpoilerTextFieldWrapper(
-            config: SpoilerConfig(isEnabled: true, enableGestureReveal: true),
-            controller: _controller,
-            builder: (context, contextMenuBuilder) => TextFormField(
-              controller: _controller,
-              focusNode: _focusNode,
-              contextMenuBuilder: contextMenuBuilder,
-              cursorColor: Colors.deepPurple,
-              maxLines: 3,
-              style: const TextStyle(fontSize: 32, color: Colors.white),
+          child: SpoilerTextField(
+            spoilerConfig: SpoilerConfig(
+              isEnabled: true,
+              enableGestureReveal: true,
             ),
+            controller: _controller,
+            focusNode: _focusNode,
+            cursorColor: Colors.deepPurple,
+            maxLines: 3,
+            style: const TextStyle(fontSize: 32, color: Colors.white),
           ),
         ),
       ),

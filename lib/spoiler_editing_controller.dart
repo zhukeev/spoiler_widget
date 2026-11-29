@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:spoiler_widget/models/spoiler_controller.dart';
 import 'package:spoiler_widget/models/spoiler_range_set.dart';
 
-/// A [TextEditingController] that owns the spoiler mask.
+/// A [TextEditingController] that owns the spoiler mask and drives the
+/// spoiler lifecycle for one text field.
 ///
 /// Keeping the [SpoilerRangeSet] inside the controller makes it the single
 /// source of truth: [value] assignment is the one choke point where text
@@ -12,6 +14,11 @@ import 'package:spoiler_widget/models/spoiler_range_set.dart';
 /// [buildTextSpan] additionally renders masked chunks with [maskedStyle]
 /// (transparent by default), so the actual glyphs are never rasterized —
 /// particles covering the region don't fight visible text underneath.
+///
+/// All spoiler behavior lives here — [toggle], [spoilerMenuItems], and the
+/// revealed/masked span state — so the wrapping widget only supplies the
+/// visual plumbing (a [SpoilerController], render object and pointer events).
+/// One controller per field; several fields need one controller each.
 class SpoilerEditingController extends TextEditingController {
   /// Creates a controller with optional initial [text] and [mask].
   SpoilerEditingController({
@@ -34,6 +41,107 @@ class SpoilerEditingController extends TextEditingController {
     if (next == _mask) return;
     _mask = next;
     notifyListeners();
+    // An emptied mask has nothing to cover — shut the spoiler off.
+    if (next.isEmpty) {
+      _spoiler?.disable();
+    }
+  }
+
+  SpoilerController? _spoiler;
+
+  /// Binds the particle/fade [SpoilerController] created by the wrapping
+  /// widget — the one piece this controller can't own (it needs a
+  /// [TickerProvider]). Called by `SpoilerTextFieldWrapper`; not public API.
+  void attachSpoiler(SpoilerController spoiler) {
+    if (identical(_spoiler, spoiler)) return;
+    _spoiler?.removeListener(_onSpoilerChanged);
+    _spoiler = spoiler;
+    _spoiler!.addListener(_onSpoilerChanged);
+    _onSpoilerChanged();
+  }
+
+  void detachSpoiler(SpoilerController spoiler) {
+    if (!identical(_spoiler, spoiler)) return;
+    _spoiler!.removeListener(_onSpoilerChanged);
+    _spoiler = null;
+  }
+
+  void _onSpoilerChanged() {
+    final spoiler = _spoiler;
+    isRevealed = spoiler == null
+        ? false
+        : !spoiler.isEnabled || spoiler.isTransitioning;
+  }
+
+  @override
+  void dispose() {
+    _spoiler?.removeListener(_onSpoilerChanged);
+    _spoiler = null;
+    super.dispose();
+  }
+
+  /// Whether the spoiler particles are currently covering the mask.
+  bool get isEnabled => _spoiler?.isEnabled ?? _mask.isNotEmpty;
+
+  /// Whether the circular mask transition is animating or armed.
+  bool get isTransitioning => _spoiler?.isTransitioning ?? false;
+
+  /// Toggles the mask reveal at [localPosition] (the circle transition
+  /// expands from that point). Returns false when the position isn't inside
+  /// the mask or a fade is already running — mirrors [SpoilerController.toggle].
+  bool toggle(Offset localPosition) => _spoiler?.toggle(localPosition) ?? false;
+
+  /// Context-menu items for the field's selection toolbar: "Spoiler" adds
+  /// the current selection to the mask, "Unspoiler" (offered when the
+  /// selection overlaps masked text) subtracts it. Appends nothing for a
+  /// collapsed selection or a fully masked document.
+  List<ContextMenuButtonItem> spoilerMenuItems(
+    EditableTextState editableTextState, {
+    String Function()? spoilerLabelBuilder,
+    String Function()? unspoilerLabelBuilder,
+  }) {
+    final value = editableTextState.textEditingValue;
+    final items = <ContextMenuButtonItem>[];
+
+    final selection = value.selection;
+    if (selection.isValid && !selection.isCollapsed && !mask.coversAll) {
+      items.add(
+        ContextMenuButtonItem(
+          label: spoilerLabelBuilder?.call() ?? 'Spoiler',
+          onPressed: () => _maskSelection(editableTextState),
+        ),
+      );
+      if (mask.intersects(value.selection)) {
+        items.add(
+          ContextMenuButtonItem(
+            label: unspoilerLabelBuilder?.call() ?? 'Unspoiler',
+            onPressed: () => _unmaskSelection(editableTextState),
+          ),
+        );
+      }
+    }
+    return items;
+  }
+
+  void _maskSelection(EditableTextState editableTextState) {
+    final value = editableTextState.textEditingValue;
+    editableTextState.hideToolbar();
+    editableTextState.userUpdateTextEditingValue(
+      value.copyWith(
+        selection: TextSelection.collapsed(
+          offset: value.selection.extentOffset,
+        ),
+      ),
+      SelectionChangedCause.toolbar,
+    );
+    mask = mask.add(value.selection);
+    _spoiler?.enable();
+  }
+
+  void _unmaskSelection(EditableTextState editableTextState) {
+    final value = editableTextState.textEditingValue;
+    editableTextState.hideToolbar();
+    mask = mask.remove(value.selection);
   }
 
   bool _isRevealed = false;
@@ -41,7 +149,8 @@ class SpoilerEditingController extends TextEditingController {
   /// Whether masked segments currently render with their normal style.
   /// True while the mask is revealed (disabled) or mid-transition — the
   /// circle clip does the visible sweeping, so hiding glyphs early would
-  /// make them vanish before the circle reaches them.
+  /// make them vanish before the circle reaches them. Maintained
+  /// automatically once a [SpoilerController] is attached.
   bool get isRevealed => _isRevealed;
   set isRevealed(bool next) {
     if (next == _isRevealed) return;
