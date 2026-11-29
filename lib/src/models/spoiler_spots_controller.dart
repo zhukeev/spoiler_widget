@@ -2,11 +2,11 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/widgets.dart';
-import 'package:spoiler_widget/extension/rect_x.dart';
-import 'package:spoiler_widget/models/spoiler_configs.dart';
-import 'package:spoiler_widget/models/spoiler_controller.dart';
-import 'package:spoiler_widget/models/spoiler_drawing_strategy.dart';
-import 'package:spoiler_widget/models/widget_spoiler_config.dart';
+import 'package:spoiler_widget/src/extension/rect_x.dart';
+import 'package:spoiler_widget/src/models/spoiler_configs.dart';
+import 'package:spoiler_widget/src/models/spoiler_controller.dart';
+import 'package:spoiler_widget/src/models/spoiler_drawing_strategy.dart';
+import 'package:spoiler_widget/src/models/widget_spoiler_config.dart';
 
 /// A specialized [SpoilerController] that adds "wave" animations to the spoiler particles.
 ///

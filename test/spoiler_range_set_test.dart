@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:spoiler_widget/models/spoiler_range_set.dart';
+import 'package:spoiler_widget/src/models/spoiler_range_set.dart';
 
 void main() {
   group('SpoilerRangeSet normalization', () {

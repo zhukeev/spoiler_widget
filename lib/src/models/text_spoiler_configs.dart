@@ -1,36 +1,67 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
-import 'package:spoiler_widget/models/spoiler_configs.dart';
+import 'package:spoiler_widget/src/models/spoiler_configs.dart';
 import 'package:spoiler_widget/src/config_resolution.dart';
 
-/// Configuration for the widget-based spoiler effect.
+/// Configuration for the text-based spoiler effect.
 ///
-/// This extends [SpoilerConfig] and adds additional properties specific to
-/// widgets, including an image filter effect and wave animations.
+/// This extends [SpoilerConfig] to provide additional customization options
+/// specific to text-based spoilers, such as styling, alignment, and text selection handling.
 @immutable
-class WidgetSpoilerConfig extends SpoilerConfig {
-  /// The image filter applied to the widget when the spoiler is active.
+class TextSpoilerConfig extends SpoilerConfig {
+  /// The text style to be applied to the spoiler text.
   ///
-  /// This can be used to blur, pixelate, or otherwise obscure the content
-  /// before it is revealed.
-  final ImageFilter imageFilter;
+  /// This allows customization of the font, color, weight, and other
+  /// text-related properties.
+  final TextStyle? textStyle;
 
-  /// The maximum number of active waves used for the spoiler effect.
+  /// The selection range within the text.
   ///
-  /// This controls how many simultaneous wave animations are allowed when
-  /// interacting with the spoiler.
-  final int maxActiveWaves;
+  /// This defines the portion of the text that should be affected by the
+  /// spoiler effect, allowing for partial text obfuscation.
+  final TextSelection? textSelection;
 
-  /// Creates a widget spoiler configuration with the specified parameters.
+  /// The alignment of the text within the spoiler widget.
   ///
-  /// Inherits base properties from [SpoilerConfig] while adding an image filter
-  /// and wave control for additional customization.
-  WidgetSpoilerConfig({
-    required this.imageFilter,
-    this.maxActiveWaves = 4,
-    double particleDensity = 0.1,
+  /// This allows controlling the horizontal alignment of the text,
+  /// such as [TextAlign.center], [TextAlign.left], [TextAlign.right], etc.
+  /// If null, the default alignment of the parent widget will be used.
+  final TextAlign? textAlign;
+
+  /// An optional maximum number of lines for the text to span, wrapping if necessary.
+  ///
+  /// If the text exceeds the given number of lines, it will be truncated according
+  /// to [isEllipsis].
+  ///
+  /// If this is 1, the text will not wrap. Otherwise, text will wrap at the
+  /// edge of the box.
+  ///
+  /// If this is null, but there is an ambient [DefaultTextStyle] that specifies
+  /// an explicit number for its [DefaultTextStyle.maxLines], then the
+  /// [DefaultTextStyle] value will take precedence. You can use a [RichText]
+  /// widget directly to entirely override the [DefaultTextStyle].
+  final int? maxLines;
+
+  /// Determines whether overflowing text should display an ellipsis ("…") at the end.
+  ///
+  /// If [isEllipsis] is true and the text exceeds [maxLines], a "…" will be
+  /// appended to indicate that the text has been truncated.
+  ///
+  /// If the value is null or false, the ellipsis will not be used
+  final bool? isEllipsis;
+
+  /// Creates a text spoiler configuration with the specified parameters.
+  ///
+  /// Inherits base properties from [SpoilerConfig] while adding
+  /// text-specific customizations such as styling, alignment, and selection.
+  TextSpoilerConfig({
+    this.textStyle,
+    this.textSelection,
+    this.textAlign,
+    this.maxLines,
+    this.isEllipsis,
+    double particleDensity = 20.0,
     double particleSpeed = 0.2,
-    Color particleColor = Colors.white,
+    Color particleColor = Colors.white70,
     double maxParticleSize = 1.0,
     bool enableFadeAnimation = false,
     double fadeRadius = 10.0,
@@ -39,9 +70,9 @@ class WidgetSpoilerConfig extends SpoilerConfig {
     super.enableGestureReveal = false,
     super.maskConfig,
     super.onSpoilerVisibilityChanged,
-    super.shaderConfig,
     ParticleConfig? particleConfig,
     FadeConfig? fadeConfig,
+    super.shaderConfig,
   }) : super(
          particleConfig:
              particleConfig ??
@@ -61,15 +92,8 @@ class WidgetSpoilerConfig extends SpoilerConfig {
                  : null),
        );
 
-  /// Returns a default configuration for the widget spoiler effect.
-  ///
-  /// This includes a strong blur effect and other default settings.
-  factory WidgetSpoilerConfig.defaultConfig() => WidgetSpoilerConfig(
-    imageFilter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
-  );
-
   @override
-  WidgetSpoilerConfig copyWith({
+  TextSpoilerConfig copyWith({
     double? particleDensity,
     double? particleSpeed,
     Color? particleColor,
@@ -79,13 +103,16 @@ class WidgetSpoilerConfig extends SpoilerConfig {
     double? fadeEdgeThickness,
     bool? isEnabled,
     bool? enableGestureReveal,
+    ParticleConfig? particleConfig,
+    FadeConfig? fadeConfig,
     SpoilerMask? maskConfig,
     ValueChanged<bool>? onSpoilerVisibilityChanged,
     ShaderConfig? shaderConfig,
-    FadeConfig? fadeConfig,
-    ParticleConfig? particleConfig,
-    ImageFilter? imageFilter,
-    int? maxActiveWaves,
+    TextStyle? textStyle,
+    TextSelection? textSelection,
+    TextAlign? textAlign,
+    int? maxLines,
+    bool? isEllipsis,
   }) {
     final bool legacyParticleOverrides = hasLegacyParticleOverrides(
       particleDensity,
@@ -123,10 +150,7 @@ class WidgetSpoilerConfig extends SpoilerConfig {
               )
             : this.fadeConfig);
 
-    return WidgetSpoilerConfig(
-      imageFilter: imageFilter ?? this.imageFilter,
-      maxActiveWaves: maxActiveWaves ?? this.maxActiveWaves,
-      shaderConfig: shaderConfig ?? this.shaderConfig,
+    return TextSpoilerConfig(
       particleConfig: nextParticleConfig,
       fadeConfig: nextFadeConfig,
       isEnabled: isEnabled ?? this.isEnabled,
@@ -134,33 +158,45 @@ class WidgetSpoilerConfig extends SpoilerConfig {
       maskConfig: maskConfig ?? this.maskConfig,
       onSpoilerVisibilityChanged:
           onSpoilerVisibilityChanged ?? this.onSpoilerVisibilityChanged,
+      textStyle: textStyle ?? this.textStyle,
+      textSelection: textSelection ?? this.textSelection,
+      textAlign: textAlign ?? this.textAlign,
+      maxLines: maxLines ?? this.maxLines,
+      isEllipsis: isEllipsis ?? this.isEllipsis,
+      shaderConfig: shaderConfig ?? this.shaderConfig,
     );
   }
 
   @override
   int get hashCode => Object.hash(
-    imageFilter,
-    maxActiveWaves,
     particleConfig,
     fadeConfig,
     isEnabled,
     enableGestureReveal,
     maskConfig,
-    onSpoilerVisibilityChanged,
     shaderConfig,
+    onSpoilerVisibilityChanged,
+    textStyle,
+    textSelection,
+    textAlign,
+    maxLines,
+    isEllipsis,
   );
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is WidgetSpoilerConfig &&
-          imageFilter == other.imageFilter &&
-          maxActiveWaves == other.maxActiveWaves &&
+      other is TextSpoilerConfig &&
           particleConfig == other.particleConfig &&
           fadeConfig == other.fadeConfig &&
           isEnabled == other.isEnabled &&
           enableGestureReveal == other.enableGestureReveal &&
           maskConfig == other.maskConfig &&
+          shaderConfig == other.shaderConfig &&
           onSpoilerVisibilityChanged == other.onSpoilerVisibilityChanged &&
-          shaderConfig == other.shaderConfig;
+          textStyle == other.textStyle &&
+          textSelection == other.textSelection &&
+          textAlign == other.textAlign &&
+          maxLines == other.maxLines &&
+          isEllipsis == other.isEllipsis;
 }

@@ -2,11 +2,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:spoiler_widget/extension/path_x.dart';
-import 'package:spoiler_widget/extension/rect_x.dart';
-import 'package:spoiler_widget/models/spoiler_configs.dart';
-import 'package:spoiler_widget/utils/image_factory.dart';
-import 'package:spoiler_widget/utils/text_layout_client.dart';
+import 'package:spoiler_widget/src/extension/path_x.dart';
+import 'package:spoiler_widget/src/extension/rect_x.dart';
+import 'package:spoiler_widget/src/models/spoiler_configs.dart';
+import 'package:spoiler_widget/src/utils/image_factory.dart';
+import 'package:spoiler_widget/src/utils/text_layout_client.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

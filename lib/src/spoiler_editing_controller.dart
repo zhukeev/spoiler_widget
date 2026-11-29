@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:spoiler_widget/models/spoiler_controller.dart';
-import 'package:spoiler_widget/models/spoiler_range_set.dart';
+import 'package:spoiler_widget/src/models/spoiler_controller.dart';
+import 'package:spoiler_widget/src/models/spoiler_range_set.dart';
 
 /// A [TextEditingController] that owns the spoiler mask and drives the
 /// spoiler lifecycle for one text field.

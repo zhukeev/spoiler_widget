@@ -3,11 +3,11 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:spoiler_widget/models/spoiler_configs.dart';
-import 'package:spoiler_widget/models/spoiler_range_set.dart';
-import 'package:spoiler_widget/models/spoiler_controller.dart';
-import 'package:spoiler_widget/spoiler_editing_controller.dart';
-import 'package:spoiler_widget/spoiler_text_form_field.dart';
+import 'package:spoiler_widget/src/models/spoiler_configs.dart';
+import 'package:spoiler_widget/src/models/spoiler_range_set.dart';
+import 'package:spoiler_widget/src/models/spoiler_controller.dart';
+import 'package:spoiler_widget/src/spoiler_editing_controller.dart';
+import 'package:spoiler_widget/src/spoiler_text_field_wrapper.dart';
 
 void main() {
   testWidgets('SpoilerTextFieldWrapper adds menu item and reports mask', (

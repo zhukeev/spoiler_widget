@@ -2,9 +2,9 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:spoiler_widget/models/spoiler_configs.dart';
-import 'package:spoiler_widget/models/widget_spoiler_config.dart';
-import 'package:spoiler_widget/spoiler_overlay_widget.dart';
+import 'package:spoiler_widget/src/models/spoiler_configs.dart';
+import 'package:spoiler_widget/src/models/widget_spoiler_config.dart';
+import 'package:spoiler_widget/src/spoiler_overlay_widget.dart';
 
 void main() {
   testWidgets('SpoilerOverlay disables via tap when enabled', (tester) async {

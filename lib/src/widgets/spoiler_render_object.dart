@@ -5,8 +5,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import 'canvas_callback_painter.dart';
-import 'package:spoiler_widget/utils/spoiler_path_builder.dart';
-import 'package:spoiler_widget/utils/text_layout_client.dart';
+import 'package:spoiler_widget/src/utils/spoiler_path_builder.dart';
+import 'package:spoiler_widget/src/utils/text_layout_client.dart';
 
 /// Render object widget that paints a child while exposing hook points
 /// for clipping, particle painting, and rectangle collection.

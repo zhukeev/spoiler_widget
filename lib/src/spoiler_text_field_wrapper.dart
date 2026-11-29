@@ -1,11 +1,11 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:spoiler_widget/models/spoiler_configs.dart';
+import 'package:spoiler_widget/src/models/spoiler_configs.dart';
 
-import 'package:spoiler_widget/models/spoiler_controller.dart';
-import 'package:spoiler_widget/models/spoiler_range_set.dart';
-import 'package:spoiler_widget/spoiler_editing_controller.dart';
-import 'package:spoiler_widget/widgets/spoiler_render_object.dart';
+import 'package:spoiler_widget/src/models/spoiler_controller.dart';
+import 'package:spoiler_widget/src/models/spoiler_range_set.dart';
+import 'package:spoiler_widget/src/spoiler_editing_controller.dart';
+import 'package:spoiler_widget/src/widgets/spoiler_render_object.dart';
 
 /// Wraps a text field to apply spoiler masking to ranges of its text while
 /// preserving the native context menu and cursor behavior.
