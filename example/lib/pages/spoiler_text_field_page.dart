@@ -9,7 +9,7 @@ class SpoilerTextFieldPage extends StatefulWidget {
 }
 
 class _SpoilerTextFieldPageState extends State<SpoilerTextFieldPage> {
-  final _controller = TextEditingController(
+  final _controller = SpoilerEditingController(
     text: 'This is a spoiler! Tap to reveal',
   );
   final _focusNode = FocusNode();
@@ -31,10 +31,11 @@ class _SpoilerTextFieldPageState extends State<SpoilerTextFieldPage> {
           padding: const EdgeInsets.all(24),
           child: SpoilerTextFieldWrapper(
             config: SpoilerConfig(isEnabled: true, enableGestureReveal: true),
+            controller: _controller,
             builder: (context, contextMenuBuilder) => TextFormField(
               controller: _controller,
-              focusNode: _focusNode,
               contextMenuBuilder: contextMenuBuilder,
+              focusNode: _focusNode,
               cursorColor: Colors.deepPurple,
               maxLines: 3,
               style: const TextStyle(fontSize: 32, color: Colors.white),

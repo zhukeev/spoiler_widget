@@ -1,0 +1,38 @@
+import 'package:flutter/widgets.dart';
+import 'package:spoiler_widget/src/models/spoiler_configs.dart';
+import 'package:spoiler_widget/src/models/spoiler_controller.dart';
+import 'package:spoiler_widget/src/widgets/spoiler_render_object.dart';
+
+/// Builds the [SpoilerRenderObjectWidget] skeleton the text wrappers
+/// share: particles painted over the child, the splash-mask clip, and
+/// rect-collection → particle-init wiring.
+///
+/// [SpoilerOverlay] doesn't use this — its after-paint/image-filter/
+/// full-rect path is a genuinely different render pipeline.
+Widget buildSpoilerCore({
+  required SpoilerController controller,
+  required SpoilerConfig config,
+  required Widget child,
+  TextSelection? textSelection,
+  List<TextRange>? textRanges,
+}) {
+  return SpoilerRenderObjectWidget(
+    repaintListenable: controller.repaintListenable,
+    textSelection: textSelection,
+    textRanges: textRanges,
+    onPaint: (canvas, size) {
+      if (controller.isEnabled) {
+        controller.drawParticles(canvas);
+      }
+    },
+    onClipPath: controller.createSplashPathMaskClipper,
+    onInit: (rects) {
+      final path = Path();
+      for (final rect in rects) {
+        path.addRect(rect);
+      }
+      controller.initializeParticles(path, config, rects: rects);
+    },
+    child: child,
+  );
+}

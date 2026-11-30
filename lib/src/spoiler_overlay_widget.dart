@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:spoiler_widget/models/spoiler_spots_controller.dart';
-import 'package:spoiler_widget/models/spoiler_controller.dart';
-import 'package:spoiler_widget/models/widget_spoiler_config.dart';
-import 'package:spoiler_widget/widgets/spoiler_render_object.dart';
+import 'package:spoiler_widget/src/models/spoiler_spots_controller.dart';
+import 'package:spoiler_widget/src/models/spoiler_controller.dart';
+import 'package:spoiler_widget/src/models/widget_spoiler_config.dart';
+import 'package:spoiler_widget/src/widgets/spoiler_render_object.dart';
 
 /// Applies a spoiler overlay to any child widget using blur and particles.
 class SpoilerOverlay extends StatefulWidget {
@@ -31,11 +31,10 @@ class _SpoilerOverlayState extends State<SpoilerOverlay>
   @override
   void initState() {
     super.initState();
-    if (widget.config.shaderConfig == null) {
-      _spoilerController = SpoilerSpotsController(vsync: this);
-    } else {
-      _spoilerController = SpoilerController(vsync: this);
-    }
+    // Always the wave-capable controller — SpoilerSpotsController gates
+    // wave scheduling on shaderConfig internally, so a config change
+    // can't leave a stale controller type behind.
+    _spoilerController = SpoilerSpotsController(vsync: this);
   }
 
   void _initializeSpoilerBounds(Size size) {
@@ -49,8 +48,10 @@ class _SpoilerOverlayState extends State<SpoilerOverlay>
   @override
   void didUpdateWidget(covariant SpoilerOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // Config *changes* go through updateConfiguration — it owns the
+    // isEnabled flag delta. Size-driven re-inits stay in _onPaint.
     if (oldWidget.config != widget.config) {
-      _initializeSpoilerBounds(_spoilerBounds.size);
+      _spoilerController.updateConfiguration(widget.config);
     }
   }
 

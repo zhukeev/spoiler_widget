@@ -3,12 +3,12 @@ import 'dart:ui' show ImageFilter, Path, Rect;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:spoiler_widget/models/spoiler_configs.dart';
-import 'package:spoiler_widget/models/spoiler_drawing_strategy.dart';
-import 'package:spoiler_widget/models/text_spoiler_configs.dart';
-import 'package:spoiler_widget/models/widget_spoiler_config.dart';
-import 'package:spoiler_widget/spoiler_overlay_widget.dart';
-import 'package:spoiler_widget/spoiler_text_wrapper.dart';
+import 'package:spoiler_widget/src/models/spoiler_configs.dart';
+import 'package:spoiler_widget/src/models/spoiler_drawing_strategy.dart';
+import 'package:spoiler_widget/src/models/text_spoiler_configs.dart';
+import 'package:spoiler_widget/src/models/widget_spoiler_config.dart';
+import 'package:spoiler_widget/src/spoiler_overlay_widget.dart';
+import 'package:spoiler_widget/src/spoiler_text_wrapper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

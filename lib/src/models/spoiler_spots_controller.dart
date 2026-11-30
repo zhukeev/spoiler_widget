@@ -2,11 +2,11 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/widgets.dart';
-import 'package:spoiler_widget/extension/rect_x.dart';
-import 'package:spoiler_widget/models/spoiler_configs.dart';
-import 'package:spoiler_widget/models/spoiler_controller.dart';
-import 'package:spoiler_widget/models/spoiler_drawing_strategy.dart';
-import 'package:spoiler_widget/models/widget_spoiler_config.dart';
+import 'package:spoiler_widget/src/extension/rect_x.dart';
+import 'package:spoiler_widget/src/models/spoiler_configs.dart';
+import 'package:spoiler_widget/src/models/spoiler_controller.dart';
+import 'package:spoiler_widget/src/models/spoiler_drawing_strategy.dart';
+import 'package:spoiler_widget/src/models/widget_spoiler_config.dart';
 
 /// A specialized [SpoilerController] that adds "wave" animations to the spoiler particles.
 ///
@@ -79,8 +79,12 @@ class SpoilerSpotsController extends SpoilerController {
     // Call the base spoiler initialization (particles, fade, etc.).
     super.initializeParticles(path, configuration, rects: rects);
 
-    // Cancel any existing timer to avoid duplicates.
-    _periodicWaveTimer?.cancel();
+    // Cancel any existing timers/waves to avoid duplicates.
+    _cancelAllWaveActivities();
+
+    // Shader backends draw procedurally — the particle list waves mutate
+    // isn't rendered, so wave scheduling would be pure wasted work.
+    if (_config.shaderConfig != null) return;
 
     // Every second, schedule up to maxWaveCount waves with random delays.
     _periodicWaveTimer = Timer.periodic(const Duration(seconds: 1), (_) {

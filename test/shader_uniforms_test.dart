@@ -2,8 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:spoiler_widget/models/spoiler_configs.dart';
-import 'package:spoiler_widget/models/widget_spoiler_config.dart';
+import 'package:spoiler_widget/src/models/spoiler_configs.dart';
+import 'package:spoiler_widget/src/models/widget_spoiler_config.dart';
 
 /// Counts the float slots consumed by `uniform` declarations in a GLSL
 /// fragment shader. `sampler2D` uniforms use a separate index space and are

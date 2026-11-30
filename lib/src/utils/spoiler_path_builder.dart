@@ -1,5 +1,5 @@
 import 'package:flutter/rendering.dart';
-import 'package:spoiler_widget/utils/text_layout_client.dart';
+import 'package:spoiler_widget/src/utils/text_layout_client.dart';
 
 /// Bundles the path and rects that describe a spoiler selection.
 class SpoilerGeometry {

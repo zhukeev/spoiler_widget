@@ -1,14 +1,12 @@
-// ignore_for_file: override_on_non_overriding_member
-
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import 'canvas_callback_painter.dart';
-import 'package:spoiler_widget/utils/spoiler_path_builder.dart';
-import 'package:spoiler_widget/utils/text_layout_client.dart';
-import 'spoiler_canvas.dart';
+import 'package:spoiler_widget/src/utils/spoiler_path_builder.dart';
+import 'package:spoiler_widget/src/utils/text_layout_client.dart';
 
 /// Render object widget that paints a child while exposing hook points
 /// for clipping, particle painting, and rectangle collection.
@@ -22,6 +20,7 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
     this.onInit,
     this.imageFilter,
     this.textSelection,
+    this.textRanges,
     this.repaintListenable,
     this.enableOverlay = false,
   });
@@ -32,7 +31,20 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
   final ValueChanged<List<Rect>>? onInit;
   final ui.ImageFilter? imageFilter;
   final bool enableOverlay;
+
+  /// Single-range shorthand for [textRanges]. When both are set,
+  /// [textRanges] wins.
   final TextSelection? textSelection;
+
+  /// Text ranges to collect spoiler geometry for. `null` covers the whole
+  /// subtree; an empty list covers nothing.
+  ///
+  /// Ranges address two parallel coordinate spaces at once: the
+  /// concatenation of editable texts (tree order) *and* the concatenation
+  /// of paragraph texts (tree order). Single-purpose subtrees (a field, or
+  /// static text) behave intuitively; a subtree mixing both would mask
+  /// matching offsets in each space.
+  final List<TextRange>? textRanges;
 
   /// Fires when the spoiler's visuals advance (e.g. a particle animation
   /// tick). Triggers [RenderSpoiler.markNeedsPaint] directly, keeping widget
@@ -48,7 +60,7 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
       onInit: onInit,
       imageFilter: imageFilter,
       enableOverlay: enableOverlay,
-      textSelection: textSelection,
+      textRanges: _resolvedTextRanges,
       repaintListenable: repaintListenable,
     );
   }
@@ -64,10 +76,18 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
       ..onClipPath = onClipPath
       ..onInit = onInit
       ..imageFilter = imageFilter
-      ..textSelection = textSelection
+      ..textRanges = _resolvedTextRanges
       ..repaintListenable = repaintListenable
       ..enableOverlay = enableOverlay;
   }
+
+  List<TextRange>? get _resolvedTextRanges =>
+      textRanges ??
+      (textSelection == null
+          ? null
+          : <TextRange>[
+              TextRange(start: textSelection!.start, end: textSelection!.end),
+            ]);
 }
 
 /// RenderBox that can paint overlay effects (before/after child), apply
@@ -79,7 +99,7 @@ class RenderSpoiler extends RenderProxyBox {
     Path Function(Size size)? onClipPath,
     ValueChanged<List<Rect>>? onInit,
     ui.ImageFilter? imageFilter,
-    TextSelection? textSelection,
+    List<TextRange>? textRanges,
     Listenable? repaintListenable,
     bool enableOverlay = false,
     RenderBox? child,
@@ -88,6 +108,7 @@ class RenderSpoiler extends RenderProxyBox {
        _onClipPath = onClipPath,
        _onInit = onInit,
        _imageFilter = imageFilter,
+       _textRanges = textRanges,
        _repaintListenable = repaintListenable,
        _enableOverlay = enableOverlay,
        super(child);
@@ -100,30 +121,19 @@ class RenderSpoiler extends RenderProxyBox {
 
   final Set<ViewportOffset> _listenedOffsets = <ViewportOffset>{};
 
-  List<RenderEditable> _findRenderEditables(
+  /// Walks [root] collecting render objects of type [T]. [offsets], when
+  /// given, additionally captures the [ViewportOffset] of every
+  /// [RenderEditable] found — scrolling editables invalidate rect caches.
+  List<T> _collectRenderObjects<T extends RenderObject>(
     RenderObject root, {
     Set<ViewportOffset>? offsets,
   }) {
-    final out = <RenderEditable>[];
+    final out = <T>[];
 
     void visit(RenderObject node) {
-      if (node is RenderEditable) {
-        out.add(node);
-        if (offsets != null) offsets.add(node.offset);
-      }
-      node.visitChildren(visit);
-    }
-
-    visit(root);
-    return out;
-  }
-
-  List<RenderParagraph> _findRenderParagraphs(RenderObject root) {
-    final out = <RenderParagraph>[];
-
-    void visit(RenderObject node) {
-      if (node is RenderParagraph) {
-        out.add(node);
+      if (node is T) out.add(node);
+      if (node is RenderEditable && offsets != null) {
+        offsets.add(node.offset);
       }
       node.visitChildren(visit);
     }
@@ -172,13 +182,20 @@ class RenderSpoiler extends RenderProxyBox {
     }
   }
 
-  TextSelection? _textSelection;
-  set textSelection(TextSelection? value) {
-    if (_textSelection != value) {
-      _textSelection = value;
+  /// `null` covers the whole subtree; an empty list covers nothing.
+  List<TextRange>? _textRanges;
+  set textRanges(List<TextRange>? value) {
+    if (!listEquals(_textRanges, value)) {
+      _textRanges = value;
       _rectsDirty = true;
       markNeedsPaint();
     }
+  }
+
+  set textSelection(TextSelection? value) {
+    textRanges = value == null
+        ? null
+        : <TextRange>[TextRange(start: value.start, end: value.end)];
   }
 
   bool _enableOverlay;
@@ -220,7 +237,7 @@ class RenderSpoiler extends RenderProxyBox {
 
   bool _rectsDirty = true;
   int _lastInitRectsHash = 0;
-  TextSelection? _lastSelection;
+  List<TextRange>? _lastRanges;
   List<Rect> _cachedSelectionRects = const [];
 
   // Cached render-subtree scan. The child subtree is only re-walked after
@@ -235,10 +252,10 @@ class RenderSpoiler extends RenderProxyBox {
     final childRo = child;
     final visited = <ViewportOffset>{};
     _cachedEditables = childRo != null
-        ? _findRenderEditables(childRo, offsets: visited)
+        ? _collectRenderObjects<RenderEditable>(childRo, offsets: visited)
         : const <RenderEditable>[];
     _cachedParagraphs = childRo != null
-        ? _findRenderParagraphs(childRo)
+        ? _collectRenderObjects<RenderParagraph>(childRo)
         : const <RenderParagraph>[];
     _cachedVisitedOffsets = visited;
     _subtreeScanValid = true;
@@ -250,20 +267,20 @@ class RenderSpoiler extends RenderProxyBox {
     final editables = _cachedEditables;
     final paragraphs = _cachedParagraphs;
     final visitedOffsets = _cachedVisitedOffsets;
-    final selection = _textSelection;
+    final ranges = _textRanges;
 
     final shouldRecalculate =
         _rectsDirty ||
-        _lastSelection != selection ||
+        !listEquals(_lastRanges, ranges) ||
         _cachedSelectionRects.isEmpty;
     if (shouldRecalculate) {
       final collected = _collectSpoilerRects(
         editables: editables,
         paragraphs: paragraphs,
-        selection: selection,
+        ranges: ranges,
       );
       _updateCachedRects(collected);
-      _lastSelection = selection;
+      _lastRanges = ranges;
       _rectsDirty = false;
     }
 
@@ -286,9 +303,7 @@ class RenderSpoiler extends RenderProxyBox {
           offset,
           paintBounds.shift(offset),
           clipPath,
-          (c, o) {
-            _paintOverlayContent(c, o);
-          },
+          _paintOverlayContent,
         );
       } else {
         _paintOverlayContent(context, offset);
@@ -297,63 +312,39 @@ class RenderSpoiler extends RenderProxyBox {
       return;
     }
 
-    void paintSpoilerLayer(PaintingContext layerContext, Offset layerOffset) {
-      final spoilerContext = layerContext is SpoilerPaintingContext
-          ? layerContext
-          : SpoilerPaintingContext(
-              layer: layer!,
-              estimatedBounds: paintBounds.shift(layerOffset),
-              calculateRects: _rectsDirty,
-            );
+    final particleClipPath = _particleClipPath;
+    final canvas = context.canvas;
 
-      final particleClipPath = _particleClipPath;
-
-      void paintParticlesIfAny(PaintCallback? callback) {
-        if (callback == null) return;
-        if (particleClipPath != null) {
-          spoilerContext.pushClipPath(
-            needsCompositing,
-            layerOffset,
-            paintBounds.shift(layerOffset),
-            particleClipPath,
-            (c, o) {
-              _drawParticles(c, o, callback);
-            },
-          );
-        } else {
-          _drawParticles(spoilerContext, layerOffset, callback);
-        }
-      }
-
-      paintParticlesIfAny(_onPaint);
-
-      if (clipPath != null) {
-        spoilerContext.pushClipPath(
-          needsCompositing,
-          layerOffset,
-          paintBounds.shift(layerOffset),
-          clipPath,
-          (c, o) {
-            _paintChildWithFilter(c, o);
-          },
-        );
-      } else {
-        _paintChildWithFilter(spoilerContext, layerOffset);
-      }
-
-      paintParticlesIfAny(_onAfterPaint);
+    // Particles are pure canvas draws — a canvas clip suffices; only the
+    // child subtree (which may contain composited descendants) needs a real
+    // ClipPathLayer via pushClipPath.
+    void paintParticlesIfAny(PaintCallback? callback) {
+      if (callback == null) return;
+      canvas
+        ..save()
+        ..translate(offset.dx, offset.dy);
+      if (particleClipPath != null) canvas.clipPath(particleClipPath);
+      callback(canvas, size);
+      canvas.restore();
     }
 
-    final rootSpoilerContext = SpoilerPaintingContext(
-      layer: layer!,
-      estimatedBounds: paintBounds.shift(offset),
-      calculateRects: _rectsDirty,
-    );
+    paintParticlesIfAny(_onPaint);
 
-    paintSpoilerLayer(rootSpoilerContext, offset);
+    if (clipPath != null) {
+      context.pushClipPath(
+        needsCompositing,
+        offset,
+        paintBounds.shift(offset),
+        clipPath,
+        (c, o) {
+          _paintChildWithFilter(c, o);
+        },
+      );
+    } else {
+      _paintChildWithFilter(context, offset);
+    }
 
-    // ignore: invalid_use_of_protected_member
-    rootSpoilerContext.stopRecordingIfNeeded();
+    paintParticlesIfAny(_onAfterPaint);
 
     _syncEditableOffsets(visitedOffsets);
   }
@@ -509,7 +500,7 @@ class RenderSpoiler extends RenderProxyBox {
   List<Rect> _collectSpoilerRects({
     required List<RenderEditable> editables,
     required List<RenderParagraph> paragraphs,
-    required TextSelection? selection,
+    required List<TextRange>? ranges,
   }) {
     final collected = <Rect>[];
 
@@ -534,32 +525,47 @@ class RenderSpoiler extends RenderProxyBox {
       collected.addAll(rects.map((r) => MatrixUtils.transformRect(m, r)));
     }
 
-    if (selection != null) {
-      for (final editable in editables) {
-        appendEditable(editable, selection);
-      }
+    if (ranges != null) {
+      for (final range in ranges) {
+        // Ranges index the concatenation of editable texts in tree order —
+        // the same running-offset convention paragraphs use below. With a
+        // single editable this reduces to a local selection; applying the
+        // same offsets to every editable would mis-mask multi-field subtrees.
+        int editableOffset = 0;
+        for (final editable in editables) {
+          final text = editable.plainText;
+          final length = text.length;
+          if (length == 0) continue;
 
-      // TextSelection.start/end are already ordered (start <= end).
-      final rawStart = selection.start;
-      final rawEnd = selection.end;
-      int paragraphOffset = 0;
-
-      for (final paragraph in paragraphs) {
-        final text = paragraph.text.toPlainText();
-        final length = text.length;
-        if (length == 0) continue;
-
-        final int localStart = (rawStart - paragraphOffset).clamp(0, length);
-        final int localEnd = (rawEnd - paragraphOffset).clamp(0, length);
-        if (localStart >= localEnd) {
-          paragraphOffset += length;
-          if (paragraphOffset >= rawEnd) break;
-          continue;
+          final localStart = (range.start - editableOffset).clamp(0, length);
+          final localEnd = (range.end - editableOffset).clamp(0, length);
+          if (localStart < localEnd) {
+            appendEditable(
+              editable,
+              TextSelection(baseOffset: localStart, extentOffset: localEnd),
+            );
+          }
+          editableOffset += length;
+          if (editableOffset >= range.end) break;
         }
 
-        appendParagraph(paragraph, localStart, localEnd);
-        paragraphOffset += length;
-        if (paragraphOffset >= rawEnd) break;
+        int paragraphOffset = 0;
+        for (final paragraph in paragraphs) {
+          final text = paragraph.text.toPlainText();
+          final length = text.length;
+          if (length == 0) continue;
+
+          final int localStart = (range.start - paragraphOffset).clamp(
+            0,
+            length,
+          );
+          final int localEnd = (range.end - paragraphOffset).clamp(0, length);
+          if (localStart < localEnd) {
+            appendParagraph(paragraph, localStart, localEnd);
+          }
+          paragraphOffset += length;
+          if (paragraphOffset >= range.end) break;
+        }
       }
     } else {
       for (final editable in editables) {
@@ -593,4 +599,49 @@ class RenderSpoiler extends RenderProxyBox {
       _onInit?.call(rects);
     }
   }
+}
+
+/// Compensates for scroll offsets when mapping editable text boxes into
+/// spoiler-local coordinates.
+Offset editablePaintOffset(RenderEditable editable) {
+  // Use a stable reference: first glyph box vs caret at offset 0.
+  try {
+    final text = editable.plainText;
+    if (text.isNotEmpty) {
+      final caret = editable.getLocalRectForCaret(
+        const TextPosition(offset: 0),
+      );
+      final boxes = editable.getBoxesForSelection(
+        const TextSelection(baseOffset: 0, extentOffset: 1),
+      );
+      if (boxes.isNotEmpty) {
+        return caret.topLeft - boxes.first.toRect().topLeft;
+      }
+    }
+  } catch (_) {
+    // ignore and fall back
+  }
+
+  // Fallback to scroll-based approximation if caret metrics aren't available.
+  final pixels = editable.offset.pixels;
+  if (pixels == 0) return Offset.zero;
+  final isSingleLine = editable.maxLines == 1;
+  if (isSingleLine) {
+    return editable.textDirection == TextDirection.rtl
+        ? Offset(pixels, 0)
+        : Offset(-pixels, 0);
+  }
+  return Offset(0, -pixels);
+}
+
+Rect normalizeEditableRect(Rect rect, RenderEditable editable) {
+  final minHeight = editable.preferredLineHeight;
+  const double leftPadding =
+      2.0; // cover leading-side clipping (e.g., descenders at start)
+  return Rect.fromLTRB(
+    rect.left - leftPadding,
+    rect.top,
+    rect.right,
+    rect.top + minHeight,
+  );
 }

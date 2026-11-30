@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import 'package:spoiler_widget/models/spoiler_controller.dart';
-import 'package:spoiler_widget/models/text_spoiler_configs.dart';
-import 'package:spoiler_widget/widgets/spoiler_render_object.dart';
+import 'package:spoiler_widget/src/models/spoiler_controller.dart';
+import 'package:spoiler_widget/src/models/text_spoiler_configs.dart';
+import 'package:spoiler_widget/src/spoiler_core.dart';
 
 /// High-level wrapper that:
 ///  - hides all text widgets in the subtree (Text / RichText),
@@ -35,10 +35,9 @@ class _SpoilerTextWrapperState extends State<SpoilerTextWrapper>
   void didUpdateWidget(covariant SpoilerTextWrapper oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    final configChanged = oldWidget.config != widget.config;
-    final childChanged = oldWidget.child != widget.child;
-
-    if (configChanged || childChanged) {
+    // Only the config drives a re-init — child subtree changes surface
+    // through the render object's rect collection → onInit instead.
+    if (oldWidget.config != widget.config) {
       _spoilerController.updateConfiguration(widget.config);
     }
   }
@@ -55,28 +54,11 @@ class _SpoilerTextWrapperState extends State<SpoilerTextWrapper>
       listenable: _spoilerController,
       child: widget.child,
       builder: (context, child) {
-        final spoiler = SpoilerRenderObjectWidget(
-          repaintListenable: _spoilerController.repaintListenable,
+        final spoiler = buildSpoilerCore(
+          controller: _spoilerController,
+          config: widget.config,
           textSelection: widget.config.textSelection,
-          onPaint: (canvas, size) {
-            if (_spoilerController.isEnabled) {
-              _spoilerController.drawParticles(canvas);
-            }
-          },
-          onClipPath: (size) =>
-              _spoilerController.createSplashPathMaskClipper(size),
-          onInit: (rects) {
-            final path = Path();
-            for (final rect in rects) {
-              path.addRect(rect);
-            }
-            _spoilerController.initializeParticles(
-              path,
-              widget.config,
-              rects: rects,
-            );
-          },
-          child: child,
+          child: child!,
         );
 
         if (widget.config.enableGestureReveal) {

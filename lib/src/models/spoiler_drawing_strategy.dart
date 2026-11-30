@@ -3,10 +3,10 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:spoiler_widget/models/particle.dart';
-import 'package:spoiler_widget/models/spoiler_configs.dart';
-import 'package:spoiler_widget/utils/image_factory.dart';
-import 'package:spoiler_widget/utils/spoiler_shader_renderer.dart';
+import 'package:spoiler_widget/src/models/particle.dart';
+import 'package:spoiler_widget/src/models/spoiler_configs.dart';
+import 'package:spoiler_widget/src/utils/image_factory.dart';
+import 'package:spoiler_widget/src/utils/spoiler_shader_renderer.dart';
 
 /// Context object containing all state required for drawing the spoiler.
 class SpoilerContext {
@@ -25,6 +25,30 @@ class SpoilerContext {
   final Rect spoilerBounds;
   final List<Rect> spoilerRects;
   final SpoilerConfig config;
+
+  /// Scalars compare by value; [spoilerRects] and [config] compare by
+  /// identity — callers hand in freshly-built collections/configs whenever
+  /// the contents change, so identity is both correct and cheaper than a
+  /// deep comparison per frame.
+  @override
+  bool operator ==(Object other) =>
+      other is SpoilerContext &&
+      other.isFading == isFading &&
+      other.fadeRadius == fadeRadius &&
+      other.fadeCenter == fadeCenter &&
+      other.spoilerBounds == spoilerBounds &&
+      identical(other.spoilerRects, spoilerRects) &&
+      identical(other.config, config);
+
+  @override
+  int get hashCode => Object.hash(
+    isFading,
+    fadeRadius,
+    fadeCenter,
+    spoilerBounds,
+    identityHashCode(spoilerRects),
+    identityHashCode(config),
+  );
 }
 
 /// Backend strategies for particle rendering:
@@ -324,6 +348,12 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
   static const int _pointPoolTargetSize = 1024;
   static const int _pointPoolSampleAttempts = 8192;
 
+  /// Hard bound on live particles per path — the count formula scales with
+  /// masked area and each particle is an object moved every frame, so a
+  /// large region at high density could otherwise allocate ~10⁵–10⁶ objects
+  /// and tank the frame budget. 20k 1px discs already reads as solid grain.
+  static const int _maxParticlesPerPath = 20000;
+
   double _maxParticleSize = 1.0;
   Color _particleColor = Colors.white;
   double _particleSpeed = 1.0;
@@ -364,7 +394,7 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
           config.particleConfig.areaFactor;
 
       final rawCount = (screenArea * coverage) / particleArea;
-      final particleCount = rawCount.round();
+      final particleCount = min(rawCount.round(), _maxParticlesPerPath);
       if (particleCount <= 0) {
         continue;
       }
