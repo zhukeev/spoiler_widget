@@ -6,7 +6,7 @@ import 'package:flutter/widgets.dart';
 
 import 'canvas_callback_painter.dart';
 import 'package:spoiler_widget/src/models/spoiler_range_set.dart';
-import 'package:spoiler_widget/src/utils/spoiler_path_builder.dart';
+import 'package:spoiler_widget/src/utils/spoiler_text_map.dart';
 import 'package:spoiler_widget/src/utils/text_layout_client.dart';
 
 /// Render object widget that paints a child while exposing hook points
@@ -41,15 +41,14 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
   /// Text ranges to collect spoiler geometry for. `null` covers the whole
   /// subtree; an empty list covers nothing.
   ///
-  /// Ranges address two parallel coordinate spaces at once: the
-  /// concatenation of editable texts (tree order) *and* the concatenation
-  /// of paragraph texts (tree order). Single-purpose subtrees (a field, or
-  /// static text) behave intuitively; a subtree mixing both would mask
-  /// matching offsets in each space.
+  /// Ranges index a single document space: the concatenation of every
+  /// fragment's plain text — `RenderEditable`s and `RenderParagraph`s —
+  /// in tree order. Offset N means "the Nth code unit of text, walking
+  /// the subtree top to bottom".
   ///
   /// When [editableMasks] is non-null it replaces this for editables —
-  /// [textRanges] then governs paragraphs only (pass `const []` to leave
-  /// paragraphs uncovered).
+  /// [textRanges] then resolves only against paragraph fragments (in
+  /// unified document offsets, i.e. after preceding editable text).
   final List<TextRange>? textRanges;
 
   /// Per-editable masks, keyed by `RenderEditable` position in tree order:
@@ -140,27 +139,6 @@ class RenderSpoiler extends RenderProxyBox {
   bool hitTestSelf(Offset position) => true;
 
   final Set<ViewportOffset> _listenedOffsets = <ViewportOffset>{};
-
-  /// Walks [root] collecting render objects of type [T]. [offsets], when
-  /// given, additionally captures the [ViewportOffset] of every
-  /// [RenderEditable] found — scrolling editables invalidate rect caches.
-  List<T> _collectRenderObjects<T extends RenderObject>(
-    RenderObject root, {
-    Set<ViewportOffset>? offsets,
-  }) {
-    final out = <T>[];
-
-    void visit(RenderObject node) {
-      if (node is T) out.add(node);
-      if (node is RenderEditable && offsets != null) {
-        offsets.add(node.offset);
-      }
-      node.visitChildren(visit);
-    }
-
-    visit(root);
-    return out;
-  }
 
   PaintCallback? _onPaint;
   set onPaint(PaintCallback? value) {
@@ -274,31 +252,23 @@ class RenderSpoiler extends RenderProxyBox {
 
   // Cached render-subtree scan. The child subtree is only re-walked after
   // layout invalidates it — previously every paint traversed it twice.
-  List<RenderEditable> _cachedEditables = const [];
-  List<RenderParagraph> _cachedParagraphs = const [];
-  Set<ViewportOffset> _cachedVisitedOffsets = const {};
+  SpoilerTextMap _cachedMap = SpoilerTextMap.empty();
   bool _subtreeScanValid = false;
 
   void _ensureSubtreeScan() {
     if (_subtreeScanValid) return;
     final childRo = child;
-    final visited = <ViewportOffset>{};
-    _cachedEditables = childRo != null
-        ? _collectRenderObjects<RenderEditable>(childRo, offsets: visited)
-        : const <RenderEditable>[];
-    _cachedParagraphs = childRo != null
-        ? _collectRenderObjects<RenderParagraph>(childRo)
-        : const <RenderParagraph>[];
-    _cachedVisitedOffsets = visited;
+    _cachedMap = childRo != null
+        ? SpoilerTextMap.fromSubtree(childRo)
+        : SpoilerTextMap.empty();
     _subtreeScanValid = true;
   }
 
   @override
   void paint(PaintingContext context, Offset offset) {
     _ensureSubtreeScan();
-    final editables = _cachedEditables;
-    final paragraphs = _cachedParagraphs;
-    final visitedOffsets = _cachedVisitedOffsets;
+    final map = _cachedMap;
+    final visitedOffsets = map.viewportOffsets;
     final ranges = _textRanges;
     final editableMasks = _editableMasks;
 
@@ -309,8 +279,7 @@ class RenderSpoiler extends RenderProxyBox {
         _cachedSelectionRects.isEmpty;
     if (shouldRecalculate) {
       final collected = _collectSpoilerRects(
-        editables: editables,
-        paragraphs: paragraphs,
+        map: map,
         ranges: ranges,
         editableMasks: editableMasks,
       );
@@ -495,160 +464,84 @@ class RenderSpoiler extends RenderProxyBox {
     super.detach();
   }
 
-  SpoilerGeometry? _buildEditableGeometry(
-    RenderEditable editable,
-    TextSelection selection,
-  ) {
-    final text = editable.plainText;
-    if (text.isEmpty) return null;
-    return buildSpoilerGeometry(
-      layout: RenderEditableLayoutClient(editable),
-      text: text,
-      selection: selection,
-      skipWhitespace: true,
-    );
-  }
-
-  List<Rect> _buildParagraphSelectionRects(
-    RenderParagraph paragraph,
-    int start,
-    int end,
-  ) {
-    final text = paragraph.text.toPlainText();
-    if (text.isEmpty) return const [];
-
-    final int clampedStart = start.clamp(0, text.length);
-    final int clampedEnd = end.clamp(0, text.length);
-    if (clampedStart >= clampedEnd) return const [];
-
-    final geom = buildSpoilerGeometry(
-      layout: RenderParagraphLayoutClient(paragraph),
-      text: text,
-      selection: TextSelection(
-        baseOffset: clampedStart,
-        extentOffset: clampedEnd,
-      ),
-      skipWhitespace: true,
-    );
-    return geom?.rects ?? const [];
-  }
-
+  /// Collects spoiler rects for every text fragment in [map], mapping
+  /// each source's local selection boxes through [TextLayoutClient]'s
+  /// per-source normalization into spoiler-local coordinates.
   List<Rect> _collectSpoilerRects({
-    required List<RenderEditable> editables,
-    required List<RenderParagraph> paragraphs,
+    required SpoilerTextMap map,
     required List<TextRange>? ranges,
     required List<SpoilerRangeSet>? editableMasks,
   }) {
     final collected = <Rect>[];
 
-    void appendEditable(RenderEditable editable, TextSelection selection) {
-      final geom = _buildEditableGeometry(editable, selection);
+    void append(TextLayoutClient source, TextRange local) {
+      final text = source.text;
+      if (local.isCollapsed || local.start >= text.length) return;
+      final renderObject = source.renderObject;
+      if (renderObject == null) return;
+
+      final geom = buildSpoilerGeometry(
+        layout: source,
+        text: text,
+        selection: TextSelection(
+          baseOffset: local.start,
+          extentOffset: local.end.clamp(0, text.length),
+        ),
+        skipWhitespace: true,
+      );
       if (geom == null) return;
 
-      final Matrix4 m = editable.getTransformTo(this);
-      final Offset paintOffset = editablePaintOffset(editable);
+      final Matrix4 m = renderObject.getTransformTo(this);
       collected.addAll(
-        geom.rects
-            .map((r) => normalizeEditableRect(r.shift(paintOffset), editable))
-            .map((r) => MatrixUtils.transformRect(m, r)),
+        geom.rects.map(
+          (r) => MatrixUtils.transformRect(m, source.normalizeBox(r)),
+        ),
       );
     }
 
-    void appendParagraph(RenderParagraph paragraph, int start, int end) {
-      final rects = _buildParagraphSelectionRects(paragraph, start, end);
-      if (rects.isEmpty) return;
-
-      final Matrix4 m = paragraph.getTransformTo(this);
-      collected.addAll(rects.map((r) => MatrixUtils.transformRect(m, r)));
-    }
-
     if (editableMasks != null) {
-      // Keyed masks — entry i applies to editables[i] in that editable's
-      // local offsets. Editables past the list's end stay uncovered.
+      // Keyed masks — entry i applies to the i-th editable in that
+      // editable's local offsets. Editables past the list's end stay
+      // uncovered.
+      final editables = map.editableSources;
       for (var i = 0; i < editableMasks.length && i < editables.length; i++) {
-        final editable = editables[i];
-        final length = editable.plainText.length;
+        final source = editables[i];
+        final length = source.text.length;
         if (length == 0) continue;
 
         final set = editableMasks[i];
         if (set.coversAll) {
-          appendEditable(
-            editable,
-            TextSelection(baseOffset: 0, extentOffset: length),
-          );
+          append(source, TextRange(start: 0, end: length));
           continue;
         }
         for (final range in set.ranges) {
-          final localStart = range.start.clamp(0, length);
-          final localEnd = range.end.clamp(0, length);
-          if (localStart < localEnd) {
-            appendEditable(
-              editable,
-              TextSelection(baseOffset: localStart, extentOffset: localEnd),
-            );
-          }
+          final local = TextRange(
+            start: range.start.clamp(0, length),
+            end: range.end.clamp(0, length),
+          );
+          if (!local.isCollapsed) append(source, local);
         }
-      }
-    } else if (ranges == null) {
-      for (final editable in editables) {
-        final text = editable.plainText;
-        if (text.isEmpty) continue;
-        appendEditable(
-          editable,
-          TextSelection(baseOffset: 0, extentOffset: text.length),
-        );
       }
     }
 
     if (ranges != null) {
       for (final range in ranges) {
-        if (editableMasks == null) {
-          // Ranges index the concatenation of editable texts in tree order —
-          // the same running-offset convention paragraphs use below. With a
-          // single editable this reduces to a local selection; applying the
-          // same offsets to every editable would mis-mask multi-field subtrees.
-          int editableOffset = 0;
-          for (final editable in editables) {
-            final text = editable.plainText;
-            final length = text.length;
-            if (length == 0) continue;
-
-            final localStart = (range.start - editableOffset).clamp(0, length);
-            final localEnd = (range.end - editableOffset).clamp(0, length);
-            if (localStart < localEnd) {
-              appendEditable(
-                editable,
-                TextSelection(baseOffset: localStart, extentOffset: localEnd),
-              );
-            }
-            editableOffset += length;
-            if (editableOffset >= range.end) break;
+        for (final (source, local) in map.resolve(range)) {
+          // Keyed masks own editables — ranges resolve paragraphs only.
+          if (editableMasks != null && source is RenderEditableLayoutClient) {
+            continue;
           }
-        }
-
-        int paragraphOffset = 0;
-        for (final paragraph in paragraphs) {
-          final text = paragraph.text.toPlainText();
-          final length = text.length;
-          if (length == 0) continue;
-
-          final int localStart = (range.start - paragraphOffset).clamp(
-            0,
-            length,
-          );
-          final int localEnd = (range.end - paragraphOffset).clamp(0, length);
-          if (localStart < localEnd) {
-            appendParagraph(paragraph, localStart, localEnd);
-          }
-          paragraphOffset += length;
-          if (paragraphOffset >= range.end) break;
+          append(source, local);
         }
       }
     } else {
-      for (final paragraph in paragraphs) {
-        final text = paragraph.text.toPlainText();
-        if (text.isEmpty) continue;
-        appendParagraph(paragraph, 0, text.length);
+      // No explicit ranges — cover every fragment keyed masks don't own.
+      for (final (source, docRange) in map.sources) {
+        if (editableMasks != null && source is RenderEditableLayoutClient) {
+          continue;
+        }
+        final length = docRange.end - docRange.start;
+        if (length > 0) append(source, TextRange(start: 0, end: length));
       }
     }
 
@@ -667,49 +560,4 @@ class RenderSpoiler extends RenderProxyBox {
       _onInit?.call(rects);
     }
   }
-}
-
-/// Compensates for scroll offsets when mapping editable text boxes into
-/// spoiler-local coordinates.
-Offset editablePaintOffset(RenderEditable editable) {
-  // Use a stable reference: first glyph box vs caret at offset 0.
-  try {
-    final text = editable.plainText;
-    if (text.isNotEmpty) {
-      final caret = editable.getLocalRectForCaret(
-        const TextPosition(offset: 0),
-      );
-      final boxes = editable.getBoxesForSelection(
-        const TextSelection(baseOffset: 0, extentOffset: 1),
-      );
-      if (boxes.isNotEmpty) {
-        return caret.topLeft - boxes.first.toRect().topLeft;
-      }
-    }
-  } catch (_) {
-    // ignore and fall back
-  }
-
-  // Fallback to scroll-based approximation if caret metrics aren't available.
-  final pixels = editable.offset.pixels;
-  if (pixels == 0) return Offset.zero;
-  final isSingleLine = editable.maxLines == 1;
-  if (isSingleLine) {
-    return editable.textDirection == TextDirection.rtl
-        ? Offset(pixels, 0)
-        : Offset(-pixels, 0);
-  }
-  return Offset(0, -pixels);
-}
-
-Rect normalizeEditableRect(Rect rect, RenderEditable editable) {
-  final minHeight = editable.preferredLineHeight;
-  const double leftPadding =
-      2.0; // cover leading-side clipping (e.g., descenders at start)
-  return Rect.fromLTRB(
-    rect.left - leftPadding,
-    rect.top,
-    rect.right,
-    rect.top + minHeight,
-  );
 }

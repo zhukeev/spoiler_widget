@@ -218,32 +218,24 @@ class SpoilerEditingController extends TextEditingController {
     final composingValid =
         withComposing && value.composing.isValid && value.isComposingRangeValid;
 
-    // Cut the text at every mask boundary and composing boundary — each
-    // resulting segment is entirely inside or outside each region.
-    final cuts = <int>{0, text.length};
-    for (final r in _mask.ranges) {
-      cuts.add(r.start.clamp(0, text.length));
-      cuts.add(r.end.clamp(0, text.length));
-    }
-    if (composingValid) {
-      cuts.add(value.composing.start.clamp(0, text.length));
-      cuts.add(value.composing.end.clamp(0, text.length));
-    }
-    final sorted = cuts.toList()..sort();
-
+    // Segments are cut at every mask boundary and composing boundary —
+    // each is entirely inside or outside each region.
     const underlineStyle = TextStyle(decoration: TextDecoration.underline);
     final children = <TextSpan>[];
-    for (var i = 0; i + 1 < sorted.length; i++) {
-      final start = sorted[i];
-      final end = sorted[i + 1];
-      if (start >= end) continue;
-
-      final masked =
-          !_isRevealed && (_mask.coversAll || _mask.containsOffset(start));
+    for (final (range, isMasked) in _mask.segments(
+      TextRange(start: 0, end: text.length),
+      extraCuts: composingValid
+          ? <int>{
+              value.composing.start.clamp(0, text.length),
+              value.composing.end.clamp(0, text.length),
+            }
+          : const <int>{},
+    )) {
+      final masked = !_isRevealed && isMasked;
       final inComposing =
           composingValid &&
-          start < value.composing.end &&
-          end > value.composing.start;
+          range.start < value.composing.end &&
+          range.end > value.composing.start;
 
       var segmentStyle = masked ? maskedStyle : null;
       if (inComposing) {
@@ -253,8 +245,8 @@ class SpoilerEditingController extends TextEditingController {
       // maskGlyph swaps the real characters out of the span tree entirely —
       // copy/semantics see the glyph, not the secret. Length is preserved.
       final segmentText = masked && maskGlyph != null
-          ? maskGlyph! * (end - start)
-          : text.substring(start, end);
+          ? maskGlyph! * (range.end - range.start)
+          : text.substring(range.start, range.end);
       children.add(TextSpan(style: segmentStyle, text: segmentText));
     }
 

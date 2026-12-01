@@ -247,22 +247,17 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
       child: child,
       builder: (context, _) {
         final mask = widget.controller.mask;
-        // Multi-field mode: each controller's mask keys to its editable's
-        // position — textRanges becomes paragraph-only, so nothing covers
-        // paragraphs in a pure-field subtree.
-        final editableMasks = widget.extraControllers.isEmpty
-            ? null
-            : <SpoilerRangeSet>[
-                mask,
-                for (final controller in widget.extraControllers)
-                  controller.mask,
-              ];
+        // Every field masks through its own local-offset set — field
+        // ranges never index the document space, so a RenderParagraph in
+        // the subtree can't catch mask offsets meant for the field.
+        final editableMasks = <SpoilerRangeSet>[
+          mask,
+          for (final controller in widget.extraControllers) controller.mask,
+        ];
         final spoiler = buildSpoilerCore(
           controller: _spoilerController,
           config: widget.config,
-          textRanges: editableMasks != null
-              ? const <TextRange>[]
-              : (mask.coversAll ? null : mask.ranges),
+          textRanges: const <TextRange>[],
           editableMasks: editableMasks,
           child: child,
         );
