@@ -326,7 +326,7 @@ class RenderSpoiler extends RenderProxyBox {
         context.pushClipPath(
           needsCompositing,
           offset,
-          paintBounds.shift(offset),
+          paintBounds,
           clipPath,
           _paintOverlayContent,
         );
@@ -356,20 +356,17 @@ class RenderSpoiler extends RenderProxyBox {
     paintParticlesIfAny(_onPaint);
 
     if (clipPath != null) {
-      context.pushClipPath(
-        needsCompositing,
-        offset,
-        paintBounds.shift(offset),
-        clipPath,
-        (c, o) {
-          final spot = _onRevealSpot?.call(size);
-          if (spot == null) {
-            _paintChildWithFilter(c, o);
-          } else {
-            _paintChildWithRevealSpot(c, o, spot);
-          }
-        },
-      );
+      context.pushClipPath(needsCompositing, offset, paintBounds, clipPath, (
+        c,
+        o,
+      ) {
+        final spot = _onRevealSpot?.call(size);
+        if (spot == null) {
+          _paintChildWithFilter(c, o);
+        } else {
+          _paintChildWithRevealSpot(c, o, spot);
+        }
+      });
     } else {
       _paintChildWithFilter(context, offset);
     }

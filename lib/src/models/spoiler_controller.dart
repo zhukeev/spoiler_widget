@@ -128,6 +128,9 @@ class SpoilerController extends ChangeNotifier {
   ParticleRenderBackend get debugParticleRenderBackend => renderBackend;
 
   @visibleForTesting
+  List<Particle> get debugParticles => _drawerHost.particles;
+
+  @visibleForTesting
   bool get debugAtlasUnavailable => _drawerHost.atlasUnavailable;
 
   @visibleForTesting
