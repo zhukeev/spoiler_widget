@@ -85,9 +85,10 @@ void main() {
     float density = max(uDensity, 0.0001);
     float lifetime = max(uLifetime, 0.05);
 
-    // One speck per cell; the alpha pulse keeps ~half of each cycle
-    // dim, so emitter density runs ~1.6x the visible target.
-    const float kEmitterBoost = 1.15;
+    // One speck per cell. Persistent brightness keeps ~90% of specks
+    // visible, so emission runs below spawn density to match the
+    // CPU backends' effective visible density (~half of nominal).
+    const float kEmitterBoost = 0.55;
     float cellSpacing = inversesqrt(density * kEmitterBoost);
 
     // find which cell this fragment belongs to
@@ -191,10 +192,8 @@ void main() {
                 intensity = texture(uParticleTex, uv).a;
             } else {
                 vec2 p = diffPx / max(particleRadiusPx, 0.0001);
-                float distPx = (length(p) - 1.0) * particleRadiusPx;
-
-                float aaPx = max(0.5, particleRadiusPx * 0.5);
-                float disc = 1.0 - smoothstep(0.0, aaPx, distPx);
+                float rNorm = length(p);
+                float disc = 1.0 - smoothstep(0.62, 1.0, rNorm);
 
                 // procedural grain — hashed noise cells inside the speck
                 float grain = hash2(
