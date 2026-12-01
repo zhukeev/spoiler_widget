@@ -190,12 +190,6 @@ class RenderSpoiler extends RenderProxyBox {
     }
   }
 
-  set textSelection(TextSelection? value) {
-    textRanges = value == null
-        ? null
-        : <TextRange>[TextRange(start: value.start, end: value.end)];
-  }
-
   /// Per-editable masks keyed by tree-order position — see
   /// [SpoilerRenderObjectWidget.editableMasks].
   List<SpoilerRangeSet>? _editableMasks;

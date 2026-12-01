@@ -79,12 +79,14 @@ class RenderEditableLayoutClient implements TextLayoutClient {
   @override
   Rect normalizeBox(Rect box) {
     final shifted = box.shift(_delta);
-    const double leftPadding =
-        2.0; // cover leading-side clipping (e.g., descenders at start)
+    // Cover leading-side clipping (e.g. descenders at start) — the leading
+    // edge is left in LTR, right in RTL.
+    const double leadingPadding = 2.0;
+    final isRtl = render.textDirection == TextDirection.rtl;
     return Rect.fromLTRB(
-      shifted.left - leftPadding,
+      shifted.left - (isRtl ? 0 : leadingPadding),
       shifted.top,
-      shifted.right,
+      shifted.right + (isRtl ? leadingPadding : 0),
       shifted.top + preferredLineHeight,
     );
   }
@@ -186,6 +188,8 @@ SpoilerGeometry? buildSpoilerGeometry({
   return SpoilerGeometry(path: path, rects: rects);
 }
 
+final _wordRunPattern = RegExp(r'\S+');
+
 /// Build a path for a selection using any [TextLayoutClient].
 (Path?, List<Rect>) buildSelectionPath({
   required TextLayoutClient layout,
@@ -200,7 +204,7 @@ SpoilerGeometry? buildSpoilerGeometry({
 
   if (skipWhitespace) {
     final selectedText = text.substring(start, end);
-    final matches = RegExp(r'\S+').allMatches(selectedText);
+    final matches = _wordRunPattern.allMatches(selectedText);
     if (matches.isEmpty) return (null, const <Rect>[]);
 
     final path = Path();

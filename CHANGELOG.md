@@ -12,6 +12,7 @@
   * Paragraph masks no longer misalign on `TextSpan`s carrying `semanticsLabel` — the editable path's semantics-label exclusion is now shared.
   * Field masks can no longer leak onto `RenderParagraph`s inside a `SpoilerTextFieldWrapper` — the wrapper always keys masks per-editable (`editableMasks`) instead of indexing the document space.
   * Scrolled fields no longer get a phantom paint-offset shift: `RenderEditable.getBoxesForSelection`/`getLocalRectForCaret` already include `_paintOffset`, so the old compensation cancelled out — only honest line-height normalization remains.
+  * Editable mask leading-edge padding now follows `textDirection` (right edge in RTL) instead of always padding the left.
 * **Internal:**
   * Text-boundary logic consolidated into `TextLayoutClient` impls (`text`, `renderObject`, `normalizeBox`) + `SpoilerTextMap` (tree-ordered fragments → the document space).
   * Removed dead `SpoilerTextPainter`/`computeSpoilerTextLayout` (unused since `SpoilerText` was removed) and the `editablePaintOffset`/`normalizeEditableRect` free functions.
