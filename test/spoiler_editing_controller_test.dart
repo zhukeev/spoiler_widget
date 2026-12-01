@@ -168,5 +168,29 @@ void main() {
       expect(children.single.text, 'hello');
       expect(children.single.style, isNull);
     });
+
+    testWidgets('maskGlyph swaps masked chars out of the span tree', (
+      tester,
+    ) async {
+      final c = SpoilerEditingController(text: 'hello', maskGlyph: '█')
+        ..mask = SpoilerRangeSet([const TextRange(start: 0, end: 3)]);
+      addTearDown(c.dispose);
+
+      await tester.pumpWidget(harness(c));
+      final span = c.buildTextSpan(
+        context: capturedContext!,
+        style: const TextStyle(fontSize: 20),
+        withComposing: false,
+      );
+
+      final children = span.children!.cast<TextSpan>();
+      expect(children, hasLength(2));
+      // Masked segment: real chars never enter the tree — copy/semantics
+      // see glyphs. Length (and therefore offsets) is preserved.
+      expect(children[0].text, '███');
+      expect(children[0].style?.color, Colors.transparent);
+      expect(children[1].text, 'lo');
+      expect(children[1].style, isNull);
+    });
   });
 }
