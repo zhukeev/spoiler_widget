@@ -202,9 +202,19 @@ void main() {
             // destroys thin regions (text strips are all-edge). Fade is
             // alpha-only, and the fade span caps at a quarter of the
             // smallest dimension so thin regions keep most of their area.
+            // stochastic boundary fade — each speck gets its own zero
+            // line and fade width, so specks dissolve at staggered depths
+            // around the boundary instead of along one uniform curtain
+            // line. High-jitter specks survive almost to the edge while
+            // low-jitter ones fade out deeper inside; zero lines stay
+            // inside the rect so nothing is cut mid-fade by the hard clip.
             float fadeSpan =
                 min(boundaryFadePx, min(rectSize.x, rectSize.y) * 0.25);
-            float edgeFade = smoothstep(0.0, fadeSpan, edgeDist);
+            float fadeJitter = hash2(cellID + uSeed + 55.5).x;
+            float zeroLine = fadeSpan * 0.3 * (1.0 - fadeJitter);
+            float fadeSpanSpeck = fadeSpan * (0.5 + fadeJitter);
+            float edgeFade =
+                smoothstep(zeroLine, zeroLine + fadeSpanSpeck, edgeDist);
             float particleRadiusPx = baseRadiusPx;
             if (particleRadiusPx <= 0.0001) {
                 continue;
