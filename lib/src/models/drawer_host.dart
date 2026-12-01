@@ -83,7 +83,7 @@ class SpoilerDrawerHost {
 
   /// Per-frame particle mutation — forwards to the active drawer.
   /// [attractor] is the active radial attractor for presets that support
-  /// it (telegram dust); ignored by other drawers.
+  /// it (dust); ignored by other drawers.
   void update(
     double dt, {
     ParticleAttractor? attractor,

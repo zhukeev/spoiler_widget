@@ -33,8 +33,8 @@ class ParticlePathPreset {
     areaFactor: 0.239,
   );
 
-  /// Irregular grainy blob used by [ParticlePreset.telegramDust] on the
-  /// vector backend — an uneven 8-point outline approximating Telegram's
+  /// Irregular grainy blob used by [ParticlePreset.dust] on the
+  /// vector backend — an uneven 8-point outline approximating the reference's
   /// noise-texture speckle silhouette.
   static final ParticlePathPreset speckle = ParticlePathPreset(
     path: _buildSpecklePath(),

@@ -64,7 +64,7 @@ class SpoilerFade {
 
   /// The unscaled farthest-corner distance for the current center —
   /// `maxRadius - radius` is the revealed-spot radius during a reverse
-  /// sweep (telegram dust).
+  /// sweep (dust).
   double get maxRadius => _maxRadius;
 
   /// Whether the fade animation is currently running.

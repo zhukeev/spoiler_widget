@@ -240,7 +240,7 @@ class ShaderConfig {
     onGetShaderUniforms: _particleUniforms,
   );
 
-  /// Telegram-style ballistic dust shader.
+  /// the reference-style ballistic dust shader.
   ///
   /// Same Impeller sampler rule as [ShaderConfig.particles]: debug builds
   /// default to the sampler-free `dust_nosprite.frag` (iOS debug runs the

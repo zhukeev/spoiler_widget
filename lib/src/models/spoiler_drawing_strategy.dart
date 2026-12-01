@@ -29,12 +29,12 @@ class SpoilerContext {
   final List<Rect> spoilerRects;
   final SpoilerConfig config;
 
-  /// Radius of the revealed "spot" for [ParticlePreset.telegramDust] —
+  /// Radius of the revealed "spot" for [ParticlePreset.dust] —
   /// grows from 0 at [fadeCenter] to the farthest-corner distance as the
   /// reverse sweep uncovers the region. Unused by other presets.
   final double spotRadius;
 
-  /// Active radial attractor for [ParticlePreset.telegramDust] during a
+  /// Active radial attractor for [ParticlePreset.dust] during a
   /// tap-initiated reveal — null otherwise.
   final ParticleAttractor? attractor;
 
@@ -113,7 +113,7 @@ AtlasSupportPolicy atlasSupportPolicyFor(ParticleConfig config) {
   // rasterization, so mark them ineligible for the atlas backend. The dust
   // preset ignores shapePreset (it uses a noise sprite instead), so it
   // stays atlas-eligible.
-  final shapePreset = config.preset == ParticlePreset.telegramDust
+  final shapePreset = config.preset == ParticlePreset.dust
       ? null
       : config.shapePreset;
   final isEligible = config.maxParticleSize > 1.0 && shapePreset == null;
@@ -194,7 +194,7 @@ abstract class SpoilerDrawer {
 
   /// Advances particle state by [dt] seconds; [attractor] is the active
   /// radial attractor and [ripple] the active shockwave for presets that
-  /// support them (telegram dust).
+  /// support them (dust).
   void update(
     double dt, {
     ParticleAttractor? attractor,
@@ -251,7 +251,7 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
     if (_sprite == null || _spriteConfig != particleConfig) {
       _spriteConfig = particleConfig;
       _sprite =
-          particleConfig.preset == ParticlePreset.telegramDust ||
+          particleConfig.preset == ParticlePreset.dust ||
               _isDustShaderPath(config.shaderConfig?.customShaderPath)
           ? SpeckleImageFactory.create(
               diameter: particleConfig.maxParticleSize,
@@ -308,6 +308,22 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
       return params;
     }
     final patched = List<double>.of(params);
+    // Coverage correction: emission is uniform across the bounds rect,
+    // but CPU backends spawn inside the actual spoiler paths. For text,
+    // glyph rects cover only a fraction of the bounds — scale density by
+    // the inverse coverage so the glyph band matches the CPU backends
+    // instead of diluting into whitespace. uDensity sits at float index
+    // 11 (after uResolution/uTime/uRect/uSeed/uColor).
+    final boundsArea =
+        context.spoilerBounds.width * context.spoilerBounds.height;
+    if (boundsArea > 0 && context.spoilerRects.isNotEmpty) {
+      var covered = 0.0;
+      for (final r in context.spoilerRects) {
+        covered += r.width * r.height;
+      }
+      final coverage = (covered / boundsArea).clamp(0.15, 1.0);
+      patched[11] = patched[11] / coverage;
+    }
     final attractorBase = patched.length - 19;
     final attractor = context.attractor;
     if (attractor == null) {
@@ -358,7 +374,7 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
     // The dust shader consumes the *spot* radius (revealed area) as its
     // fade radius — context.fadeRadius tracks the covered-circle sweep.
     final effectiveFadeRadius =
-        config.particleConfig.preset == ParticlePreset.telegramDust
+        config.particleConfig.preset == ParticlePreset.dust
         ? context.spotRadius
         : fadeRadius;
 
@@ -466,7 +482,7 @@ class ParticleVisual {
 
 /// Alpha profile of the revealed spotlight shared by the dust preset:
 /// fully revealed inside 70% of the radius, feathered to zero by 95%.
-/// Matches Telegram's mask gradient stops [0, 0.7, 0.95, 1.0].
+/// Matches the reference's mask gradient stops [0, 0.7, 0.95, 1.0].
 double _spotAlpha(double t) {
   if (t <= 0.7) return 1.0;
   if (t >= 0.95) return 0.0;
@@ -528,7 +544,7 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
   double _particleSpeed = 1.0;
   Path? _shapePath;
 
-  /// Whether the active config uses [ParticlePreset.telegramDust].
+  /// Whether the active config uses [ParticlePreset.dust].
   bool _isDust = false;
   double _dustMaxSpeed = 20.0;
   double _dustLifetime = 1.0;
@@ -557,7 +573,7 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
     _particles.clear();
     _pointPools.clear();
     final particleConfig = config.particleConfig;
-    _isDust = particleConfig.preset == ParticlePreset.telegramDust;
+    _isDust = particleConfig.preset == ParticlePreset.dust;
     _maxParticleSize = particleConfig.maxParticleSize;
     _particleColor = particleConfig.color;
     _particleSpeed = particleConfig.speed;
@@ -572,7 +588,7 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
     for (final path in paths) {
       final rect = path.getBounds();
       final screenArea = rect.width * rect.height;
-      // Telegram dust emits a fixed rate per unit area (~0.35 specks/px²
+      // dust emits a fixed rate per unit area (~0.35 specks/px²
       // at steady state) rather than a coverage fraction — count scales
       // with masked area directly.
       final particleCount = _isDust
@@ -699,7 +715,7 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
         _random.nextDouble() * _dustMaxSpeed / 60.0,
         _random.nextDouble() * 2 * pi,
         path,
-        // Telegram mass 3.0 ± 2.0 → U(1,5) response to the attractor.
+        // reference mass 3.0 ± 2.0 → U(1,5) response to the attractor.
         mass: 1.0 + _random.nextDouble() * 4.0,
       );
     }

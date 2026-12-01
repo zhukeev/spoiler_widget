@@ -81,7 +81,7 @@ class _SpoilerBenchmarkPageState extends State<SpoilerBenchmarkPage>
   }
 
   WidgetSpoilerConfig _buildConfig({required bool gestureReveal}) {
-    final isDust = _preset == ParticlePreset.telegramDust;
+    final isDust = _preset == ParticlePreset.dust;
     return WidgetSpoilerConfig(
       imageFilter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
       maxActiveWaves: _maxActiveWaves,
@@ -94,7 +94,7 @@ class _SpoilerBenchmarkPageState extends State<SpoilerBenchmarkPage>
           ? (isDust ? ShaderConfig.dust() : ShaderConfig.particles())
           : null,
       particleConfig: isDust
-          ? ParticleConfig.telegramDust(
+          ? ParticleConfig.dust(
               color: Colors.cyanAccent,
               maxParticleSize: _maxParticleSize,
             )
@@ -596,7 +596,7 @@ class _SpoilerBenchmarkPageState extends State<SpoilerBenchmarkPage>
                           label: Text('Custom'),
                         ),
                         ButtonSegment(
-                          value: ParticlePreset.telegramDust,
+                          value: ParticlePreset.dust,
                           label: Text('TG Dust'),
                         ),
                       ],

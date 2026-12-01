@@ -263,7 +263,7 @@ void main() {
                     sparkle = frontPop * mask * smoothstep(0.15, 0.95, n);
                 }
 
-                // sparkle changes feel: prefer alpha over size (Telegram)
+                // sparkle changes feel: prefer alpha over size (reference)
                 particleRadiusPx *= mix(1.0, kFrontBoostSize, sparkle);
 
                 // compute shape SDF around this particle

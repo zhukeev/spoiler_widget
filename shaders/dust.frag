@@ -9,7 +9,7 @@ uniform float uTime;
 uniform vec4 uRect;      // target rect we're rendering into
 uniform float uSeed;     // randomization seed
 uniform vec3 uColor;     // base particle color
-uniform float uDensity;  // specks per px^2 (telegram dust ~0.35)
+uniform float uDensity;  // specks per px^2 (dust ~0.35)
 uniform float uSize;     // speck diameter in px
 uniform float uSpeed;    // max drift speed px/s
 
@@ -95,7 +95,7 @@ void main() {
     // One speck per cell. Persistent brightness keeps ~90% of specks
     // visible, so emission runs below spawn density to match the
     // CPU backends' effective visible density (~half of nominal).
-    const float kEmitterBoost = 0.55;
+    const float kEmitterBoost = 0.4;
     float cellSpacing = inversesqrt(density * kEmitterBoost);
 
     // find which cell this fragment belongs to

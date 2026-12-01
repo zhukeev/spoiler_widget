@@ -31,7 +31,7 @@ Widget buildSpoilerCore({
     onClipPath: controller.createSplashPathMaskClipper,
     // The dust preset reveals through an expanding spotlight — the
     // render object paints the child twice for the soft gradient edge.
-    onRevealSpot: config.particleConfig.preset == ParticlePreset.telegramDust
+    onRevealSpot: config.particleConfig.preset == ParticlePreset.dust
         ? controller.revealSpotFor
         : null,
     onInit: (rects) {

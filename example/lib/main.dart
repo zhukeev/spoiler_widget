@@ -55,7 +55,7 @@ class _DemoListPage extends StatelessWidget {
         'SpoilerOverlay Full',
         () => const SpoilerOverlayPage(fullPage: true),
       ),
-      _DemoEntry('Telegram Dust', () => const SpoilerDustPage()),
+      _DemoEntry('Dust', () => const SpoilerDustPage()),
       _DemoEntry('Performance Benchmark', () => const SpoilerBenchmarkPage()),
     ];
 

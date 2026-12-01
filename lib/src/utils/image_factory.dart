@@ -164,15 +164,15 @@ class CircleImageFactory {
 }
 
 /// Factory for the grainy speckle sprite used by
-/// [ParticlePreset.telegramDust].
+/// [ParticlePreset.dust].
 ///
 /// Produces a [grainSizeFor]² per-texel noise texture — random alpha
-/// per texel approximates Telegram's `textSpeckle` noise sprite. Unlike
+/// per texel approximates the reference speckle noise sprite. Unlike
 /// [CircleImageFactory] the whole image is the speck (no padding), so
 /// atlas/shader consumers map the full quad onto it; backends that draw
 /// geometry directly compensate via `maxParticleSize / rasterDimension`.
 class SpeckleImageFactory {
-  /// Grain texture edge length in texels. Telegram's speckle is 4×4;
+  /// Grain texture edge length in texels. the speckle is 4×4;
   /// scale up for larger particles so minification keeps grain contrast.
   static int grainSizeFor(double rasterDiameter) {
     return math.min(math.max((rasterDiameter * 2).ceil(), 4), 32);

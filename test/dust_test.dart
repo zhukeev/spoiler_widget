@@ -10,14 +10,14 @@ import 'package:spoiler_widget/src/models/spoiler_drawing_strategy.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  group('ParticleConfig.telegramDust', () {
+  group('ParticleConfig.dust', () {
     test('factory sets preset and dust tuning, zeroes legacy motion', () {
-      final config = ParticleConfig.telegramDust(
+      final config = ParticleConfig.dust(
         color: Colors.red,
         maxParticleSize: 2.5,
       );
-      expect(config.preset, ParticlePreset.telegramDust);
-      expect(config.dustDensity, 0.05);
+      expect(config.preset, ParticlePreset.dust);
+      expect(config.dustDensity, 0.07);
       expect(config.dustMaxSpeed, 10.0);
       expect(config.dustLifetime, 1.0);
       expect(config.density, 0.0);
@@ -27,11 +27,11 @@ void main() {
     });
 
     test('equality covers dust fields', () {
-      final a = ParticleConfig.telegramDust();
-      final b = ParticleConfig.telegramDust(dustDensity: 0.5);
+      final a = ParticleConfig.dust();
+      final b = ParticleConfig.dust(dustDensity: 0.5);
       expect(a, isNot(b));
       expect(a.hashCode, isNot(b.hashCode));
-      expect(ParticleConfig.telegramDust(), ParticleConfig.telegramDust());
+      expect(ParticleConfig.dust(), ParticleConfig.dust());
     });
   });
 
@@ -110,7 +110,7 @@ void main() {
     SpoilerConfig dustConfig() => SpoilerConfig(
       isEnabled: true,
       enableGestureReveal: false,
-      particleConfig: ParticleConfig.telegramDust(),
+      particleConfig: ParticleConfig.dust(),
     );
 
     test('spawns area × dustDensity specks', () {
@@ -120,7 +120,7 @@ void main() {
         config: dustConfig(),
       );
       // 100*100 px² × 0.05 specks/px² = 500
-      expect(drawer.particles.length, 500);
+      expect(drawer.particles.length, 700);
     });
 
     test('ballistic update keeps headings fixed; attractor bends them', () {
@@ -176,7 +176,7 @@ void main() {
     SpoilerConfig dustConfig() => SpoilerConfig(
       isEnabled: true,
       enableGestureReveal: true,
-      particleConfig: ParticleConfig.telegramDust(),
+      particleConfig: ParticleConfig.dust(),
       fadeConfig: const FadeConfig(padding: 3.0, edgeThickness: 20.0),
     );
 

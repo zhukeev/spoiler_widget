@@ -3,10 +3,10 @@ import 'dart:ui' show Color, Offset, Path;
 
 /// A radial attractor that pulls particles toward [center].
 ///
-/// Models the `simpleAttractor` behavior Telegram's dust emitter uses
+/// Models the `simpleAttractor` behavior the reference's dust emitter uses
 /// during the tap reveal: a spring-like acceleration scaled by [mass] and
 /// confined to [radius]. [stiffness] is the spring constant in s⁻² —
-/// Telegram uses 4.0.
+/// uses 4.0.
 class ParticleAttractor {
   const ParticleAttractor({
     required this.center,
@@ -25,7 +25,7 @@ class ParticleAttractor {
   final double stiffness;
 
   /// CA-style falloff offset subtracted from the radius — kept for parity
-  /// with Telegram's emitter cell API; currently unused by the integrator.
+  /// with the reference's emitter cell API; currently unused by the integrator.
   final double falloff;
 
   @override
@@ -68,7 +68,7 @@ class Particle extends Offset {
   final Path path;
 
   /// Inertial mass — scales how strongly [ParticleAttractor] accelerates
-  /// this particle. Telegram's dust cells spawn mass 3.0 ± 2.0.
+  /// this particle. the reference's dust cells spawn mass 3.0 ± 2.0.
   final double mass;
 
   const Particle(

@@ -41,7 +41,7 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
   /// When non-null and returning a [RevealSpot], the child paints twice:
   /// once clipped to the surround (outside the spoiler path) and once
   /// inside the path under a radial-gradient alpha mask — the soft
-  /// spotlight edge used by [ParticlePreset.telegramDust].
+  /// spotlight edge used by [ParticlePreset.dust].
   final RevealSpot? Function(Size size)? onRevealSpot;
   final ValueChanged<List<Rect>>? onInit;
   final ui.ImageFilter? imageFilter;
@@ -431,7 +431,7 @@ class RenderSpoiler extends RenderProxyBox {
   /// (a) The surround — child pixels outside the spoiler path — always
   /// stays visible. (b) The spoiler region paints into a layer masked by
   /// a radial gradient ([dstIn]): fully revealed inside 70% of the spot
-  /// radius, feathered to zero by 95% — matching Telegram's spot mask
+  /// radius, feathered to zero by 95% — matching the reference's spot mask
   /// gradient stops [0, 0.7, 0.95, 1.0]. The outer [clipPath] clip still
   /// bounds everything to the mask clipper's hard edge.
   void _paintChildWithRevealSpot(

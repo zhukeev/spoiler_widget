@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:spoiler_widget/spoiler_widget.dart';
 
-/// Telegram-parity dust showcase: ballistic specks, tap attractor, and the
+/// the reference-parity dust showcase: ballistic specks, tap attractor, and the
 /// expanding spotlight reveal. The backend selector mirrors the benchmark
 /// page so all four render paths (atlas / mesh / vector / shader) can be
 /// compared on the same preset.
@@ -38,13 +38,13 @@ class _SpoilerDustPageState extends State<SpoilerDustPage> {
   }
 
   ParticleConfig get _particleConfig =>
-      ParticleConfig.telegramDust(color: Colors.white);
+      ParticleConfig.dust(color: Colors.white);
 
-  // Telegram emits text dust at 0.35 specks/px² of word-rect area — the
+  // the reference emits text dust at 0.35 specks/px² of word-rect area — the
   // dense white-noise look over glyphs — while media spoilers read best
   // far sparser (0.05). The preset default follows media; text overrides.
   ParticleConfig get _textParticleConfig =>
-      ParticleConfig.telegramDust(color: Colors.white, dustDensity: 0.3);
+      ParticleConfig.dust(color: Colors.white, dustDensity: 0.3);
 
   ShaderConfig? get _shaderConfig =>
       _backend == ParticleRenderBackend.shader ? ShaderConfig.dust() : null;
@@ -54,7 +54,7 @@ class _SpoilerDustPageState extends State<SpoilerDustPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Telegram Dust')),
+      appBar: AppBar(title: const Text('Dust')),
       backgroundColor: const Color(0xFF101014),
       body: SafeArea(
         child: Column(
@@ -65,7 +65,7 @@ class _SpoilerDustPageState extends State<SpoilerDustPage> {
               style: TextStyle(color: Colors.white38, fontSize: 12),
             ),
             const SizedBox(height: 16),
-            // Text spoiler — the Telegram-style use case.
+            // Text spoiler — the primary use case.
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24),
               child: SpoilerTextWrapper(

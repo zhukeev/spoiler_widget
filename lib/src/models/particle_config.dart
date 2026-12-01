@@ -46,7 +46,7 @@ enum ParticlePreset {
   /// soft-disc sprites.
   custom,
 
-  /// Telegram-style "dust": ballistic specks on fixed headings with an
+  /// the reference-style "dust": ballistic specks on fixed headings with an
   /// alpha-pulse lifecycle, a grainy sprite, and a tap-attractor reveal
   /// with an expanding spotlight mask.
   ///
@@ -57,7 +57,7 @@ enum ParticlePreset {
   /// and [ParticleConfig.dustLifetime] drive the motion instead.
   /// [ParticleConfig.color] and [ParticleConfig.maxParticleSize] still
   /// apply.
-  telegramDust,
+  dust,
 }
 
 @immutable
@@ -75,11 +75,11 @@ class ParticleConfig {
   /// Motion/visual model — see [ParticlePreset].
   final ParticlePreset preset;
 
-  /// Specks per logical pixel² for [ParticlePreset.telegramDust]
-  /// (Telegram emits ~0.35/px² at steady state).
+  /// Specks per logical pixel² for [ParticlePreset.dust]
+  /// (the reference emits ~0.35/px² at steady state).
   final double dustDensity;
 
-  /// Maximum drift speed in px/s for [ParticlePreset.telegramDust]
+  /// Maximum drift speed in px/s for [ParticlePreset.dust]
   /// (each speck draws U(0, dustMaxSpeed)).
   final double dustMaxSpeed;
 
@@ -98,7 +98,7 @@ class ParticleConfig {
   /// ambient ripples (tap ripples still fire). Dust preset only.
   final double dustRippleInterval;
 
-  /// Speck lifetime in seconds for [ParticlePreset.telegramDust].
+  /// Speck lifetime in seconds for [ParticlePreset.dust].
   final double dustLifetime;
 
   const ParticleConfig({
@@ -111,7 +111,7 @@ class ParticleConfig {
     this.maxWaveRadius = 0.0,
     this.maxWaveCount = 3,
     this.preset = ParticlePreset.custom,
-    this.dustDensity = 0.05,
+    this.dustDensity = 0.07,
     this.dustMaxSpeed = 10.0,
     this.dustLifetime = 1.0,
     this.dustRippleSpeed = 320.0,
@@ -128,16 +128,16 @@ class ParticleConfig {
     shapePreset: ParticlePathPreset.circle,
   );
 
-  /// Telegram-style ballistic dust preset.
+  /// Ballistic dust preset.
   ///
-  /// [density]/[speed] are ignored under [ParticlePreset.telegramDust] —
+  /// [density]/[speed] are ignored under [ParticlePreset.dust] —
   /// [dustDensity] (specks per px²), [dustMaxSpeed] (px/s) and
   /// [dustLifetime] (seconds) drive the motion instead. [maxParticleSize]
   /// still sets the speck diameter and [color] the tint.
-  factory ParticleConfig.telegramDust({
+  factory ParticleConfig.dust({
     Color color = Colors.white,
     double maxParticleSize = 1.6,
-    double dustDensity = 0.05,
+    double dustDensity = 0.07,
     double dustMaxSpeed = 10.0,
     double dustLifetime = 1.0,
     double dustRippleSpeed = 320.0,
@@ -149,7 +149,7 @@ class ParticleConfig {
     speed: 0.0,
     color: color,
     maxParticleSize: maxParticleSize,
-    preset: ParticlePreset.telegramDust,
+    preset: ParticlePreset.dust,
     dustDensity: dustDensity,
     dustMaxSpeed: dustMaxSpeed,
     dustLifetime: dustLifetime,

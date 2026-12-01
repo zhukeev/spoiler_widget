@@ -159,12 +159,12 @@ class SpoilerController extends ChangeNotifier {
   Rect get _splashRect =>
       Rect.fromCircle(center: _fade.center, radius: _fade.radius);
 
-  /// True when the active config uses [ParticlePreset.telegramDust].
+  /// True when the active config uses [ParticlePreset.dust].
   bool get _isDustPreset =>
-      _config.particleConfig.preset == ParticlePreset.telegramDust;
+      _config.particleConfig.preset == ParticlePreset.dust;
 
   /// Base fade sweep duration — [FadeConfig.duration] wins; the dust
-  /// preset defaults to ~550ms (Telegram's spot animation), everything
+  /// preset defaults to ~550ms (The spot animation), everything
   /// else keeps the historical 300ms.
   Duration get _baseFadeDuration =>
       _config.fadeConfig?.duration ??
@@ -172,7 +172,7 @@ class SpoilerController extends ChangeNotifier {
 
   /// Overshoot factor for the revealed spot. The reveal gradient needs
   /// the spot to grow past the farthest corner so edge pixels reach full
-  /// alpha before the sweep ends — Telegram's spot scale overshoots the
+  /// alpha before the sweep ends — the reference's spot scale overshoots the
   /// bounds the same way.
   static const double _spotOvershoot = 1.5;
 
@@ -188,7 +188,7 @@ class SpoilerController extends ChangeNotifier {
 
   /// Tap position that armed the current reveal — set only by [toggle],
   /// so programmatic [disable] calls reveal without the particle
-  /// attractor (matching Telegram, where only taps attract).
+  /// attractor (matching the reference implementation, where only taps attract).
   Offset? _attractorPoint;
 
   /// Duration override consumed by the next [disable] — the dust preset
@@ -563,7 +563,7 @@ class SpoilerController extends ChangeNotifier {
       // Tap-initiated reveals get the particle attractor, a ripple
       // shockwave from the tap point, and the position-dependent
       // duration — programmatic enable()/disable() keep the plain fade,
-      // matching Telegram.
+      // matching the reference behavior.
       _attractorPoint = fadeOffset;
       _spawnRipple(fadeOffset);
       _pendingTransitionDuration = _dustRevealDuration();
@@ -576,7 +576,7 @@ class SpoilerController extends ChangeNotifier {
     return true;
   }
 
-  /// Telegram's spot animation runs `0.55 + durationAddition` seconds,
+  /// The spot animation runs `0.55 + durationAddition` seconds,
   /// where `durationAddition = -maxFactor * 0.2` (doubled for tall
   /// regions) and `maxFactor = max(|xF|, |yF|)` with
   /// `xF = (tapX / width - 0.5) * 2`. Taps near the center sweep the
@@ -694,7 +694,7 @@ class SpoilerController extends ChangeNotifier {
       _isDustPreset ? _ripples : const [];
 
   /// The live particle attractor — active only for tap-initiated dust
-  /// reveals, matching Telegram where `simpleAttractor` engages on tap.
+  /// reveals, matching the reference where `simpleAttractor` engages on tap.
   ParticleAttractor? get _activeAttractor {
     if (!_isDustPreset ||
         !_fade.isRevealing ||
@@ -704,7 +704,7 @@ class SpoilerController extends ChangeNotifier {
     }
     return ParticleAttractor(
       center: _fade.center,
-      // Telegram's attractor radius is the view's max dimension.
+      // The attractor radius is the view's max dimension.
       radius: math.max(_spoilerBounds.width, _spoilerBounds.height),
       stiffness: 4.0,
     );
