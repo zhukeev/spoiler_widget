@@ -525,9 +525,9 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
   /// pool instead of running the unbounded `contains()` rejection loop in
   /// [PathX.getRandomPoint] every frame.
   final Map<Path, List<Offset>> _pointPools = {};
+  final Map<Path, int> _pointPoolCursors = {};
 
   static const int _pointPoolTargetSize = 1024;
-  static const int _pointPoolSampleAttempts = 8192;
 
   /// Hard bound on live particles per path — the count formula scales with
   /// masked area and each particle is an object moved every frame, so a
@@ -572,6 +572,7 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
   }) {
     _particles.clear();
     _pointPools.clear();
+    _pointPoolCursors.clear();
     final particleConfig = config.particleConfig;
     _isDust = particleConfig.preset == ParticlePreset.dust;
     _maxParticleSize = particleConfig.maxParticleSize;
@@ -676,21 +677,32 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
   List<Offset> _buildPointPool(Path path) {
     final bounds = path.getBounds();
     final points = <Offset>[];
-    for (
-      var attempt = 0;
-      attempt < _pointPoolSampleAttempts &&
-          points.length < _pointPoolTargetSize;
-      attempt++
-    ) {
-      final candidate = Offset(
-        bounds.left + _random.nextDouble() * bounds.width,
-        bounds.top + _random.nextDouble() * bounds.height,
-      );
-      if (path.contains(candidate)) points.add(candidate);
+    // Jittered grid: exactly one sample per cell at a random position
+    // inside the cell. Pure random (Poisson) placement clusters — some
+    // specks land adjacent and read as merged lumps, most visibly on
+    // large media surfaces. Even cell coverage keeps the field uniform
+    // while the per-cell jitter hides the lattice.
+    final aspect = bounds.width / max(bounds.height, 0.0001);
+    final cols = max(1, sqrt(_pointPoolTargetSize * aspect).round());
+    final rows = max(1, (_pointPoolTargetSize / cols).round());
+    final cellW = bounds.width / cols;
+    final cellH = bounds.height / rows;
+    for (var row = 0; row < rows; row++) {
+      for (var col = 0; col < cols; col++) {
+        if (points.length >= _pointPoolTargetSize) break;
+        final candidate = Offset(
+          bounds.left + (col + _random.nextDouble()) * cellW,
+          bounds.top + (row + _random.nextDouble()) * cellH,
+        );
+        if (path.contains(candidate)) points.add(candidate);
+      }
     }
     // Path contains nothing (degenerate/empty): park particles at the bounds
     // center rather than looping forever.
     if (points.isEmpty) points.add(bounds.center);
+    // Spawn consumes the pool in order — shuffle so consecutive spawns
+    // don't walk the grid in lattice order.
+    points.shuffle(_random);
     return points;
   }
 
@@ -699,7 +711,11 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
   /// again on its very first tick (wasted allocation).
   Particle _spawnParticle(Path path) {
     final pool = _pointPoolFor(path);
-    final offset = pool[_random.nextInt(pool.length)];
+    // Consume shuffled pool positions in order — spawning with replacement
+    // re-clusters positions the grid just spread out.
+    final cursor = _pointPoolCursors[path] ?? 0;
+    _pointPoolCursors[path] = (cursor + 1) % pool.length;
+    final offset = pool[cursor];
     if (_isDust) {
       return Particle(
         Particle.generateId(),
