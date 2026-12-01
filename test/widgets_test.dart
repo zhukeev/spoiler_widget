@@ -90,4 +90,46 @@ void main() {
       findsNothing,
     );
   });
+
+  testWidgets('semanticsLabel replaces subtree announcement', (tester) async {
+    final config = TextSpoilerConfig(
+      isEnabled: true,
+      enableGestureReveal: true,
+      particleConfig: const ParticleConfig(
+        density: 0.0,
+        speed: 0.0,
+        color: Colors.white,
+        maxParticleSize: 1.0,
+      ),
+    );
+
+    final labelSemantics = find.byWidgetPredicate(
+      (w) =>
+          w is Semantics &&
+          w.properties.label == 'hidden' &&
+          w.excludeSemantics,
+    );
+
+    Widget build({String? semanticsLabel}) => MaterialApp(
+      home: Scaffold(
+        body: SpoilerTextWrapper(
+          config: config,
+          semanticsLabel: semanticsLabel,
+          child: const Text('secret'),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(build());
+    expect(labelSemantics, findsNothing);
+
+    await tester.pumpWidget(build(semanticsLabel: 'hidden'));
+    await tester.pump();
+    expect(labelSemantics, findsOneWidget);
+
+    // Revealing drops the replacement — real text returns to semantics.
+    await tester.tap(find.text('secret'));
+    await tester.pump();
+    expect(labelSemantics, findsNothing);
+  });
 }
