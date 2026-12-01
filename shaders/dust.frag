@@ -198,10 +198,14 @@ void main() {
             float edgeDist = min(
                 min(particlePosPx.x, particlePosPx.y),
                 min(rectSize.x - particlePosPx.x, rectSize.y - particlePosPx.y));
-            float edgeFade = smoothstep(0.0, boundaryFadePx, edgeDist);
-            float edgeClamp = clamp(
-                edgeDist / max(baseRadiusPx, 0.0001), 0.0, 1.0);
-            float particleRadiusPx = baseRadiusPx * edgeFade * edgeClamp;
+            // constant speck size — scaling radius by edge distance
+            // destroys thin regions (text strips are all-edge). Fade is
+            // alpha-only, and the fade span caps at a quarter of the
+            // smallest dimension so thin regions keep most of their area.
+            float fadeSpan =
+                min(boundaryFadePx, min(rectSize.x, rectSize.y) * 0.25);
+            float edgeFade = smoothstep(0.0, fadeSpan, edgeDist);
+            float particleRadiusPx = baseRadiusPx;
             if (particleRadiusPx <= 0.0001) {
                 continue;
             }
@@ -228,7 +232,7 @@ void main() {
                 intensity = disc * (0.85 + 0.15 * grain);
             }
 
-            float candidateAlpha = min(intensity * alphaLife, 1.0);
+            float candidateAlpha = min(intensity * alphaLife * edgeFade, 1.0);
 
             // classic src-over alpha blending
             colorAccum = colorAccum + uColor * candidateAlpha *
