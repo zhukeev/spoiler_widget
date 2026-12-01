@@ -51,6 +51,15 @@ class TextSpoilerConfig extends SpoilerConfig {
   /// If the value is null or false, the ellipsis will not be used
   final bool? isEllipsis;
 
+  /// Drops the child's subtree from the semantics tree.
+  ///
+  /// The visual mask doesn't hide text from screen readers — a masked
+  /// `Text`/`RichText` still announces its content. Set this when the
+  /// whole subtree is masked. For partial masks, prefer
+  /// `SpoilerRangeSet.applyToTextSpan(maskGlyph:)`, which swaps the
+  /// characters out of the span tree entirely.
+  final bool excludeSemantics;
+
   /// Creates a text spoiler configuration with the specified parameters.
   ///
   /// Inherits base properties from [SpoilerConfig] while adding
@@ -61,6 +70,7 @@ class TextSpoilerConfig extends SpoilerConfig {
     this.textAlign,
     this.maxLines,
     this.isEllipsis,
+    this.excludeSemantics = false,
     double particleDensity = 20.0,
     double particleSpeed = 0.2,
     Color particleColor = Colors.white70,
@@ -115,6 +125,7 @@ class TextSpoilerConfig extends SpoilerConfig {
     TextAlign? textAlign,
     int? maxLines,
     bool? isEllipsis,
+    bool? excludeSemantics,
   }) {
     final bool legacyParticleOverrides = hasLegacyParticleOverrides(
       particleDensity,
@@ -165,6 +176,7 @@ class TextSpoilerConfig extends SpoilerConfig {
       textAlign: textAlign ?? this.textAlign,
       maxLines: maxLines ?? this.maxLines,
       isEllipsis: isEllipsis ?? this.isEllipsis,
+      excludeSemantics: excludeSemantics ?? this.excludeSemantics,
       shaderConfig: shaderConfig ?? this.shaderConfig,
     );
   }
@@ -183,6 +195,7 @@ class TextSpoilerConfig extends SpoilerConfig {
     textAlign,
     maxLines,
     isEllipsis,
+    excludeSemantics,
   );
 
   @override
@@ -200,5 +213,6 @@ class TextSpoilerConfig extends SpoilerConfig {
           textSelection == other.textSelection &&
           textAlign == other.textAlign &&
           maxLines == other.maxLines &&
-          isEllipsis == other.isEllipsis;
+          isEllipsis == other.isEllipsis &&
+          excludeSemantics == other.excludeSemantics;
 }

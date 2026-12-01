@@ -190,4 +190,44 @@ void main() {
       expect(rect.center.dy, greaterThanOrEqualTo(paraTop));
     }
   });
+
+  testWidgets('paragraph rects follow scrolling inside the subtree', (
+    tester,
+  ) async {
+    final scrollController = ScrollController();
+    addTearDown(scrollController.dispose);
+
+    List<Rect> rects = const [];
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: SizedBox(
+          width: 300,
+          height: 60,
+          child: SpoilerRenderObjectWidget(
+            onInit: (value) => rects = value,
+            child: SingleChildScrollView(
+              controller: scrollController,
+              child: const Text(
+                'one\ntwo\nthree\nfour\nfive\nsix\nseven\neight',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final before = List<Rect>.of(rects);
+    expect(before, isNotEmpty);
+
+    // Scroll moves the paragraph without a layout pass — the scroll
+    // offset forces a repaint, and the moved transform recollects
+    // rects against the new positions.
+    scrollController.jumpTo(40);
+    await tester.pump();
+    await tester.pump();
+
+    expect(rects, isNotEmpty);
+    expect(rects, isNot(before));
+  });
 }

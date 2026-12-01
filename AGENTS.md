@@ -56,9 +56,17 @@ await tester.pump(const Duration(milliseconds: 500)); // actually advances
 - Text-boundary logic lives in `TextLayoutClient` impls
   (`utils/text_layout_client.dart`): each source owns `text`
   (semantics-label-free plain text), `renderObject`, and `normalizeBox`
-  (editables re-height to `preferredLineHeight` + 2px left pad;
+  (editables re-height to `preferredLineHeight` + 2px leading-edge pad;
   paragraphs keep tight glyph boxes). `getBoxesForSelection` already
   includes the scroll `_paintOffset` — don't re-add compensation.
+- Rect invalidation is two-layered: scroll `ViewportOffset` listeners
+  (editables + viewports found by `SpoilerTextMap`) force `paint()` when
+  composited children scroll without repainting, and `_sourcesMoved`
+  compares each source's `getTransformTo` per paint to catch ANY
+  movement without a layout pass (animations, non-scroll shifts).
+- Whitespace skipping uses engine `getWordBoundary`, not regex — word
+  boundaries segment scripts without spaces (Thai, Lao) and split
+  punctuation into its own runs.
 - Multiple `SpoilerEditingController`s may `attachSpoiler` the same
   `SpoilerController` (multi-field wrappers) — shared enable/reveal state
   re-derives `isRevealed` on every attached controller.

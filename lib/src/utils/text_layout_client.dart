@@ -17,6 +17,12 @@ abstract class TextLayoutClient {
 
   List<TextBox> getBoxesForSelection(TextSelection selection);
 
+  /// The word-boundary range containing [position], per the engine's
+  /// Unicode-aware word analysis — splits whitespace AND correctly
+  /// segments scripts that don't use spaces (Thai, Lao, …) where a
+  /// `\S+` run would swallow an entire line.
+  TextRange getWordBoundary(TextPosition position);
+
   /// Normalizes a local selection box into the rect the spoiler covers.
   /// Editables re-height tight glyph boxes to [preferredLineHeight]; other
   /// sources keep the tight box.
@@ -44,6 +50,10 @@ class RenderEditableLayoutClient implements TextLayoutClient {
   @override
   List<TextBox> getBoxesForSelection(TextSelection selection) =>
       render.getBoxesForSelection(selection);
+
+  @override
+  TextRange getWordBoundary(TextPosition position) =>
+      render.getWordBoundary(position);
 
   /// Vertical delta between the caret top at offset 0 and the first glyph
   /// box top — i.e. where the line box starts relative to tight glyph
@@ -127,6 +137,10 @@ class RenderParagraphLayoutClient implements TextLayoutClient {
       render.getBoxesForSelection(selection);
 
   @override
+  TextRange getWordBoundary(TextPosition position) =>
+      render.getWordBoundary(position);
+
+  @override
   Rect normalizeBox(Rect box) => box;
 }
 
@@ -145,6 +159,10 @@ class TextPainterLayoutClient implements TextLayoutClient {
 
   @override
   Size get size => painter.size;
+
+  @override
+  TextRange getWordBoundary(TextPosition position) =>
+      painter.getWordBoundary(position);
 
   @override
   RenderObject? get renderObject => null;
@@ -188,9 +206,12 @@ SpoilerGeometry? buildSpoilerGeometry({
   return SpoilerGeometry(path: path, rects: rects);
 }
 
-final _wordRunPattern = RegExp(r'\S+');
-
 /// Build a path for a selection using any [TextLayoutClient].
+///
+/// With [skipWhitespace] the selection is segmented by the engine's word
+/// boundaries — whitespace runs produce no boxes, and scripts without
+/// spaces (Thai, Lao, …) segment at real word breaks rather than forming
+/// one giant `\S+` run per line.
 (Path?, List<Rect>) buildSelectionPath({
   required TextLayoutClient layout,
   required String text,
@@ -202,41 +223,35 @@ final _wordRunPattern = RegExp(r'\S+');
   final int end = selection.end.clamp(0, text.length);
   if (start >= end) return (null, []);
 
-  if (skipWhitespace) {
-    final selectedText = text.substring(start, end);
-    final matches = _wordRunPattern.allMatches(selectedText);
-    if (matches.isEmpty) return (null, const <Rect>[]);
-
-    final path = Path();
-    final boxList = <Rect>[];
-    for (final match in matches) {
-      final runStart = start + match.start;
-      final runEnd = start + match.end;
-      final boxes = layout.getBoxesForSelection(
-        TextSelection(baseOffset: runStart, extentOffset: runEnd),
-      );
-      for (final box in boxes) {
-        final rect = box.toRect();
-        boxList.add(rect);
-        path.addRect(rect);
-      }
-    }
-
-    return boxList.isEmpty ? (null, const <Rect>[]) : (path, boxList);
-  }
-
-  final boxes = layout.getBoxesForSelection(
-    TextSelection(baseOffset: start, extentOffset: end),
-  );
-  if (boxes.isEmpty) return (null, const <Rect>[]);
-
   final path = Path();
   final boxList = <Rect>[];
-  for (final box in boxes) {
-    final rect = box.toRect();
-    boxList.add(rect);
-    path.addRect(rect);
+
+  void addBoxes(int runStart, int runEnd) {
+    for (final box in layout.getBoxesForSelection(
+      TextSelection(baseOffset: runStart, extentOffset: runEnd),
+    )) {
+      final rect = box.toRect();
+      boxList.add(rect);
+      path.addRect(rect);
+    }
   }
 
-  return (path, boxList);
+  if (skipWhitespace) {
+    var cursor = start;
+    while (cursor < end) {
+      final word = layout.getWordBoundary(TextPosition(offset: cursor));
+      final wordStart = word.start.clamp(start, end);
+      var wordEnd = word.end.clamp(start, end);
+      if (wordEnd <= cursor) wordEnd = cursor + 1; // never stall
+      if (wordStart < wordEnd &&
+          text.substring(wordStart, wordEnd).trim().isNotEmpty) {
+        addBoxes(wordStart, wordEnd);
+      }
+      cursor = wordEnd;
+    }
+  } else {
+    addBoxes(start, end);
+  }
+
+  return boxList.isEmpty ? (null, const <Rect>[]) : (path, boxList);
 }

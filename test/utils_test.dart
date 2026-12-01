@@ -117,6 +117,25 @@ void main() {
     expect(rects, isEmpty);
   });
 
+  test('buildSelectionPath segments at engine word boundaries', () {
+    const text = 'hi, bye';
+    final painter = TextPainter(
+      text: const TextSpan(text: text, style: TextStyle()),
+      textDirection: TextDirection.ltr,
+    )..layout();
+
+    final (_, rects) = buildSelectionPath(
+      layout: TextPainterLayoutClient(painter),
+      text: text,
+      selection: const TextSelection(baseOffset: 0, extentOffset: 7),
+      skipWhitespace: true,
+    );
+
+    // '\S+' produced 2 runs ('hi,' + 'bye'); engine word boundaries
+    // additionally split the comma into its own run.
+    expect(rects.length, greaterThan(2));
+  });
+
   test('RectX mergeRects merges adjacent rectangles', () {
     final rects = [
       const Rect.fromLTWH(0, 0, 5, 5),

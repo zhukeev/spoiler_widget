@@ -58,7 +58,9 @@ class _SpoilerTextWrapperState extends State<SpoilerTextWrapper>
           controller: _spoilerController,
           config: widget.config,
           textSelection: widget.config.textSelection,
-          child: child!,
+          child: widget.config.excludeSemantics
+              ? ExcludeSemantics(child: child!)
+              : child!,
         );
 
         if (widget.config.enableGestureReveal) {

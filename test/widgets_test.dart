@@ -90,4 +90,32 @@ void main() {
       findsNothing,
     );
   });
+
+  testWidgets('SpoilerTextWrapper excludes semantics when configured', (
+    tester,
+  ) async {
+    final config = TextSpoilerConfig(excludeSemantics: true);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SpoilerTextWrapper(
+              config: config,
+              child: const Text('secret'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(
+      find.descendant(
+        of: find.byType(SpoilerTextWrapper),
+        matching: find.byType(ExcludeSemantics),
+      ),
+      findsOneWidget,
+    );
+  });
 }

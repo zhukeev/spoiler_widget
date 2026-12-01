@@ -8,11 +8,15 @@
   * `SpoilerRangeSet.adjustForDelta` — the same range-shift math as `adjustForEdit`, driven by a platform `TextEditingDelta` (for `DeltaTextInputClient` consumers; `EditableText` itself remains a plain `TextInputClient`).
   * `SpoilerRangeSet.segments` — enumerates `(range, masked)` runs over a region, with `extraCuts` for forced split points.
   * `SpoilerRangeSet.applyToTextSpan` — applies the mask to any `TextSpan` tree (masked-style pieces, or `maskGlyph` swapping), the same contract `SpoilerEditingController.buildTextSpan` uses — for `Text.rich`/`RichText` outside a field.
+  * `TextSpoilerConfig.excludeSemantics` — drops the subtree from the semantics tree for fully-masked regions (the visual mask alone doesn't hide text from screen readers).
+* **Changed:**
+  * Whitespace skipping now segments at engine `getWordBoundary` instead of a `\S+` regex — same word+trailing-punctuation grouping for Latin text, plus correct word breaks for scripts without spaces (Thai, Lao). Punctuation may split into its own mask run where it didn't before.
 * **Fixes:**
   * Paragraph masks no longer misalign on `TextSpan`s carrying `semanticsLabel` — the editable path's semantics-label exclusion is now shared.
   * Field masks can no longer leak onto `RenderParagraph`s inside a `SpoilerTextFieldWrapper` — the wrapper always keys masks per-editable (`editableMasks`) instead of indexing the document space.
   * Scrolled fields no longer get a phantom paint-offset shift: `RenderEditable.getBoxesForSelection`/`getLocalRectForCaret` already include `_paintOffset`, so the old compensation cancelled out — only honest line-height normalization remains.
   * Editable mask leading-edge padding now follows `textDirection` (right edge in RTL) instead of always padding the left.
+  * Mask rects now follow text scrolled or animated inside the spoiler subtree — scroll-offset listeners cover inner viewports (not just editable scroll), and a per-paint transform watch recollects rects on any fragment movement without a layout pass.
 * **Internal:**
   * Text-boundary logic consolidated into `TextLayoutClient` impls (`text`, `renderObject`, `normalizeBox`) + `SpoilerTextMap` (tree-ordered fragments → the document space).
   * Removed dead `SpoilerTextPainter`/`computeSpoilerTextLayout` (unused since `SpoilerText` was removed) and the `editablePaintOffset`/`normalizeEditableRect` free functions.

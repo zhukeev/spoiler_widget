@@ -268,6 +268,7 @@ class RenderSpoiler extends RenderProxyBox {
 
     final shouldRecalculate =
         _rectsDirty ||
+        _sourcesMoved(map) ||
         !listEquals(_lastRanges, ranges) ||
         !listEquals(_lastEditableMasks, editableMasks) ||
         _cachedSelectionRects.isEmpty;
@@ -292,7 +293,7 @@ class RenderSpoiler extends RenderProxyBox {
           _onPaint == null &&
           _onAfterPaint == null &&
           _imageFilter == null) {
-        _syncEditableOffsets(visitedOffsets);
+        _syncScrollOffsets(visitedOffsets);
         return;
       }
 
@@ -307,7 +308,7 @@ class RenderSpoiler extends RenderProxyBox {
       } else {
         _paintOverlayContent(context, offset);
       }
-      _syncEditableOffsets(visitedOffsets);
+      _syncScrollOffsets(visitedOffsets);
       return;
     }
 
@@ -345,7 +346,7 @@ class RenderSpoiler extends RenderProxyBox {
 
     paintParticlesIfAny(_onAfterPaint);
 
-    _syncEditableOffsets(visitedOffsets);
+    _syncScrollOffsets(visitedOffsets);
   }
 
   void _paintOverlayContent(PaintingContext context, Offset offset) {
@@ -427,21 +428,55 @@ class RenderSpoiler extends RenderProxyBox {
     return _normalizedClipPath;
   }
 
-  void _syncEditableOffsets(Set<ViewportOffset> visited) {
+  /// Transforms change without layout when a fragment moves — scrolling
+  /// (whose offsets also force our paint via [_listenedOffsets]) or
+  /// animated movement inside the subtree. A moved source invalidates
+  /// cached rects even when nothing marked us dirty.
+  final Map<RenderObject, Matrix4> _lastTransforms = {};
+
+  bool _sourcesMoved(SpoilerTextMap map) {
+    var changed = false;
+    final seen = Set<RenderObject>.identity();
+    for (final (source, _) in map.sources) {
+      final renderObject = source.renderObject;
+      if (renderObject == null || !seen.add(renderObject)) continue;
+      final next = renderObject.getTransformTo(this);
+      final prev = _lastTransforms[renderObject];
+      if (prev == null || !_matrixEquals(prev, next)) {
+        _lastTransforms[renderObject] = next;
+        changed = true;
+      }
+    }
+    _lastTransforms.removeWhere((ro, _) => !seen.contains(ro));
+    return changed;
+  }
+
+  static bool _matrixEquals(Matrix4 a, Matrix4 b) {
+    for (var i = 0; i < 16; i++) {
+      if (a.storage[i] != b.storage[i]) return false;
+    }
+    return true;
+  }
+
+  void _syncScrollOffsets(Set<ViewportOffset> visited) {
     for (final offset in visited) {
       if (_listenedOffsets.add(offset)) {
-        offset.addListener(_onEditableOffsetChanged);
+        offset.addListener(_onScrollOffsetChanged);
       }
     }
 
     final stale = _listenedOffsets.difference(visited).toList(growable: false);
     for (final offset in stale) {
-      offset.removeListener(_onEditableOffsetChanged);
+      offset.removeListener(_onScrollOffsetChanged);
     }
     _listenedOffsets.removeAll(stale);
   }
 
-  void _onEditableOffsetChanged() {
+  /// Scroll offset changes don't necessarily reach our [paint] — a
+  /// repaint-boundary descendant's layer just translates without a new
+  /// paint pass — so offsets force a repaint, where [_sourcesMoved] then
+  /// detects the moved fragments and recollects rects.
+  void _onScrollOffsetChanged() {
     _rectsDirty = true;
     markNeedsPaint();
   }
@@ -451,7 +486,7 @@ class RenderSpoiler extends RenderProxyBox {
     _repaintListeningTo?.removeListener(markNeedsPaint);
     _repaintListeningTo = null;
     for (final offset in _listenedOffsets) {
-      offset.removeListener(_onEditableOffsetChanged);
+      offset.removeListener(_onScrollOffsetChanged);
     }
     _listenedOffsets.clear();
     _subtreeScanValid = false;
