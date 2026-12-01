@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_driver/driver_extension.dart';
+import 'pages/spoiler_dust_page.dart';
 import 'pages/spoiler_overlay_page.dart';
 import 'pages/spoiler_text_field_page.dart';
 import 'pages/spoiler_text_page.dart';
@@ -54,6 +55,7 @@ class _DemoListPage extends StatelessWidget {
         'SpoilerOverlay Full',
         () => const SpoilerOverlayPage(fullPage: true),
       ),
+      _DemoEntry('Telegram Dust', () => const SpoilerDustPage()),
       _DemoEntry('Performance Benchmark', () => const SpoilerBenchmarkPage()),
     ];
 
