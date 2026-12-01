@@ -46,10 +46,19 @@ await tester.pump(const Duration(milliseconds: 500)); // actually advances
   only on first init; `updateConfiguration` applies the flag delta.
   Rect-driven re-inits never touch the enabled state — don't reintroduce
   a flag read in `_initializeGeometry`.
-- `textRanges` in `SpoilerRenderObjectWidget` index the concatenation of
-  editable texts in tree order (running-offset), same as paragraphs.
+- `textRanges` in `SpoilerRenderObjectWidget` index one document space —
+  the concatenation of every fragment's plain text (editables +
+  paragraphs) in tree order, built by `SpoilerTextMap`.
   `editableMasks` instead keys `SpoilerRangeSet`s to each editable's
-  position (local offsets) — that's what `extraControllers` builds.
+  position (local offsets) — that's what `extraControllers` builds, and
+  `SpoilerTextFieldWrapper` always uses it so field-local mask offsets
+  can never leak onto paragraphs.
+- Text-boundary logic lives in `TextLayoutClient` impls
+  (`utils/text_layout_client.dart`): each source owns `text`
+  (semantics-label-free plain text), `renderObject`, and `normalizeBox`
+  (editables re-height to `preferredLineHeight` + 2px left pad;
+  paragraphs keep tight glyph boxes). `getBoxesForSelection` already
+  includes the scroll `_paintOffset` — don't re-add compensation.
 - Multiple `SpoilerEditingController`s may `attachSpoiler` the same
   `SpoilerController` (multi-field wrappers) — shared enable/reveal state
   re-derives `isRevealed` on every attached controller.

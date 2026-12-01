@@ -4,7 +4,23 @@ import 'package:flutter/rendering.dart';
 abstract class TextLayoutClient {
   Size get size;
   double get preferredLineHeight;
+
+  /// The plain text whose UTF-16 offsets index [getBoxesForSelection]
+  /// selections. Normalized to match the painted glyphs — semantics labels
+  /// excluded, placeholders represented as \uFFFC — so a mask range means
+  /// the same characters on every source.
+  String get text;
+
+  /// The render object backing this source, or null for standalone
+  /// [TextPainter] sources. Used to map local boxes into spoiler space.
+  RenderObject? get renderObject;
+
   List<TextBox> getBoxesForSelection(TextSelection selection);
+
+  /// Normalizes a local selection box into the rect the spoiler covers.
+  /// Editables re-height tight glyph boxes to [preferredLineHeight]; other
+  /// sources keep the tight box.
+  Rect normalizeBox(Rect box);
 }
 
 /// [TextLayoutClient] adapter for [RenderEditable].
@@ -17,11 +33,61 @@ class RenderEditableLayoutClient implements TextLayoutClient {
   Size get size => render.size;
 
   @override
+  RenderObject get renderObject => render;
+
+  @override
+  String get text => render.plainText;
+
+  @override
   double get preferredLineHeight => render.preferredLineHeight;
 
   @override
   List<TextBox> getBoxesForSelection(TextSelection selection) =>
       render.getBoxesForSelection(selection);
+
+  /// Vertical delta between the caret top at offset 0 and the first glyph
+  /// box top — i.e. where the line box starts relative to tight glyph
+  /// boxes. Cached per client: instances are rebuilt on layout, so a stale
+  /// delta can't outlive the layout it was measured on.
+  ///
+  /// This is NOT scroll compensation — `getBoxesForSelection` and
+  /// `getLocalRectForCaret` both already include `_paintOffset`, so the
+  /// scroll offset cancels out of the subtraction entirely.
+  Offset? _lineTopDelta;
+
+  Offset get _delta => _lineTopDelta ??= _computeLineTopDelta();
+
+  Offset _computeLineTopDelta() {
+    try {
+      if (text.isNotEmpty) {
+        final caret = render.getLocalRectForCaret(
+          const TextPosition(offset: 0),
+        );
+        final boxes = render.getBoxesForSelection(
+          const TextSelection(baseOffset: 0, extentOffset: 1),
+        );
+        if (boxes.isNotEmpty) {
+          return caret.topLeft - boxes.first.toRect().topLeft;
+        }
+      }
+    } catch (_) {
+      // Caret metrics unavailable — align to the glyph box.
+    }
+    return Offset.zero;
+  }
+
+  @override
+  Rect normalizeBox(Rect box) {
+    final shifted = box.shift(_delta);
+    const double leftPadding =
+        2.0; // cover leading-side clipping (e.g., descenders at start)
+    return Rect.fromLTRB(
+      shifted.left - leftPadding,
+      shifted.top,
+      shifted.right,
+      shifted.top + preferredLineHeight,
+    );
+  }
 }
 
 /// [TextLayoutClient] adapter for [RenderParagraph].
@@ -34,8 +100,16 @@ class RenderParagraphLayoutClient implements TextLayoutClient {
   Size get size => render.size;
 
   @override
+  RenderObject get renderObject => render;
+
+  /// Semantics labels must be excluded — they're not painted, so including
+  /// them would shift every mask offset past the labeled span.
+  @override
+  String get text => render.text.toPlainText(includeSemanticsLabels: false);
+
+  @override
   double get preferredLineHeight {
-    final text = render.text.toPlainText();
+    final text = this.text;
     if (text.isEmpty) return 0;
     final boxes = render.getBoxesForSelection(
       const TextSelection(baseOffset: 0, extentOffset: 1),
@@ -49,6 +123,9 @@ class RenderParagraphLayoutClient implements TextLayoutClient {
   @override
   List<TextBox> getBoxesForSelection(TextSelection selection) =>
       render.getBoxesForSelection(selection);
+
+  @override
+  Rect normalizeBox(Rect box) => box;
 }
 
 /// [TextLayoutClient] adapter for [TextPainter].
@@ -66,6 +143,47 @@ class TextPainterLayoutClient implements TextLayoutClient {
 
   @override
   Size get size => painter.size;
+
+  @override
+  RenderObject? get renderObject => null;
+
+  @override
+  String get text => painter.plainText;
+
+  @override
+  Rect normalizeBox(Rect box) => box;
+}
+
+/// Bundles the path and rects that describe a spoiler selection.
+class SpoilerGeometry {
+  SpoilerGeometry({required this.path, required this.rects});
+
+  /// Path representing the spoiler area.
+  final Path path;
+
+  /// Rectangles used to build the path.
+  final List<Rect> rects;
+}
+
+/// Builds spoiler geometry for a given selection.
+///
+/// Uses any [TextLayoutClient] (RenderEditable/TextPainter) and skips whitespace
+/// by default.
+SpoilerGeometry? buildSpoilerGeometry({
+  required TextLayoutClient layout,
+  required String text,
+  required TextSelection selection,
+  bool skipWhitespace = true,
+}) {
+  final (path, rects) = buildSelectionPath(
+    layout: layout,
+    text: text,
+    selection: selection,
+    skipWhitespace: skipWhitespace,
+  );
+  if (path == null) return null;
+
+  return SpoilerGeometry(path: path, rects: rects);
 }
 
 /// Build a path for a selection using any [TextLayoutClient].

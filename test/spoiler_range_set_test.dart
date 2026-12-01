@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spoiler_widget/src/models/spoiler_range_set.dart';
@@ -153,6 +154,182 @@ void main() {
         isTrue,
       );
       expect(identical(all.adjustForEdit(value('a'), value('b')), all), isTrue);
+    });
+  });
+
+  group('SpoilerRangeSet.adjustForDelta', () {
+    const collapsed = TextSelection.collapsed(offset: 0);
+    const noComposing = TextRange(start: -1, end: -1);
+
+    test('insertion delta shifts ranges past the inserted text', () {
+      final mask = SpoilerRangeSet([const TextRange(start: 2, end: 5)]);
+      final next = mask.adjustForDelta(
+        const TextEditingDeltaInsertion(
+          oldText: 'hello world',
+          textInserted: 'XX',
+          insertionOffset: 0,
+          selection: collapsed,
+          composing: noComposing,
+        ),
+      );
+      expect(next.ranges, [const TextRange(start: 4, end: 7)]);
+    });
+
+    test('insertion inside a range grows it', () {
+      final mask = SpoilerRangeSet([const TextRange(start: 0, end: 5)]);
+      final next = mask.adjustForDelta(
+        const TextEditingDeltaInsertion(
+          oldText: 'hello',
+          textInserted: 'XYZ',
+          insertionOffset: 3,
+          selection: collapsed,
+          composing: noComposing,
+        ),
+      );
+      expect(next.ranges, [const TextRange(start: 0, end: 8)]);
+    });
+
+    test('deletion delta shrinks or drops affected ranges', () {
+      final mask = SpoilerRangeSet([const TextRange(start: 0, end: 11)]);
+      final next = mask.adjustForDelta(
+        const TextEditingDeltaDeletion(
+          oldText: 'hello world',
+          deletedRange: TextRange(start: 5, end: 6),
+          selection: collapsed,
+          composing: noComposing,
+        ),
+      );
+      expect(next.ranges, [const TextRange(start: 0, end: 10)]);
+    });
+
+    test('replacement delta keeps the replacement masked', () {
+      final mask = SpoilerRangeSet([const TextRange(start: 2, end: 6)]);
+      final next = mask.adjustForDelta(
+        const TextEditingDeltaReplacement(
+          oldText: 'xxspoilyy',
+          replacementText: 'NEW',
+          replacedRange: TextRange(start: 2, end: 6),
+          selection: collapsed,
+          composing: noComposing,
+        ),
+      );
+      expect(next.ranges, [const TextRange(start: 2, end: 5)]);
+    });
+
+    test('non-text updates return the same mask', () {
+      final mask = SpoilerRangeSet([const TextRange(start: 1, end: 3)]);
+      final next = mask.adjustForDelta(
+        const TextEditingDeltaNonTextUpdate(
+          oldText: 'abc',
+          selection: collapsed,
+          composing: noComposing,
+        ),
+      );
+      expect(identical(next, mask), isTrue);
+    });
+
+    test('delta matches the equivalent adjustForEdit diff', () {
+      final mask = SpoilerRangeSet([const TextRange(start: 4, end: 8)]);
+      final viaDiff = mask.adjustForEdit(
+        const TextEditingValue(text: 'hello world'),
+        const TextEditingValue(text: 'hello brave world'),
+      );
+      final viaDelta = mask.adjustForDelta(
+        const TextEditingDeltaInsertion(
+          oldText: 'hello world',
+          textInserted: 'brave ',
+          insertionOffset: 6,
+          selection: collapsed,
+          composing: noComposing,
+        ),
+      );
+      expect(viaDelta.ranges, viaDiff.ranges);
+    });
+  });
+
+  group('SpoilerRangeSet.segments', () {
+    test('splits a region at mask boundaries', () {
+      final mask = SpoilerRangeSet([const TextRange(start: 2, end: 5)]);
+      final segs = mask.segments(const TextRange(start: 0, end: 8));
+      expect(segs, [
+        (const TextRange(start: 0, end: 2), false),
+        (const TextRange(start: 2, end: 5), true),
+        (const TextRange(start: 5, end: 8), false),
+      ]);
+    });
+
+    test('extraCuts split without masking', () {
+      final mask = SpoilerRangeSet([const TextRange(start: 0, end: 6)]);
+      final segs = mask.segments(
+        const TextRange(start: 0, end: 6),
+        extraCuts: {3},
+      );
+      expect(segs, [
+        (const TextRange(start: 0, end: 3), true),
+        (const TextRange(start: 3, end: 6), true),
+      ]);
+    });
+
+    test('coversAll reports every segment masked', () {
+      const mask = SpoilerRangeSet.all();
+      final segs = mask.segments(const TextRange(start: 1, end: 4));
+      expect(segs, [(const TextRange(start: 1, end: 4), true)]);
+    });
+  });
+
+  group('SpoilerRangeSet.applyToTextSpan', () {
+    test('returns the same span when the mask is empty', () {
+      const mask = SpoilerRangeSet.empty();
+      const span = TextSpan(text: 'hello');
+      expect(identical(mask.applyToTextSpan(span), span), isTrue);
+    });
+
+    test('masked leaf pieces take maskedStyle', () {
+      final mask = SpoilerRangeSet([const TextRange(start: 0, end: 5)]);
+      const maskedStyle = TextStyle(color: Color(0x00000000));
+      final out = mask.applyToTextSpan(
+        const TextSpan(text: 'hello world'),
+        maskedStyle: maskedStyle,
+      );
+      // Root keeps the source style; children carry the pieces.
+      expect(out.children, hasLength(2));
+      final first = out.children![0] as TextSpan;
+      final second = out.children![1] as TextSpan;
+      expect(first.text, 'hello');
+      expect(first.style, maskedStyle);
+      expect(second.text, ' world');
+      expect(second.style, isNull);
+    });
+
+    test('maskGlyph replaces masked characters', () {
+      final mask = SpoilerRangeSet([const TextRange(start: 6, end: 11)]);
+      final out = mask.applyToTextSpan(
+        const TextSpan(text: 'hello world'),
+        maskGlyph: '█',
+      );
+      final first = out.children![0] as TextSpan;
+      final second = out.children![1] as TextSpan;
+      expect(first.text, 'hello ');
+      expect(second.text, '█████');
+    });
+
+    test('walks nested children depth-first', () {
+      final mask = SpoilerRangeSet([const TextRange(start: 3, end: 8)]);
+      const source = TextSpan(
+        text: 'ab',
+        children: [
+          TextSpan(text: 'cdef'),
+          TextSpan(text: 'ghij'),
+        ],
+      );
+      final out = mask.applyToTextSpan(source);
+      // Mask covers 'defgh' — spanning both children.
+      final c1 = out.children![0] as TextSpan; // 'ab'
+      final c2 = out.children![1] as TextSpan; // 'cdef' -> pieces
+      final c3 = out.children![2] as TextSpan; // 'ghij' -> pieces
+      expect(c1.text, 'ab');
+      expect(c2.children, hasLength(2)); // 'c' + 'def'
+      expect(c3.children, hasLength(2)); // 'gh' + 'ij'
     });
   });
 }

@@ -1,6 +1,6 @@
-import 'dart:math' as math;
-
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:spoiler_widget/src/utils/text_edit.dart';
 
 /// A set of normalized text ranges that describe which parts of a text
 /// field are hidden behind the spoiler mask.
@@ -115,57 +115,176 @@ class SpoilerRangeSet {
   /// always return `this`.
   SpoilerRangeSet adjustForEdit(TextEditingValue prev, TextEditingValue next) {
     if (coversAll || ranges.isEmpty) return this;
-    final a = prev.text;
-    final b = next.text;
-    if (identical(a, b) || a == b) return this;
+    final span = textEditSpan(prev.text, next.text);
+    if (span == null) return this;
+    return SpoilerRangeSet._(
+      shiftRangesForReplacement(
+        ranges,
+        spanStart: span.spanStart,
+        removedLen: span.removedLen,
+        insertedLen: span.insertedLen,
+      ),
+      coversAll: false,
+    );
+  }
 
-    // Locate the replaced span via common prefix/suffix — the standard
-    // minimal-diff that any single insertion/deletion/replacement yields.
-    final minLen = math.min(a.length, b.length);
-    var prefix = 0;
-    while (prefix < minLen && a.codeUnitAt(prefix) == b.codeUnitAt(prefix)) {
-      prefix++;
+  /// Returns a mask adjusted for a platform-reported [TextEditingDelta] —
+  /// the same shift math as [adjustForEdit], but driven by the delta the
+  /// platform reported rather than a prefix/suffix diff.
+  ///
+  /// Note: `EditableText` is a plain `TextInputClient` on current Flutter,
+  /// so deltas only reach consumers that implement `DeltaTextInputClient`
+  /// themselves (raw `EditableText`-based input, custom clients). For
+  /// standard `TextField`/`TextFormField` usage, [adjustForEdit] remains
+  /// the workhorse.
+  SpoilerRangeSet adjustForDelta(TextEditingDelta delta) {
+    if (coversAll || ranges.isEmpty) return this;
+    final int spanStart;
+    final int removedLen;
+    final int insertedLen;
+    if (delta is TextEditingDeltaInsertion) {
+      spanStart = delta.insertionOffset;
+      removedLen = 0;
+      insertedLen = delta.textInserted.length;
+    } else if (delta is TextEditingDeltaDeletion) {
+      spanStart = delta.deletedRange.start;
+      removedLen = delta.deletedRange.end - delta.deletedRange.start;
+      insertedLen = 0;
+    } else if (delta is TextEditingDeltaReplacement) {
+      spanStart = delta.replacedRange.start;
+      removedLen = delta.replacedRange.end - delta.replacedRange.start;
+      insertedLen = delta.replacementText.length;
+    } else {
+      // NonTextUpdate and unknown delta kinds carry no text change.
+      return this;
     }
-    var suffix = 0;
-    while (suffix < minLen - prefix &&
-        a.codeUnitAt(a.length - 1 - suffix) ==
-            b.codeUnitAt(b.length - 1 - suffix)) {
-      suffix++;
-    }
+    return SpoilerRangeSet._(
+      shiftRangesForReplacement(
+        ranges,
+        spanStart: spanStart,
+        removedLen: removedLen,
+        insertedLen: insertedLen,
+      ),
+      coversAll: false,
+    );
+  }
 
-    final removedLen = a.length - prefix - suffix;
-    final insertedLen = b.length - prefix - suffix;
-    if (removedLen == 0 && insertedLen == 0) return this;
-
-    final spanStart = prefix;
-    final spanEnd = prefix + removedLen; // in OLD coordinates
-    final delta = insertedLen - removedLen;
-
-    // Boundaries inside the replaced span clamp into the inserted text —
-    // the range keeps covering whatever the user typed in its place. At a
-    // pure insertion point (removedLen == 0) the roles differ: a start
-    // boundary shifts past the inserted text (it isn't masked content),
-    // an end boundary stays (the range shouldn't grow onto new text).
-    int shiftStart(int pos) {
-      if (pos < spanStart) return pos;
-      if (removedLen == 0 && pos == spanStart) return pos + delta;
-      if (pos >= spanEnd) return pos + delta;
-      return spanStart + math.min(pos - spanStart, insertedLen);
-    }
-
-    int shiftEnd(int pos) {
-      if (pos <= spanStart) return pos;
-      if (pos >= spanEnd) return pos + delta;
-      return spanStart + math.min(pos - spanStart, insertedLen);
-    }
-
-    final shifted = <TextRange>[];
+  /// Splits [within] into consecutive `(range, masked)` runs covering the
+  /// whole range. [extraCuts] forces additional split points (e.g. a
+  /// composing region) without marking the sub-segments masked.
+  List<(TextRange, bool)> segments(
+    TextRange within, {
+    Set<int> extraCuts = const <int>{},
+  }) {
+    final cuts = <int>{within.start, within.end, ...extraCuts};
     for (final r in ranges) {
-      final start = shiftStart(r.start);
-      final end = shiftEnd(r.end);
-      if (end > start) shifted.add(TextRange(start: start, end: end));
+      if (r.start > within.start && r.start < within.end) cuts.add(r.start);
+      if (r.end > within.start && r.end < within.end) cuts.add(r.end);
     }
-    return SpoilerRangeSet._(shifted, coversAll: false);
+    final sorted = cuts.toList()..sort();
+    final out = <(TextRange, bool)>[];
+    for (var i = 0; i + 1 < sorted.length; i++) {
+      final s = sorted[i];
+      final e = sorted[i + 1];
+      if (s < e) {
+        out.add((TextRange(start: s, end: e), coversAll || containsOffset(s)));
+      }
+    }
+    return out;
+  }
+
+  /// Returns a copy of [source] whose masked leaf text renders in
+  /// [maskedStyle] — or, when [maskGlyph] is set, replaced by that glyph
+  /// repeated to the segment length so the real characters never enter
+  /// the span tree (same contract as
+  /// [SpoilerEditingController]'s `buildTextSpan`).
+  ///
+  /// Walks the span tree depth-first tracking plain-text offsets, the same
+  /// offsets the render-side mask uses. A leaf [TextSpan] that a masked
+  /// range intersects is split into pieces; gesture/annotation properties
+  /// are copied onto each piece except `semanticsLabel`, which is dropped
+  /// on split leaves (a label describing the whole span would mislabel its
+  /// fragments). [PlaceholderSpan]s are atomic — they consume their
+  /// plain-text length but are never split or glyph-swapped.
+  ///
+  /// Returns [source] unchanged when the mask is empty or [revealed] is
+  /// true.
+  TextSpan applyToTextSpan(
+    TextSpan source, {
+    TextStyle maskedStyle = const TextStyle(color: Color(0x00000000)),
+    String? maskGlyph,
+    bool revealed = false,
+  }) {
+    if (isEmpty || revealed) return source;
+
+    var offset = 0;
+
+    InlineSpan visit(InlineSpan span) {
+      if (span is! TextSpan) {
+        // PlaceholderSpans and other leaf types are atomic: consume their
+        // plain-text length (\uFFFC etc.) but never split or swap them.
+        offset += span.toPlainText(includeSemanticsLabels: false).length;
+        return span;
+      }
+
+      final text = span.text;
+      final hasChildren = span.children != null && span.children!.isNotEmpty;
+      if (!hasChildren && (text == null || text.isEmpty)) return span;
+
+      final pieces = <InlineSpan>[];
+      var textMasked = false;
+      if (text != null && text.isNotEmpty) {
+        final leafStart = offset;
+        offset += text.length;
+        for (final (pieceRange, pieceMasked) in segments(
+          TextRange(start: leafStart, end: leafStart + text.length),
+        )) {
+          final piece = text.substring(
+            pieceRange.start - leafStart,
+            pieceRange.end - leafStart,
+          );
+          textMasked = textMasked || pieceMasked;
+          pieces.add(
+            TextSpan(
+              style: pieceMasked ? maskedStyle : null,
+              text: pieceMasked && maskGlyph != null
+                  ? maskGlyph * (pieceRange.end - pieceRange.start)
+                  : piece,
+              recognizer: span.recognizer,
+              mouseCursor: span.mouseCursor,
+              onEnter: span.onEnter,
+              onExit: span.onExit,
+              semanticsIdentifier: span.semanticsIdentifier,
+              locale: span.locale,
+              spellOut: span.spellOut,
+            ),
+          );
+        }
+      }
+
+      if (hasChildren) {
+        pieces.addAll(span.children!.map(visit));
+      }
+
+      // Untouched leaf: nothing was masked, return the original span so
+      // semanticsLabel and identity are preserved.
+      if (!hasChildren && !textMasked && pieces.length == 1) return span;
+
+      return TextSpan(
+        style: span.style,
+        children: pieces,
+        recognizer: span.recognizer,
+        mouseCursor: span.mouseCursor,
+        onEnter: span.onEnter,
+        onExit: span.onExit,
+        semanticsLabel: span.semanticsLabel,
+        semanticsIdentifier: span.semanticsIdentifier,
+        locale: span.locale,
+        spellOut: span.spellOut,
+      );
+    }
+
+    return visit(source) as TextSpan;
   }
 
   @override

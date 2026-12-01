@@ -17,7 +17,9 @@ class TextSpoilerConfig extends SpoilerConfig {
   /// The selection range within the text.
   ///
   /// This defines the portion of the text that should be affected by the
-  /// spoiler effect, allowing for partial text obfuscation.
+  /// spoiler effect, allowing for partial text obfuscation. Offsets index
+  /// the subtree's document space — the concatenation of every text
+  /// fragment's plain text in tree order. `null` covers the whole subtree.
   final TextSelection? textSelection;
 
   /// The alignment of the text within the spoiler widget.
