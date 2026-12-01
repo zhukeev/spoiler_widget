@@ -8,10 +8,12 @@
   * `SpoilerRangeSet.adjustForDelta` — the same range-shift math as `adjustForEdit`, driven by a platform `TextEditingDelta` (for `DeltaTextInputClient` consumers; `EditableText` itself remains a plain `TextInputClient`).
   * `SpoilerRangeSet.segments` — enumerates `(range, masked)` runs over a region, with `extraCuts` for forced split points.
   * `SpoilerRangeSet.applyToTextSpan` — applies the mask to any `TextSpan` tree (masked-style pieces, or `maskGlyph` swapping), the same contract `SpoilerEditingController.buildTextSpan` uses — for `Text.rich`/`RichText` outside a field.
+  * `SpoilerEditingController.maskedSemanticsLabel` (default `'hidden'`) — masked segments announce the label to screen readers instead of the real text via `TextSpan.semanticsLabel`. Set to `null` to pass the segment text through, or any string (including `''` for silence) to customize.
 * **Fixes:**
   * Paragraph masks no longer misalign on `TextSpan`s carrying `semanticsLabel` — the editable path's semantics-label exclusion is now shared.
   * Field masks can no longer leak onto `RenderParagraph`s inside a `SpoilerTextFieldWrapper` — the wrapper always keys masks per-editable (`editableMasks`) instead of indexing the document space.
   * Scrolled fields no longer get a phantom paint-offset shift: `RenderEditable.getBoxesForSelection`/`getLocalRectForCaret` already include `_paintOffset`, so the old compensation cancelled out — only honest line-height normalization remains.
+  * Docs correction: `maskGlyph` hides the real characters from rendering and screen readers, but select-all/copy still yields the real text — copy comes from `TextEditingValue`, not the rendered span.
 * **Internal:**
   * Text-boundary logic consolidated into `TextLayoutClient` impls (`text`, `renderObject`, `normalizeBox`) + `SpoilerTextMap` (tree-ordered fragments → the document space).
   * Removed dead `SpoilerTextPainter`/`computeSpoilerTextLayout` (unused since `SpoilerText` was removed) and the `editablePaintOffset`/`normalizeEditableRect` free functions.

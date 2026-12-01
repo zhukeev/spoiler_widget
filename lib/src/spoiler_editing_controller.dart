@@ -26,6 +26,7 @@ class SpoilerEditingController extends TextEditingController {
     SpoilerRangeSet mask = const SpoilerRangeSet.empty(),
     this.maskedStyle = const TextStyle(color: Colors.transparent),
     this.maskGlyph,
+    this.maskedSemanticsLabel = 'hidden',
   }) : _mask = mask;
 
   /// Style applied to masked segments. Must keep the text metrics unchanged
@@ -35,15 +36,29 @@ class SpoilerEditingController extends TextEditingController {
   /// `TextStyle(color: Colors.transparent, backgroundColor: Colors.black)`.
   ///
   /// Note: this is a *visual* mask — the real text remains in
-  /// [TextEditingValue], so screen readers and select-all/copy still
-  /// expose it (the framework can't partially mask EditableText
-  /// semantics). For that stronger variant see [maskGlyph], which also
-  /// swaps the characters.
+  /// [TextEditingValue], so select-all/copy still exposes it. Screen
+  /// readers announce [maskedSemanticsLabel] instead of the real text
+  /// (the default `'hidden'` — set to `null` to opt out). For rendering
+  /// the secret out of the span tree entirely, see [maskGlyph].
   final TextStyle maskedStyle;
+
+  /// What screen readers announce in place of each masked segment.
+  /// Defaults to `'hidden'` — assistive tech hears e.g. "one hidden
+  /// three" for `"one two three"` with `two` masked. Set to `null` to
+  /// let the segment text through (the real text, or the [maskGlyph]
+  /// runs when that's set), or any string — including `''` to announce
+  /// nothing — to customize.
+  ///
+  /// Implemented via [TextSpan.semanticsLabel]: it replaces only the
+  /// announced label — the segment's real (or glyph) text, its metrics
+  /// and the model text are unchanged.
+  final String? maskedSemanticsLabel;
 
   /// When non-null, masked segments render this glyph repeated to the
   /// segment length — the real characters never enter the span tree, so
-  /// select-all/copy and screen readers see glyphs, not the secret.
+  /// rendering and semantics (via [TextSpan.semanticsLabel] fallback)
+  /// show glyphs, not the secret. Select-all/copy still yields the real
+  /// text — it copies [TextEditingValue], not the rendered span.
   ///
   /// Expects a single glyph (e.g. `█` or `▓`) — it is repeated
   /// `end - start` times per segment, so segment length is preserved and
@@ -51,6 +66,7 @@ class SpoilerEditingController extends TextEditingController {
   /// from the real glyphs (the metrics contract relaxes to length-only).
   /// Still combines with [maskedStyle] — e.g. default transparent color
   /// renders invisible glyphs, while a visible style draws the blocks.
+  /// [maskedSemanticsLabel] takes precedence for announcement when set.
   final String? maskGlyph;
 
   SpoilerRangeSet _mask;
@@ -247,7 +263,16 @@ class SpoilerEditingController extends TextEditingController {
       final segmentText = masked && maskGlyph != null
           ? maskGlyph! * (range.end - range.start)
           : text.substring(range.start, range.end);
-      children.add(TextSpan(style: segmentStyle, text: segmentText));
+      children.add(
+        TextSpan(
+          style: segmentStyle,
+          text: segmentText,
+          // The label replaces the segment's announcement only — real
+          // text/metrics stay, so TalkBack hears `maskedSemanticsLabel`
+          // ('hidden' by default) while copy keeps working.
+          semanticsLabel: masked ? maskedSemanticsLabel : null,
+        ),
+      );
     }
 
     return TextSpan(style: style, children: children);
