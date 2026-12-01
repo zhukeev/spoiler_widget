@@ -90,6 +90,24 @@ bool _ripplesEqual(List<(Offset, double)> a, List<(Offset, double)> b) {
 ///   efficient batch rendering.
 /// - [vector]: Renders particles as individual vector shapes (paths) without
 ///   using a sprite atlas.
+/// Particle rasterization backends, cheapest to most expensive per frame:
+///
+/// - [shader]: cost is independent of particle count — a fixed 3x3 cell
+///   loop per pixel, fully GPU-side. The right choice for large surfaces
+///   and dense fields, and the only backend that scales to full-screen
+///   spoilers. Requires a runtime-effect-capable platform.
+/// - [vertices] ("mesh"): one batched `drawVertices` call per frame plus
+///   a per-particle vertex-buffer rebuild on the CPU. Handles a few
+///   thousand specks comfortably — the default fallback when atlas is
+///   unavailable.
+/// - [atlas]: one batched `drawAtlas` call — cheapest CPU rasterization,
+///   but still pays the per-particle Dart-side update each frame. Best
+///   for small-to-medium surfaces.
+/// - [vector]: re-rasterizes every particle's speckle path with an
+///   individual `drawPath` per frame — cost scales with particle count
+///   times path complexity, so it is only suitable for small, sparse
+///   spoilers (hundreds of particles). Kept for correctness reference,
+///   not recommended for dense fields.
 enum ParticleRenderBackend { shader, atlas, vector, vertices }
 
 class AtlasSupportPolicy {
