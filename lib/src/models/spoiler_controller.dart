@@ -5,6 +5,7 @@ import 'package:spoiler_widget/src/models/particle.dart';
 import 'package:spoiler_widget/src/models/spoiler_configs.dart';
 import 'package:spoiler_widget/src/models/spoiler_drawing_strategy.dart';
 import 'package:spoiler_widget/src/models/spoiler_fade.dart';
+import 'package:spoiler_widget/src/models/spoiler_sparkle.dart';
 
 export 'package:spoiler_widget/src/models/drawer_host.dart'
     show SpoilerLogCallback, debugForcedParticleBackend, debugSpoilerLogger;
@@ -42,6 +43,11 @@ class SpoilerController extends ChangeNotifier {
 
   /// Backend selection + drawer lifecycle + draw.
   late final SpoilerDrawerHost _drawerHost;
+
+  /// The reveal sparkle garnish — played at the tap point when the
+  /// spoiler is revealed. Owns its animation so it keeps repainting
+  /// after the particle system stops.
+  late final SpoilerSparkle _sparkle;
 
   /// Whether the spoiler is currently enabled (shown) or not.
   bool _isEnabled = false;
@@ -93,6 +99,7 @@ class SpoilerController extends ChangeNotifier {
   /// [vsync] is the TickerProvider (e.g., your [State] or [SingleTickerProviderStateMixin]).
   SpoilerController({required TickerProvider vsync}) : _tickerProvider = vsync {
     _initAnimationControllers();
+    _sparkle = SpoilerSparkle(vsync: vsync);
     _fade = SpoilerFade(vsync: vsync)
       ..onGeometryChanged = _invalidateClipCaches
       ..onTransitionSettled = () {
@@ -140,13 +147,20 @@ class SpoilerController extends ChangeNotifier {
   /// True if the spoiler effect is currently on (particles + fade).
   bool get isEnabled => _isEnabled;
 
-  /// Ticks once per animation frame while the spoiler is active.
+  /// Ticks once per animation frame while the spoiler is active — or
+  /// while the reveal sparkle is still playing after the particles have
+  /// stopped.
   ///
   /// Render objects subscribe to this for repaint-only signals. In contrast,
   /// [notifyListeners] on this controller fires only for structural changes
   /// (enable/disable, fade completion, backend swaps), so widgets listening
   /// to the controller itself no longer rebuild every vsync.
-  Listenable get repaintListenable => _particleCtrl;
+  late final Listenable _repaintListenable = Listenable.merge([
+    _particleCtrl,
+    _sparkle.listenable,
+  ]);
+
+  Listenable get repaintListenable => _repaintListenable;
 
   /// True if the fade animation is active.
   bool get isFading => _fade.isFading;
@@ -299,6 +313,10 @@ class SpoilerController extends ChangeNotifier {
     required bool wasEnabled,
   }) {
     _config = config;
+    // A config that drops the sparkle cancels an in-flight garnish;
+    // geometry-only re-inits keep it playing (its center is in
+    // render-object space, so it follows the widget).
+    if (config.sparkleConfig == null) _sparkle.stop();
     _invalidateClipCaches();
 
     // While the fade-out is playing, keep the previous region so the
@@ -378,6 +396,11 @@ class SpoilerController extends ChangeNotifier {
   /// True while the fade animation is running backwards (revealing).
   bool get isRevealing => _fade.isRevealing;
 
+  /// True while the post-reveal sparkle garnish is animating — keeps the
+  /// render object painting after [isEnabled] flips off so the burst can
+  /// finish.
+  bool get isRevealSparkleActive => _sparkle.isActive;
+
   /// True while the mask is mid-transition — a fade is animating or a
   /// reveal is armed waiting for bounds. During this window the growing /
   /// shrinking circle clip controls visibility, so consumers that hide
@@ -389,6 +412,8 @@ class SpoilerController extends ChangeNotifier {
   void enable() {
     _fade.invalidatePending();
     _hasRuntimeToggle = true;
+    // Re-covering cancels any in-flight reveal garnish.
+    _sparkle.stop();
     if (_isEnabled && !_fade.isRevealing && _spoilerBounds != Rect.zero) {
       // Already fully enabled — re-arming the reveal would restart the
       // whole sweep from radius 0 (e.g. adding a second mask range via
@@ -406,10 +431,27 @@ class SpoilerController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Plays the configured reveal sparkle at the fade center — the
+  /// tap-point garnish that outlives the particle system. No-op unless
+  /// [SpoilerConfig.sparkleConfig] is set.
+  void _startRevealSparkle() {
+    final sparkle = _config.sparkleConfig;
+    if (sparkle == null) return;
+    final center = _fade.center == Offset.zero && _spoilerBounds != Rect.zero
+        ? _spoilerBounds.center
+        : _fade.center;
+    _sparkle.start(
+      center: center,
+      color: sparkle.color ?? _config.particleConfig.color,
+      extent: sparkle.extent,
+    );
+  }
+
   /// Turn off the spoiler effect: fade from 1→0, then stop the animation entirely.
   void disable() {
     _fade.invalidatePending();
     _hasRuntimeToggle = true;
+    _startRevealSparkle();
     // A missing fade controller means the fade never initialized — stop
     // immediately rather than waiting on a reverse that can't run.
     if (_config.fadeConfig == null || !_fade.reverse()) {
@@ -521,23 +563,28 @@ class SpoilerController extends ChangeNotifier {
   /// Uses shader rendering if enabled and available, otherwise falls back
   /// to atlas/vector via the active drawer in [_drawerHost].
   void drawParticles(Canvas canvas) {
-    // If particle updates aren't running, skip drawing
-    if (_particleCtrl.status.isDismissed) return;
+    // The sparkle garnish outlives the particle system: after a reveal
+    // the particle controller is dismissed while the sparkle keeps
+    // playing, so don't bail while it is still animating.
+    if (_particleCtrl.status.isDismissed && !_sparkle.isActive) return;
 
-    var context = SpoilerContext(
-      isFading: isFading,
-      fadeRadius: _fade.radius,
-      fadeCenter: _fade.center,
-      spoilerBounds: _spoilerBounds,
-      spoilerRects: _spoilerRects,
-      config: _config,
-    );
-    if (context == _drawContext) {
-      context = _drawContext!;
-    } else {
-      _drawContext = context;
+    if (_isEnabled) {
+      var context = SpoilerContext(
+        isFading: isFading,
+        fadeRadius: _fade.radius,
+        fadeCenter: _fade.center,
+        spoilerBounds: _spoilerBounds,
+        spoilerRects: _spoilerRects,
+        config: _config,
+      );
+      if (context == _drawContext) {
+        context = _drawContext!;
+      } else {
+        _drawContext = context;
+      }
+      _drawerHost.draw(canvas, context);
     }
-    _drawerHost.draw(canvas, context);
+    _sparkle.draw(canvas);
   }
 
   // ---------------------------------------------------------------------------
@@ -548,6 +595,7 @@ class SpoilerController extends ChangeNotifier {
   void dispose() {
     _isDisposed = true;
     _particleCtrl.dispose();
+    _sparkle.dispose();
     _fade.dispose();
     _drawerHost.dispose();
     super.dispose();

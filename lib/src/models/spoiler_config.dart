@@ -78,6 +78,10 @@ class SpoilerConfig {
   /// Optional configuration for applying a custom shader to the spoiler.
   final ShaderConfig? shaderConfig;
 
+  /// Optional configuration for the reveal sparkle burst played at the
+  /// tap point. Disabled when null.
+  final SparkleConfig? sparkleConfig;
+
   /// Particle configuration.
   ///
   /// This is the preferred way to configure particle behavior. If not
@@ -114,6 +118,7 @@ class SpoilerConfig {
     this.maskConfig,
     this.onSpoilerVisibilityChanged,
     this.shaderConfig,
+    this.sparkleConfig,
   }) : particleConfig =
            particleConfig ??
            ParticleConfig(
@@ -187,6 +192,7 @@ class SpoilerConfig {
     SpoilerMask? maskConfig,
     ValueChanged<bool>? onSpoilerVisibilityChanged,
     ShaderConfig? shaderConfig,
+    SparkleConfig? sparkleConfig,
   }) {
     final bool legacyParticleOverridesProvided = hasLegacyParticleOverrides(
       particleDensity,
@@ -239,6 +245,7 @@ class SpoilerConfig {
       onSpoilerVisibilityChanged:
           onSpoilerVisibilityChanged ?? this.onSpoilerVisibilityChanged,
       shaderConfig: shaderConfig ?? this.shaderConfig,
+      sparkleConfig: sparkleConfig ?? this.sparkleConfig,
     );
   }
 
@@ -255,6 +262,7 @@ class SpoilerConfig {
     enableGestureReveal,
     maskConfig,
     shaderConfig,
+    sparkleConfig,
     onSpoilerVisibilityChanged,
     particleConfig,
     fadeConfig,
@@ -275,6 +283,7 @@ class SpoilerConfig {
           enableGestureReveal == other.enableGestureReveal &&
           maskConfig == other.maskConfig &&
           shaderConfig == other.shaderConfig &&
+          sparkleConfig == other.sparkleConfig &&
           onSpoilerVisibilityChanged == other.onSpoilerVisibilityChanged &&
           particleConfig == other.particleConfig &&
           fadeConfig == other.fadeConfig;

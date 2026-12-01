@@ -11,5 +11,6 @@ part 'fade_config.dart';
 part 'particle_config.dart';
 part 'particle_path_preset.dart';
 part 'shader_config.dart';
+part 'sparkle_config.dart';
 part 'spoiler_config.dart';
 part 'spoiler_mask.dart';

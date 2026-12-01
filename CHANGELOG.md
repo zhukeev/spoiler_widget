@@ -9,6 +9,7 @@
   * `SpoilerRangeSet.segments` — enumerates `(range, masked)` runs over a region, with `extraCuts` for forced split points.
   * `SpoilerRangeSet.applyToTextSpan` — applies the mask to any `TextSpan` tree (masked-style pieces, or `maskGlyph` swapping), the same contract `SpoilerEditingController.buildTextSpan` uses — for `Text.rich`/`RichText` outside a field.
   * `TextSpoilerConfig.excludeSemantics` — drops the subtree from the semantics tree for fully-masked regions (the visual mask alone doesn't hide text from screen readers).
+  * `SparkleConfig` (`SpoilerConfig.sparkleConfig`) — opt-in reveal garnish: the tap-point sparkle burst hand-ported from Telegram iOS' `anim_spoiler` (sparkle streaks, twinkling diamond, rotating ring arc, and the blurred-text dot grid), drawn at the fade center after the radial reveal. `color` tints the art (defaults to `particleConfig.color`); `extent` sets the approximate on-screen diameter.
 * **Changed:**
   * Whitespace skipping now segments at engine `getWordBoundary` instead of a `\S+` regex — same word+trailing-punctuation grouping for Latin text, plus correct word breaks for scripts without spaces (Thai, Lao). Punctuation may split into its own mask run where it didn't before.
 * **Fixes:**

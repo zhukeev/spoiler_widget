@@ -85,6 +85,7 @@ class TextSpoilerConfig extends SpoilerConfig {
     ParticleConfig? particleConfig,
     FadeConfig? fadeConfig,
     super.shaderConfig,
+    super.sparkleConfig,
   }) : super(
          particleConfig:
              particleConfig ??
@@ -120,6 +121,7 @@ class TextSpoilerConfig extends SpoilerConfig {
     SpoilerMask? maskConfig,
     ValueChanged<bool>? onSpoilerVisibilityChanged,
     ShaderConfig? shaderConfig,
+    SparkleConfig? sparkleConfig,
     TextStyle? textStyle,
     TextSelection? textSelection,
     TextAlign? textAlign,
@@ -178,6 +180,7 @@ class TextSpoilerConfig extends SpoilerConfig {
       isEllipsis: isEllipsis ?? this.isEllipsis,
       excludeSemantics: excludeSemantics ?? this.excludeSemantics,
       shaderConfig: shaderConfig ?? this.shaderConfig,
+      sparkleConfig: sparkleConfig ?? this.sparkleConfig,
     );
   }
 
@@ -189,6 +192,7 @@ class TextSpoilerConfig extends SpoilerConfig {
     enableGestureReveal,
     maskConfig,
     shaderConfig,
+    sparkleConfig,
     onSpoilerVisibilityChanged,
     textStyle,
     textSelection,
@@ -208,6 +212,7 @@ class TextSpoilerConfig extends SpoilerConfig {
           enableGestureReveal == other.enableGestureReveal &&
           maskConfig == other.maskConfig &&
           shaderConfig == other.shaderConfig &&
+          sparkleConfig == other.sparkleConfig &&
           onSpoilerVisibilityChanged == other.onSpoilerVisibilityChanged &&
           textStyle == other.textStyle &&
           textSelection == other.textSelection &&

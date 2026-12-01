@@ -24,6 +24,7 @@ class SpoilerTextPage extends StatelessWidget {
                 speed: .2,
               ),
               fadeConfig: const FadeConfig(padding: 10, edgeThickness: 20),
+              sparkleConfig: const SparkleConfig(),
             ),
             child: const Text(
               text,

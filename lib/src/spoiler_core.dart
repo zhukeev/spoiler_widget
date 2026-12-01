@@ -24,7 +24,8 @@ Widget buildSpoilerCore({
     textRanges: textRanges,
     editableMasks: editableMasks,
     onPaint: (canvas, size) {
-      if (controller.isEnabled) {
+      // The reveal sparkle keeps animating after isEnabled flips off.
+      if (controller.isEnabled || controller.isRevealSparkleActive) {
         controller.drawParticles(canvas);
       }
     },

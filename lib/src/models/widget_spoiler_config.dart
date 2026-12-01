@@ -40,6 +40,7 @@ class WidgetSpoilerConfig extends SpoilerConfig {
     super.maskConfig,
     super.onSpoilerVisibilityChanged,
     super.shaderConfig,
+    super.sparkleConfig,
     ParticleConfig? particleConfig,
     FadeConfig? fadeConfig,
   }) : super(
@@ -82,6 +83,7 @@ class WidgetSpoilerConfig extends SpoilerConfig {
     SpoilerMask? maskConfig,
     ValueChanged<bool>? onSpoilerVisibilityChanged,
     ShaderConfig? shaderConfig,
+    SparkleConfig? sparkleConfig,
     FadeConfig? fadeConfig,
     ParticleConfig? particleConfig,
     ImageFilter? imageFilter,
@@ -127,6 +129,7 @@ class WidgetSpoilerConfig extends SpoilerConfig {
       imageFilter: imageFilter ?? this.imageFilter,
       maxActiveWaves: maxActiveWaves ?? this.maxActiveWaves,
       shaderConfig: shaderConfig ?? this.shaderConfig,
+      sparkleConfig: sparkleConfig ?? this.sparkleConfig,
       particleConfig: nextParticleConfig,
       fadeConfig: nextFadeConfig,
       isEnabled: isEnabled ?? this.isEnabled,
@@ -148,6 +151,7 @@ class WidgetSpoilerConfig extends SpoilerConfig {
     maskConfig,
     onSpoilerVisibilityChanged,
     shaderConfig,
+    sparkleConfig,
   );
 
   @override
@@ -162,5 +166,6 @@ class WidgetSpoilerConfig extends SpoilerConfig {
           enableGestureReveal == other.enableGestureReveal &&
           maskConfig == other.maskConfig &&
           onSpoilerVisibilityChanged == other.onSpoilerVisibilityChanged &&
-          shaderConfig == other.shaderConfig;
+          shaderConfig == other.shaderConfig &&
+          sparkleConfig == other.sparkleConfig;
 }
