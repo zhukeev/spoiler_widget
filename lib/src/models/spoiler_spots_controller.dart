@@ -86,13 +86,6 @@ class SpoilerSpotsController extends SpoilerController {
     // isn't rendered, so wave scheduling would be pure wasted work.
     if (_config.shaderConfig != null) return;
 
-    // Dust particles are ballistic with fixed headings — waves mutate
-    // positions directly and would fight the per-frame ballistic
-    // integration (and the attractor during reveals).
-    if (configuration.particleConfig.preset == ParticlePreset.telegramDust) {
-      return;
-    }
-
     // Every second, schedule up to maxWaveCount waves with random delays.
     _periodicWaveTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       for (int i = 0; i < _config.particleConfig.maxWaveCount; i++) {
