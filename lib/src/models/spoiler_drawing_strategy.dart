@@ -174,6 +174,13 @@ void _defaultRawAtlasPainter({
 @visibleForTesting
 CircleImageBuilder debugCircleImageBuilder = _defaultCircleImageBuilder;
 
+/// Test hook over [SpeckleImageFactory.create] — mirrors
+/// [debugCircleImageBuilder] so atlas fallback paths stay testable now
+/// that speckle is the only sprite.
+@visibleForTesting
+CircleImage Function({required double diameter, double? rasterDiameter})
+debugSpeckleImageBuilder = SpeckleImageFactory.create;
+
 @visibleForTesting
 RawAtlasPainter debugRawAtlasPainter = _defaultRawAtlasPainter;
 
@@ -243,7 +250,7 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
     final particleConfig = config.particleConfig;
     if (_sprite == null || _spriteConfig != particleConfig) {
       _spriteConfig = particleConfig;
-      _sprite = SpeckleImageFactory.create(
+      _sprite = debugSpeckleImageBuilder(
         diameter: particleConfig.maxParticleSize,
         rasterDiameter: atlasSupportPolicyFor(particleConfig).rasterDiameter,
       );
@@ -809,7 +816,7 @@ class AtlasSpoilerDrawer extends ParticleSpoilerDrawer {
   }
 
   CircleImage ensureSprite() {
-    return _circleImage ??= SpeckleImageFactory.create(
+    return _circleImage ??= debugSpeckleImageBuilder(
       diameter: maxParticleSize,
       rasterDiameter: _rasterDiameter,
     );

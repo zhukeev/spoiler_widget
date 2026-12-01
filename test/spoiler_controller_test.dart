@@ -22,6 +22,7 @@ void main() {
 
     final calls = <bool>[];
     final config = SpoilerConfig(
+      fadeConfig: null,
       isEnabled: false,
       enableGestureReveal: true,
       onSpoilerVisibilityChanged: calls.add,
@@ -53,6 +54,7 @@ void main() {
     addTearDown(controller.dispose);
 
     final config = SpoilerConfig(
+      fadeConfig: null,
       isEnabled: true,
       enableGestureReveal: true,
       particleConfig: const ParticleConfig(
@@ -71,19 +73,14 @@ void main() {
   });
 
   test('falls back to vertices when atlas sprite creation fails', () {
-    final previousBuilder = debugCircleImageBuilder;
+    final previousBuilder = debugSpeckleImageBuilder;
     var buildAttempts = 0;
-    debugCircleImageBuilder =
-        ({
-          required double diameter,
-          required Color color,
-          Path? shapePath,
-          double? rasterDiameter,
-        }) {
+    debugSpeckleImageBuilder =
+        ({required double diameter, double? rasterDiameter}) {
           buildAttempts++;
           throw StateError('sprite creation failed');
         };
-    addTearDown(() => debugCircleImageBuilder = previousBuilder);
+    addTearDown(() => debugSpeckleImageBuilder = previousBuilder);
 
     final controller = SpoilerController(vsync: const TestVSync());
     addTearDown(controller.dispose);
@@ -163,63 +160,15 @@ void main() {
     expect(notifications, 0);
   });
 
-  test('vector fallback keeps custom particle shapes drawable', () {
-    final previousBuilder = debugCircleImageBuilder;
-    var buildAttempts = 0;
-    debugCircleImageBuilder =
-        ({
-          required double diameter,
-          required Color color,
-          Path? shapePath,
-          double? rasterDiameter,
-        }) {
-          buildAttempts++;
-          throw StateError('sprite creation failed');
-        };
-    addTearDown(() => debugCircleImageBuilder = previousBuilder);
-
-    final controller = SpoilerController(vsync: const TestVSync());
-    addTearDown(controller.dispose);
-
-    final config = SpoilerConfig(
-      isEnabled: true,
-      enableGestureReveal: false,
-      particleConfig: ParticleConfig(
-        density: 0.2,
-        color: Colors.white,
-        maxParticleSize: 1.5,
-      ),
-    );
-
-    controller.initializeParticles(
-      Path()..addRect(const Rect.fromLTWH(0, 0, 160, 40)),
-      config,
-    );
-
-    final recorder = PictureRecorder();
-    final canvas = Canvas(recorder);
-
-    expect(() => controller.drawParticles(canvas), returnsNormally);
-    recorder.endRecording();
-
-    expect(controller.debugParticleRenderBackend, ParticleRenderBackend.vector);
-    expect(buildAttempts, 0);
-  });
-
   test('does not retry atlas after atlas is disabled for the controller', () {
-    final previousBuilder = debugCircleImageBuilder;
+    final previousBuilder = debugSpeckleImageBuilder;
     var buildAttempts = 0;
-    debugCircleImageBuilder =
-        ({
-          required double diameter,
-          required Color color,
-          Path? shapePath,
-          double? rasterDiameter,
-        }) {
+    debugSpeckleImageBuilder =
+        ({required double diameter, double? rasterDiameter}) {
           buildAttempts++;
           throw StateError('sprite creation failed');
         };
-    addTearDown(() => debugCircleImageBuilder = previousBuilder);
+    addTearDown(() => debugSpeckleImageBuilder = previousBuilder);
 
     final controller = SpoilerController(vsync: const TestVSync());
     addTearDown(controller.dispose);
@@ -246,21 +195,16 @@ void main() {
   });
 
   test('logs atlas fallback only once per controller transition', () {
-    final previousBuilder = debugCircleImageBuilder;
+    final previousBuilder = debugSpeckleImageBuilder;
     final logs = <String>[];
     var buildAttempts = 0;
     debugSpoilerLogger = logs.add;
-    debugCircleImageBuilder =
-        ({
-          required double diameter,
-          required Color color,
-          Path? shapePath,
-          double? rasterDiameter,
-        }) {
+    debugSpeckleImageBuilder =
+        ({required double diameter, double? rasterDiameter}) {
           buildAttempts++;
           throw StateError('sprite creation failed');
         };
-    addTearDown(() => debugCircleImageBuilder = previousBuilder);
+    addTearDown(() => debugSpeckleImageBuilder = previousBuilder);
 
     final controller = SpoilerController(vsync: const TestVSync());
     addTearDown(controller.dispose);
@@ -287,7 +231,7 @@ void main() {
   test(
     'default tiny particles go directly to vertices without atlas probe',
     () {
-      final previousBuilder = debugCircleImageBuilder;
+      final previousBuilder = debugSpeckleImageBuilder;
       var buildAttempts = 0;
       debugCircleImageBuilder =
           ({
@@ -299,7 +243,7 @@ void main() {
             buildAttempts++;
             throw StateError('atlas probe should not happen');
           };
-      addTearDown(() => debugCircleImageBuilder = previousBuilder);
+      addTearDown(() => debugSpeckleImageBuilder = previousBuilder);
 
       final controller = SpoilerController(vsync: const TestVSync());
       addTearDown(controller.dispose);
@@ -330,19 +274,14 @@ void main() {
   );
 
   test('repeated tiny-particle reinitialization never probes atlas', () {
-    final previousBuilder = debugCircleImageBuilder;
+    final previousBuilder = debugSpeckleImageBuilder;
     var buildAttempts = 0;
-    debugCircleImageBuilder =
-        ({
-          required double diameter,
-          required Color color,
-          Path? shapePath,
-          double? rasterDiameter,
-        }) {
+    debugSpeckleImageBuilder =
+        ({required double diameter, double? rasterDiameter}) {
           buildAttempts++;
           throw StateError('atlas probe should not happen');
         };
-    addTearDown(() => debugCircleImageBuilder = previousBuilder);
+    addTearDown(() => debugSpeckleImageBuilder = previousBuilder);
 
     final controller = SpoilerController(vsync: const TestVSync());
     addTearDown(controller.dispose);
@@ -369,24 +308,17 @@ void main() {
   });
 
   test('larger particles remain atlas-eligible', () {
-    final previousBuilder = debugCircleImageBuilder;
+    final previousBuilder = debugSpeckleImageBuilder;
     final seenRasterSizes = <double>[];
-    debugCircleImageBuilder =
-        ({
-          required double diameter,
-          required Color color,
-          Path? shapePath,
-          double? rasterDiameter,
-        }) {
+    debugSpeckleImageBuilder =
+        ({required double diameter, double? rasterDiameter}) {
           seenRasterSizes.add(rasterDiameter ?? diameter);
           return previousBuilder(
             diameter: diameter,
-            color: color,
-            shapePath: shapePath,
             rasterDiameter: rasterDiameter,
           );
         };
-    addTearDown(() => debugCircleImageBuilder = previousBuilder);
+    addTearDown(() => debugSpeckleImageBuilder = previousBuilder);
 
     final controller = SpoilerController(vsync: const TestVSync());
     addTearDown(controller.dispose);

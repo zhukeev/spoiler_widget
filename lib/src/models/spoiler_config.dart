@@ -33,16 +33,18 @@ class SpoilerConfig {
   );
 
   /// Constructor for the SpoilerConfig class.
+  ///
+  /// [fadeConfig] defaults to a standard soft fade — pass null explicitly
+  /// for instant (unfaded) toggles.
   SpoilerConfig({
     required this.isEnabled,
     required this.enableGestureReveal,
     ParticleConfig? particleConfig,
-    FadeConfig? fadeConfig,
+    this.fadeConfig = _defaultFadeConfig,
     this.maskConfig,
     this.onSpoilerVisibilityChanged,
     this.shaderConfig,
-  }) : particleConfig = particleConfig ?? ParticleConfig.defaultConfig(),
-       fadeConfig = fadeConfig ?? _defaultFadeConfig;
+  }) : particleConfig = particleConfig ?? ParticleConfig.defaultConfig();
 
   /// Returns a default configuration for the spoiler effect.
   ///
