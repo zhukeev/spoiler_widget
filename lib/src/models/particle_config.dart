@@ -117,7 +117,7 @@ class ParticleConfig {
   /// still sets the speck diameter and [color] the tint.
   factory ParticleConfig.telegramDust({
     Color color = Colors.white,
-    double maxParticleSize = 1.2,
+    double maxParticleSize = 1.6,
     double dustDensity = 0.05,
     double dustMaxSpeed = 10.0,
     double dustLifetime = 1.0,

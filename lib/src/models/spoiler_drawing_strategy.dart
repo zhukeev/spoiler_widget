@@ -442,12 +442,12 @@ double _dustLifePulse(double progress) {
   return ((1.0 - progress) / 0.25).clamp(0.0, 1.0);
 }
 
-/// Deterministic per-particle brightness multiplier in [0.55, 1.0] —
+/// Deterministic per-particle brightness multiplier in [0.7, 1.0] —
 /// approximates CAEmitterCell's `alphaRange` randomization without storing
 /// state. Multiplies the life fade so individual specks vary in brightness.
 double _dustAlphaJitter(int id) {
   final x = sin(id * 12.9898) * 43758.5453;
-  return 0.55 + 0.45 * (x - x.floorToDouble());
+  return 0.7 + 0.3 * (x - x.floorToDouble());
 }
 
 abstract class ParticleSpoilerDrawer implements SpoilerDrawer {

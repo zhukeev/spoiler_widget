@@ -154,7 +154,7 @@ void main() {
 
             // alpha = per-speck jitter + life pulse, feathered out inside
             // the revealed spot
-            float jitter = 0.55 + 0.45 * hash2(cellID + uSeed + 555.5).x;
+            float jitter = 0.7 + 0.3 * hash2(cellID + uSeed + 555.5).x;
             float alphaLife = clamp(
                 jitter * max(dustLifePulse(progress), 0.0), 0.0, 1.0);
             if (fading) {

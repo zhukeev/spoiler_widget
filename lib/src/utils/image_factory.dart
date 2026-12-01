@@ -198,19 +198,19 @@ class SpeckleImageFactory {
     for (var y = 0; y < grain; y++) {
       for (var x = 0; x < grain; x++) {
         // Round soft-edged dot: normalized texel radius drives a radial
-        // alpha falloff (solid core ~45%, feathered rim), with only a
+        // alpha falloff (solid core ~62%, short feathered rim), with only a
         // subtle brightness noise so dense fields read as dust rather
         // than a checkerboard.
         final nx = ((x + 0.5) / grain) * 2.0 - 1.0;
         final ny = ((y + 0.5) / grain) * 2.0 - 1.0;
         final dist = math.sqrt(nx * nx + ny * ny);
-        const coreEnd = 0.45;
-        const rimEnd = 0.95;
+        const coreEnd = 0.62;
+        const rimEnd = 1.0;
         if (dist >= rimEnd) continue;
         final profile = dist <= coreEnd
             ? 1.0
             : 1.0 - (dist - coreEnd) / (rimEnd - coreEnd);
-        final noise = 0.85 + random.nextDouble() * 0.15;
+        final noise = 0.9 + random.nextDouble() * 0.1;
         paint.color = ui.Color.from(
           alpha: profile * noise,
           red: 1.0,
