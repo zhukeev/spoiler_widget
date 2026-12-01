@@ -10,28 +10,22 @@ import 'package:spoiler_widget/src/models/spoiler_drawing_strategy.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  group('ParticleConfig.dust', () {
-    test('factory sets preset and dust tuning, zeroes legacy motion', () {
-      final config = ParticleConfig.dust(
-        color: Colors.red,
-        maxParticleSize: 2.5,
-      );
-      expect(config.preset, ParticlePreset.dust);
-      expect(config.dustDensity, 0.07);
-      expect(config.dustMaxSpeed, 10.0);
-      expect(config.dustLifetime, 1.0);
-      expect(config.density, 0.0);
-      expect(config.speed, 0.0);
+  group('ParticleConfig', () {
+    test('constructor exposes unified particle tuning', () {
+      const config = ParticleConfig(color: Colors.red, maxParticleSize: 2.5);
+      expect(config.density, 0.07);
+      expect(config.maxDriftSpeed, 10.0);
+      expect(config.lifetime, 1.0);
       expect(config.color, Colors.red);
       expect(config.maxParticleSize, 2.5);
     });
 
     test('equality covers dust fields', () {
-      final a = ParticleConfig.dust();
-      final b = ParticleConfig.dust(dustDensity: 0.5);
+      final a = ParticleConfig();
+      final b = ParticleConfig(density: 0.5);
       expect(a, isNot(b));
       expect(a.hashCode, isNot(b.hashCode));
-      expect(ParticleConfig.dust(), ParticleConfig.dust());
+      expect(ParticleConfig(), ParticleConfig());
     });
   });
 
@@ -110,10 +104,10 @@ void main() {
     SpoilerConfig dustConfig() => SpoilerConfig(
       isEnabled: true,
       enableGestureReveal: false,
-      particleConfig: ParticleConfig.dust(),
+      particleConfig: ParticleConfig(),
     );
 
-    test('spawns area × dustDensity specks', () {
+    test('spawns area × density specks', () {
       final drawer = makeDrawer();
       drawer.initializeParticles(
         paths: [Path()..addRect(const Rect.fromLTWH(0, 0, 100, 100))],
@@ -176,7 +170,7 @@ void main() {
     SpoilerConfig dustConfig() => SpoilerConfig(
       isEnabled: true,
       enableGestureReveal: true,
-      particleConfig: ParticleConfig.dust(),
+      particleConfig: ParticleConfig(),
       fadeConfig: const FadeConfig(padding: 3.0, edgeThickness: 20.0),
     );
 

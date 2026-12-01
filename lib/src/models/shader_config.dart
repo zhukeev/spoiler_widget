@@ -88,8 +88,8 @@ class ShaderConfig {
           : config.particleConfig.density,
       // 7. uSize
       config.particleConfig.maxParticleSize,
-      // 8. uSpeed
-      config.particleConfig.speed,
+      // 8. uSpeed — unused by the cover shaders; kept for contract shape
+      0.0,
       // 9. uFadeCenter
       fadeOffset.dx,
       fadeOffset.dy,
@@ -101,38 +101,6 @@ class ShaderConfig {
       scaleEdgeThickness
           ? (config.fadeConfig?.edgeThickness ?? 1.0) * 10.0
           : (config.fadeConfig?.edgeThickness ?? 1.0),
-    ];
-  }
-
-  static List<double> _particleUniforms(
-    Rect rect,
-    double time,
-    double seed,
-    Offset fadeOffset,
-    bool isFading,
-    double fadeRadius,
-    SpoilerConfig config,
-  ) {
-    return [
-      ..._coreUniforms(rect, time, seed, config),
-      ..._tailUniforms(
-        fadeOffset,
-        isFading,
-        fadeRadius,
-        config,
-        scaleEdgeThickness: false,
-        clampDensity: true,
-      ),
-      // 13. uEnableWaves
-      config.particleConfig.enableWaves ? 1.0 : 0.0,
-      // 14. uMaxWaveRadius
-      config.particleConfig.maxWaveRadius,
-      // 15. uMaxWaveCount
-      config.particleConfig.maxWaveCount.toDouble(),
-      // 16. uShapeArea
-      config.particleConfig.areaFactor,
-      // 17. uUseSprite
-      config.particleConfig.shapePreset?.path != null ? 1.0 : 0.0,
     ];
   }
 
@@ -158,16 +126,15 @@ class ShaderConfig {
     ];
   }
 
-  /// Uniforms for the bundled dust shaders (`dust.frag` /
-  /// `dust_nosprite.frag`). The tail diverges from [_tailUniforms]: dust
-  /// density is specks-per-px² (not a 0..1 coverage fraction), speed is
+  /// Uniforms for the bundled particle shaders (`particles.frag` /
+  /// `particles_nosprite.frag`). Density is specks-per-px², speed is
   /// px/s, and the fade uniforms carry the *revealed spot* (the drawer
-  /// passes `spotRadius` as `fadeRadius` for the dust preset).
+  /// passes `spotRadius` as `fadeRadius`).
   ///
-  /// The last four floats are `uAttractor` placeholders — the callback
-  /// can't see the per-frame attractor, so `ShaderSpoilerDrawer` patches
-  /// them in place before upload.
-  static List<double> _dustUniforms(
+  /// The trailing attractor/ripple floats are placeholders — the callback
+  /// can't see per-frame state, so `ShaderSpoilerDrawer` patches them in
+  /// place before upload.
+  static List<double> _particleUniforms(
     Rect rect,
     double time,
     double seed,
@@ -180,11 +147,11 @@ class ShaderConfig {
     return [
       ..._coreUniforms(rect, time, seed, config),
       // uDensity — specks per px²
-      particleConfig.dustDensity,
+      particleConfig.density,
       // uSize — speck diameter px
       particleConfig.maxParticleSize,
       // uSpeed — max drift px/s
-      particleConfig.dustMaxSpeed,
+      particleConfig.maxDriftSpeed,
       // uFadeCenter — revealed-spot center
       fadeOffset.dx,
       fadeOffset.dy,
@@ -195,9 +162,9 @@ class ShaderConfig {
       // uEdgeThickness
       config.fadeConfig?.edgeThickness ?? 1.0,
       // uLifetime — speck lifetime seconds
-      particleConfig.dustLifetime,
+      particleConfig.lifetime,
       // uUseSprite — 1 for the sampler variant, 0 for nosprite
-      config.shaderConfig?.customShaderPath?.split('/').last == 'dust.frag'
+      config.shaderConfig?.customShaderPath?.split('/').last == 'particles.frag'
           ? 1.0
           : 0.0,
       // uAttractor — patched per frame by ShaderSpoilerDrawer
@@ -206,9 +173,9 @@ class ShaderConfig {
       0.0,
       0.0,
       // uRippleSpeed / uRippleWidth / uRippleStrength — static config
-      particleConfig.dustRippleSpeed,
-      particleConfig.dustRippleWidth,
-      particleConfig.dustRippleStrength,
+      particleConfig.rippleSpeed,
+      particleConfig.rippleWidth,
+      particleConfig.rippleStrength,
       // uRipple0..2 — per-slot state patched per frame (3 slots × 4)
       0.0, 0.0, 0.0, 0.0,
       0.0, 0.0, 0.0, 0.0,
@@ -238,25 +205,6 @@ class ShaderConfig {
             : 'packages/spoiler_widget/shaders/particles.frag'),
     usesSpriteSampler: usesSpriteSampler,
     onGetShaderUniforms: _particleUniforms,
-  );
-
-  /// the reference-style ballistic dust shader.
-  ///
-  /// Same Impeller sampler rule as [ShaderConfig.particles]: debug builds
-  /// default to the sampler-free `dust_nosprite.frag` (iOS debug runs the
-  /// interpreter runtime stage), release builds get `dust.frag` with the
-  /// speckle sprite bound as `uParticleTex`.
-  factory ShaderConfig.dust({
-    String? customShaderPath,
-    bool? usesSpriteSampler,
-  }) => ShaderConfig(
-    customShaderPath:
-        customShaderPath ??
-        (kDebugMode
-            ? 'packages/spoiler_widget/shaders/dust_nosprite.frag'
-            : 'packages/spoiler_widget/shaders/dust.frag'),
-    usesSpriteSampler: usesSpriteSampler,
-    onGetShaderUniforms: _dustUniforms,
   );
 
   /// Soft bokeh-style blur cover shader.

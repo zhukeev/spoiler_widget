@@ -22,7 +22,6 @@ class SpoilerTextWrapperPage extends StatelessWidget {
                 maxParticleSize: 1,
                 color: Colors.white,
                 density: .5,
-                speed: .2,
               ),
               fadeConfig: const FadeConfig(padding: 10, edgeThickness: 20),
               shaderConfig: ShaderConfig.particles(),

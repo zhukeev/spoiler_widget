@@ -5,7 +5,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:spoiler_widget/src/config_resolution.dart';
 
 part 'fade_config.dart';
 part 'particle_config.dart';

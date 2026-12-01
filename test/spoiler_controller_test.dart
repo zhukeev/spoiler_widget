@@ -24,11 +24,9 @@ void main() {
     final config = SpoilerConfig(
       isEnabled: false,
       enableGestureReveal: true,
-      enableFadeAnimation: false,
       onSpoilerVisibilityChanged: calls.add,
       particleConfig: const ParticleConfig(
         density: 0.0,
-        speed: 0.0,
         color: Colors.white,
         maxParticleSize: 1.0,
       ),
@@ -57,10 +55,8 @@ void main() {
     final config = SpoilerConfig(
       isEnabled: true,
       enableGestureReveal: true,
-      enableFadeAnimation: false,
       particleConfig: const ParticleConfig(
         density: 0.0,
-        speed: 0.0,
         color: Colors.white,
         maxParticleSize: 1.0,
       ),
@@ -95,10 +91,8 @@ void main() {
     final config = SpoilerConfig(
       isEnabled: true,
       enableGestureReveal: false,
-      enableFadeAnimation: false,
       particleConfig: const ParticleConfig(
         density: 0.2,
-        speed: 0.0,
         color: Colors.white,
         maxParticleSize: 2.0,
       ),
@@ -140,10 +134,8 @@ void main() {
     final config = SpoilerConfig(
       isEnabled: true,
       enableGestureReveal: false,
-      enableFadeAnimation: false,
       particleConfig: const ParticleConfig(
         density: 0.2,
-        speed: 0.0,
         color: Colors.white,
         maxParticleSize: 2.0,
       ),
@@ -192,13 +184,10 @@ void main() {
     final config = SpoilerConfig(
       isEnabled: true,
       enableGestureReveal: false,
-      enableFadeAnimation: false,
       particleConfig: ParticleConfig(
         density: 0.2,
-        speed: 0.0,
         color: Colors.white,
         maxParticleSize: 1.5,
-        shapePreset: ParticlePathPreset.star,
       ),
     );
 
@@ -238,10 +227,8 @@ void main() {
     final config = SpoilerConfig(
       isEnabled: true,
       enableGestureReveal: false,
-      enableFadeAnimation: false,
       particleConfig: const ParticleConfig(
         density: 0.2,
-        speed: 0.0,
         color: Colors.white,
         maxParticleSize: 2.0,
       ),
@@ -281,10 +268,8 @@ void main() {
     final config = SpoilerConfig(
       isEnabled: true,
       enableGestureReveal: false,
-      enableFadeAnimation: false,
       particleConfig: const ParticleConfig(
         density: 0.2,
-        speed: 0.0,
         color: Colors.white,
         maxParticleSize: 2.0,
       ),
@@ -322,10 +307,8 @@ void main() {
       final config = SpoilerConfig(
         isEnabled: true,
         enableGestureReveal: false,
-        enableFadeAnimation: false,
         particleConfig: const ParticleConfig(
           density: 0.2,
-          speed: 0.0,
           color: Colors.white,
           maxParticleSize: 1.0,
         ),
@@ -367,10 +350,8 @@ void main() {
     final config = SpoilerConfig(
       isEnabled: true,
       enableGestureReveal: false,
-      enableFadeAnimation: false,
       particleConfig: const ParticleConfig(
         density: 0.2,
-        speed: 0.0,
         color: Colors.white,
         maxParticleSize: 1.0,
       ),
@@ -413,10 +394,8 @@ void main() {
     final config = SpoilerConfig(
       isEnabled: true,
       enableGestureReveal: false,
-      enableFadeAnimation: false,
       particleConfig: const ParticleConfig(
         density: 0.2,
-        speed: 0.0,
         color: Colors.white,
         maxParticleSize: 2.0,
       ),

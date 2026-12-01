@@ -23,7 +23,6 @@ export 'package:spoiler_widget/src/models/drawer_host.dart'
 /// enabled/runtime-toggle policy, spoiler geometry, clip caches and the
 /// per-frame particle tick.
 ///
-/// This class does *not* handle wave animations (see [SpoilerSpotsController] for that).
 ///
 /// USAGE:
 ///  - Instantiate with a [TickerProvider], which is typically your State object.
@@ -130,12 +129,12 @@ class SpoilerController extends ChangeNotifier {
   @visibleForTesting
   bool get debugAtlasDisabledByPolicy => _drawerHost.atlasDisabledByPolicy;
 
-  /// Particle list exposed for consumers like [SpoilerSpotsController].
+  /// Particle list exposed for consumer drawing/testing.
   @protected
   List<Particle> get particles => _drawerHost.particles;
 
   /// The [TickerProvider] passed to the constructor, exposed for subclasses
-  /// that run their own animations (e.g. [SpoilerSpotsController] waves).
+  /// that run their own animations.
   @protected
   TickerProvider get tickerProvider => _tickerProvider;
 
@@ -160,15 +159,12 @@ class SpoilerController extends ChangeNotifier {
       Rect.fromCircle(center: _fade.center, radius: _fade.radius);
 
   /// True when the active config uses [ParticlePreset.dust].
-  bool get _isDustPreset =>
-      _config.particleConfig.preset == ParticlePreset.dust;
 
   /// Base fade sweep duration — [FadeConfig.duration] wins; the dust
   /// preset defaults to ~550ms (The spot animation), everything
   /// else keeps the historical 300ms.
   Duration get _baseFadeDuration =>
-      _config.fadeConfig?.duration ??
-      Duration(milliseconds: _isDustPreset ? 550 : 300);
+      _config.fadeConfig?.duration ?? const Duration(milliseconds: 550);
 
   /// Overshoot factor for the revealed spot. The reveal gradient needs
   /// the spot to grow past the farthest corner so edge pixels reach full
@@ -250,7 +246,7 @@ class SpoilerController extends ChangeNotifier {
     _clipKeySize = size;
     _cachedChildClipPath = null;
     _cachedMaskClipPath = null;
-    _cachedRevealSpot = _isDustPreset && _config.fadeConfig != null
+    _cachedRevealSpot = _config.fadeConfig != null
         ? (
             center: _fade.center,
             radius: _spotRadius,
@@ -264,7 +260,7 @@ class SpoilerController extends ChangeNotifier {
   /// transitioning. [RenderSpoiler] uses it to paint the child twice:
   /// surround clip + radial-gradient-masked spoiler region.
   ({Offset center, double radius, Path path})? revealSpotFor(Size size) {
-    if (!_isDustPreset || _config.fadeConfig == null) return null;
+    if (_config.fadeConfig == null) return null;
     // Steady revealed state: no mask, no spotlight — paint normally.
     if (!_isEnabled && !_fade.isTransitioning) return null;
     _syncClipKey(size);
@@ -280,7 +276,7 @@ class SpoilerController extends ChangeNotifier {
     if (cached != null) return cached;
 
     final fade = _config.fadeConfig;
-    if (_isDustPreset && fade != null) {
+    if (fade != null) {
       // Overlay path: the clip gates where the *effect* (particles +
       // blur) draws. Dust reveals tap-first, so the effect region is the
       // spoiler path minus the growing revealed spot. An empty result
@@ -316,7 +312,7 @@ class SpoilerController extends ChangeNotifier {
     final cached = _cachedMaskClipPath;
     if (cached != null) return cached;
 
-    if (_isDustPreset && _config.fadeConfig != null) {
+    if (_config.fadeConfig != null) {
       // Dust hides `path − spot`: the child is masked everywhere except
       // the revealed spot growing from the tap — tap-first reveal.
       final hidden = Path.combine(
@@ -559,7 +555,7 @@ class SpoilerController extends ChangeNotifier {
     // mid-flight (_isEnabled is still true) a tap should bounce the circle
     // back toward masked, not re-run disable().
     final revealing = _isEnabled && !_fade.isRevealing;
-    if (revealing && _isDustPreset) {
+    if (revealing) {
       // Tap-initiated reveals get the particle attractor, a ripple
       // shockwave from the tap point, and the position-dependent
       // duration — programmatic enable()/disable() keep the plain fade,
@@ -642,7 +638,7 @@ class SpoilerController extends ChangeNotifier {
       0.0,
       0.1,
     );
-    if (_isDustPreset) {
+    if (true) {
       for (var i = _ripples.length - 1; i >= 0; i--) {
         final (center, age) = _ripples[i];
         if (age > _rippleLifetime) {
@@ -653,7 +649,7 @@ class SpoilerController extends ChangeNotifier {
       }
       // Ambient ripples keep the covered field alive — gentle random
       // shockwaves while fully covered, up to the concurrency cap.
-      final interval = _config.particleConfig.dustRippleInterval;
+      final interval = _config.particleConfig.rippleInterval;
       if (_isEnabled &&
           !_fade.isRevealing &&
           _spoilerBounds != Rect.zero &&
@@ -688,16 +684,14 @@ class SpoilerController extends ChangeNotifier {
     _ripples.add((center, 0.0));
   }
 
-  /// The live ripples for the dust preset — exposed so drawers can
-  /// evaluate each ring statelessly.
-  List<(Offset, double)> get _activeRipples =>
-      _isDustPreset ? _ripples : const [];
+  /// The live ripples — exposed so drawers can evaluate each ring
+  /// statelessly.
+  List<(Offset, double)> get _activeRipples => _ripples;
 
   /// The live particle attractor — active only for tap-initiated dust
   /// reveals, matching the reference where `simpleAttractor` engages on tap.
   ParticleAttractor? get _activeAttractor {
-    if (!_isDustPreset ||
-        !_fade.isRevealing ||
+    if (!_fade.isRevealing ||
         _attractorPoint == null ||
         _spoilerBounds == Rect.zero) {
       return null;
@@ -753,7 +747,7 @@ class SpoilerController extends ChangeNotifier {
       spoilerBounds: _spoilerBounds,
       spoilerRects: _spoilerRects,
       config: _config,
-      spotRadius: _isDustPreset ? _spotRadius : 0.0,
+      spotRadius: _spotRadius,
       attractor: _activeAttractor,
       ripples: _activeRipples,
     );

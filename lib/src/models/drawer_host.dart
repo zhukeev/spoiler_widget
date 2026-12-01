@@ -173,12 +173,9 @@ class SpoilerDrawerHost {
   /// wins over the policy, and a real atlas failure falls back to the
   /// same non-atlas backend as the policy.
   ParticleRenderBackend get _selectedBackend {
-    // Circle particles draw as soft octagon discs in one drawVertices call —
-    // measurably cheaper raster than per-particle drawCircle. Shape presets
-    // still need true per-particle vector paths.
-    final fallback = _config.particleConfig.shapePreset == null
-        ? ParticleRenderBackend.vertices
-        : ParticleRenderBackend.vector;
+    // Specks draw as soft octagon discs in one drawVertices call —
+    // measurably cheaper raster than per-particle vector paths.
+    const fallback = ParticleRenderBackend.vertices;
     if (_atlasUnavailable) return fallback;
     final forced = debugForcedParticleBackend;
     if (forced != null && forced != ParticleRenderBackend.shader) {

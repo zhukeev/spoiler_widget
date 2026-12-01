@@ -1,43 +1,12 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spoiler_widget/src/extension/path_x.dart';
 import 'package:spoiler_widget/src/extension/rect_x.dart';
-import 'package:spoiler_widget/src/models/spoiler_configs.dart';
 import 'package:spoiler_widget/src/utils/image_factory.dart';
 import 'package:spoiler_widget/src/utils/text_layout_client.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-
-  test('ParticleConfig areaFactor uses preset value', () {
-    final config = ParticleConfig(
-      density: 0.1,
-      speed: 0.2,
-      color: Colors.white,
-      maxParticleSize: 1.0,
-      shapePreset: ParticlePathPreset.star,
-    );
-
-    expect(
-      config.areaFactor,
-      closeTo(ParticlePathPreset.star.areaFactor!, 0.0001),
-    );
-  });
-
-  test('ParticleConfig areaFactor computes for custom path', () {
-    final square = Path()..addRect(const Rect.fromLTWH(-1, -1, 2, 2));
-    final config = ParticleConfig(
-      density: 0.1,
-      speed: 0.2,
-      color: Colors.white,
-      maxParticleSize: 1.0,
-      shapePreset: ParticlePathPreset.custom(square),
-    );
-
-    expect(config.areaFactor, closeTo(4 / math.pi, 0.1));
-  });
 
   test('buildSelectionPath skips whitespace-only selection', () {
     const text = 'hi  there';

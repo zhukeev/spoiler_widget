@@ -27,10 +27,8 @@ void main() {
             config: SpoilerConfig(
               isEnabled: true,
               enableGestureReveal: true,
-              enableFadeAnimation: false,
               particleConfig: const ParticleConfig(
                 density: 0.0,
-                speed: 0.0,
                 color: Colors.white,
                 maxParticleSize: 1.0,
               ),
@@ -89,10 +87,8 @@ void main() {
             config: SpoilerConfig(
               isEnabled: true,
               enableGestureReveal: false,
-              enableFadeAnimation: false,
               particleConfig: const ParticleConfig(
                 density: 0.0,
-                speed: 0.0,
                 color: Colors.white,
                 maxParticleSize: 1.0,
               ),
@@ -159,10 +155,8 @@ void main() {
             config: SpoilerConfig(
               isEnabled: true,
               enableGestureReveal: false,
-              enableFadeAnimation: false,
               particleConfig: const ParticleConfig(
                 density: 0.0,
-                speed: 0.0,
                 color: Colors.white,
                 maxParticleSize: 1.0,
               ),
@@ -232,10 +226,8 @@ void main() {
     SpoilerConfig buildConfig() => SpoilerConfig(
       isEnabled: true,
       enableGestureReveal: false,
-      enableFadeAnimation: true,
       particleConfig: const ParticleConfig(
         density: 0.1,
-        speed: 0.0,
         color: Colors.white,
         maxParticleSize: 1.0,
       ),
@@ -342,10 +334,8 @@ void main() {
             config: SpoilerConfig(
               isEnabled: true,
               enableGestureReveal: false,
-              enableFadeAnimation: false,
               particleConfig: const ParticleConfig(
                 density: 0.0,
-                speed: 0.0,
                 color: Colors.white,
                 maxParticleSize: 1.0,
               ),
@@ -413,10 +403,8 @@ void main() {
               config: SpoilerConfig(
                 isEnabled: true,
                 enableGestureReveal: enableGestureReveal,
-                enableFadeAnimation: false,
                 particleConfig: const ParticleConfig(
                   density: 0.0,
-                  speed: 0.0,
                   color: Colors.white,
                   maxParticleSize: 1.0,
                 ),
@@ -458,10 +446,8 @@ void main() {
             config: SpoilerConfig(
               isEnabled: true,
               enableGestureReveal: true,
-              enableFadeAnimation: false,
               particleConfig: const ParticleConfig(
                 density: 0.1,
-                speed: 0.0,
                 color: Colors.white,
                 maxParticleSize: 1.0,
               ),
@@ -541,10 +527,8 @@ void main() {
             config: SpoilerConfig(
               isEnabled: true,
               enableGestureReveal: true,
-              enableFadeAnimation: true,
               particleConfig: const ParticleConfig(
                 density: 0.1,
-                speed: 0.0,
                 color: Colors.white,
                 maxParticleSize: 1.0,
               ),
@@ -628,10 +612,8 @@ void main() {
             config: SpoilerConfig(
               isEnabled: true,
               enableGestureReveal: false,
-              enableFadeAnimation: true,
               particleConfig: const ParticleConfig(
                 density: 0.1,
-                speed: 0.0,
                 color: Colors.white,
                 maxParticleSize: 1.0,
               ),
@@ -709,10 +691,8 @@ void main() {
             config: SpoilerConfig(
               isEnabled: true,
               enableGestureReveal: true,
-              enableFadeAnimation: true,
               particleConfig: const ParticleConfig(
                 density: 0.1,
-                speed: 0.0,
                 color: Colors.white,
                 maxParticleSize: 1.0,
               ),
@@ -797,10 +777,8 @@ void main() {
             config: SpoilerConfig(
               isEnabled: true,
               enableGestureReveal: true,
-              enableFadeAnimation: false,
               particleConfig: const ParticleConfig(
                 density: 0.1,
-                speed: 0.0,
                 color: Colors.white,
                 maxParticleSize: 1.0,
               ),

@@ -38,16 +38,17 @@ class _SpoilerDustPageState extends State<SpoilerDustPage> {
   }
 
   ParticleConfig get _particleConfig =>
-      ParticleConfig.dust(color: Colors.white);
+      const ParticleConfig(color: Colors.white);
 
   // the reference emits text dust at 0.35 specks/px² of word-rect area — the
   // dense white-noise look over glyphs — while media spoilers read best
   // far sparser (0.05). The preset default follows media; text overrides.
   ParticleConfig get _textParticleConfig =>
-      ParticleConfig.dust(color: Colors.white, dustDensity: 0.3);
+      const ParticleConfig(color: Colors.white, density: 0.3);
 
-  ShaderConfig? get _shaderConfig =>
-      _backend == ParticleRenderBackend.shader ? ShaderConfig.dust() : null;
+  ShaderConfig? get _shaderConfig => _backend == ParticleRenderBackend.shader
+      ? ShaderConfig.particles()
+      : null;
 
   static const _fadeConfig = FadeConfig(padding: 8, edgeThickness: 20);
 

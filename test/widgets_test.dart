@@ -15,7 +15,6 @@ void main() {
       onSpoilerVisibilityChanged: (value) => lastVisibility = value,
       particleConfig: const ParticleConfig(
         density: 0.0,
-        speed: 0.0,
         color: Colors.white,
         maxParticleSize: 1.0,
       ),
@@ -58,7 +57,6 @@ void main() {
       onSpoilerVisibilityChanged: (value) => lastVisibility = value,
       particleConfig: const ParticleConfig(
         density: 0.0,
-        speed: 0.0,
         color: Colors.white,
         maxParticleSize: 1.0,
       ),

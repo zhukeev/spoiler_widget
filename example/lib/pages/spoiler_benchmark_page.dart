@@ -18,7 +18,7 @@ class SpoilerBenchmarkPage extends StatefulWidget {
 
 class _SpoilerBenchmarkPageState extends State<SpoilerBenchmarkPage>
     with TickerProviderStateMixin {
-  late SpoilerSpotsController _controller;
+  late SpoilerController _controller;
   late Ticker _fpsTicker;
 
   // Configuration settings
@@ -26,9 +26,6 @@ class _SpoilerBenchmarkPageState extends State<SpoilerBenchmarkPage>
   double _speed = 0.5;
   double _maxParticleSize = 2.0;
   ParticleRenderBackend _backend = ParticleRenderBackend.atlas;
-  ParticlePreset _preset = ParticlePreset.custom;
-  final bool _enableWaves = true;
-  final int _maxActiveWaves = 15; // Set high for stress-testing
 
   // FPS Counter
   double _fps = 0.0;
@@ -40,7 +37,6 @@ class _SpoilerBenchmarkPageState extends State<SpoilerBenchmarkPage>
   late final TimingsCallback _timingsCallback;
   int _rebuilds = 0;
   int _rebuildsAtSessionStart = 0;
-  int _peakWaves = 0;
   Map<String, dynamic>? _lastReport;
   String? _lastReportJson;
   bool _suiteRunning = false;
@@ -49,7 +45,7 @@ class _SpoilerBenchmarkPageState extends State<SpoilerBenchmarkPage>
   @override
   void initState() {
     super.initState();
-    _controller = SpoilerSpotsController(vsync: this);
+    _controller = SpoilerController(vsync: this);
     _initializeController();
 
     _timingsCallback = (timings) => _metrics.addTimings(timings);
@@ -58,7 +54,6 @@ class _SpoilerBenchmarkPageState extends State<SpoilerBenchmarkPage>
     // Start FPS counter ticker
     _fpsTicker = createTicker((_) {
       _frameCount++;
-      _peakWaves = math.max(_peakWaves, _controller.activeWavesCount);
       final now = DateTime.now();
       final elapsed = now.difference(_lastFpsTime).inMilliseconds;
       if (elapsed >= 500) {
@@ -81,31 +76,22 @@ class _SpoilerBenchmarkPageState extends State<SpoilerBenchmarkPage>
   }
 
   WidgetSpoilerConfig _buildConfig({required bool gestureReveal}) {
-    final isDust = _preset == ParticlePreset.dust;
     return WidgetSpoilerConfig(
       imageFilter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-      maxActiveWaves: _maxActiveWaves,
       isEnabled: true,
       enableGestureReveal: gestureReveal,
-      // ShaderConfig.particles()/dust() default to the bundled
+      // ShaderConfig.particles() defaults to the bundled
       // sampler-free variant in debug builds (iOS debug can't bind
       // runtime-effect samplers) and the sprite variants elsewhere.
       shaderConfig: _backend == ParticleRenderBackend.shader
-          ? (isDust ? ShaderConfig.dust() : ShaderConfig.particles())
+          ? ShaderConfig.particles()
           : null,
-      particleConfig: isDust
-          ? ParticleConfig.dust(
-              color: Colors.cyanAccent,
-              maxParticleSize: _maxParticleSize,
-            )
-          : ParticleConfig(
-              density: _density,
-              speed: _speed,
-              color: Colors.cyanAccent,
-              maxParticleSize: _maxParticleSize,
-              enableWaves: _enableWaves,
-              maxWaveRadius: 100.0,
-            ),
+      particleConfig: ParticleConfig(
+        density: _density,
+        maxDriftSpeed: _speed,
+        color: Colors.cyanAccent,
+        maxParticleSize: _maxParticleSize,
+      ),
     );
   }
 
@@ -143,7 +129,6 @@ class _SpoilerBenchmarkPageState extends State<SpoilerBenchmarkPage>
   Future<void> _runBenchmark() async {
     if (_metrics.recording) return;
     _rebuildsAtSessionStart = _rebuilds;
-    _peakWaves = _controller.activeWavesCount;
     _lastReport = null;
     _lastReportJson = null;
     _metrics.startSession();
@@ -161,14 +146,12 @@ class _SpoilerBenchmarkPageState extends State<SpoilerBenchmarkPage>
           'backend': _controller.renderBackend.toString(),
           'requestedBackend': _backend.name,
           'particleCount': _controller.particleCount,
-          'peakWaves': _peakWaves,
           'widgetRebuilds': _rebuilds - _rebuildsAtSessionStart,
           'config': <String, Object?>{
             'density': _density,
             'speed': _speed,
             'maxParticleSize': _maxParticleSize,
             'maxWaveRadius': 100.0,
-            'maxActiveWaves': _maxActiveWaves,
           },
         },
       );
@@ -294,7 +277,7 @@ class _SpoilerBenchmarkPageState extends State<SpoilerBenchmarkPage>
   @override
   Widget build(BuildContext context) {
     final int particleCount = _controller.particleCount;
-    final int activeWaves = _controller.activeWavesCount;
+    const int activeWaves = 0;
     final String backend = _controller.renderBackend.name.toUpperCase();
 
     // Theoretical listener comparison
@@ -358,7 +341,6 @@ class _SpoilerBenchmarkPageState extends State<SpoilerBenchmarkPage>
                     ),
                     const Divider(color: Colors.white24, height: 20),
                     _TelemetryRow('Active Particles:', '$particleCount'),
-                    _TelemetryRow('Active Waves:', '$activeWaves'),
                     _TelemetryRow('Drawing Strategy:', backend),
                     _TelemetryRow('Widget Rebuilds:', '$_rebuilds'),
                     const Divider(color: Colors.white12, height: 20),
@@ -581,36 +563,6 @@ class _SpoilerBenchmarkPageState extends State<SpoilerBenchmarkPage>
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    SegmentedButton<ParticlePreset>(
-                      style: SegmentedButton.styleFrom(
-                        selectedBackgroundColor: Colors.cyanAccent.withValues(
-                          alpha: 0.2,
-                        ),
-                        foregroundColor: Colors.white60,
-                        textStyle: const TextStyle(fontSize: 12),
-                      ),
-                      segments: const [
-                        ButtonSegment(
-                          value: ParticlePreset.custom,
-                          label: Text('Custom'),
-                        ),
-                        ButtonSegment(
-                          value: ParticlePreset.dust,
-                          label: Text('TG Dust'),
-                        ),
-                      ],
-                      selected: {_preset},
-                      onSelectionChanged: _suiteRunning
-                          ? null
-                          : (sel) {
-                              setState(() {
-                                _preset = sel.first;
-                                _initializeController();
-                              });
-                            },
-                    ),
-                    const SizedBox(height: 8),
                     SegmentedButton<ParticleRenderBackend>(
                       style: SegmentedButton.styleFrom(
                         selectedBackgroundColor: Colors.cyanAccent.withValues(

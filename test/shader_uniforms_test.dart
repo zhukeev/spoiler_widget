@@ -30,12 +30,12 @@ void main() {
   // corresponding shader declares — otherwise uniforms shift and rendering
   // breaks silently (this is how the glitch_stripes mismatch shipped).
   final cases = <String, ShaderConfig>{
-    'particles.frag': ShaderConfig.particles(),
-    'dust.frag': ShaderConfig.dust(
-      customShaderPath: 'packages/spoiler_widget/shaders/dust.frag',
+    'particles.frag': ShaderConfig.particles(
+      customShaderPath: 'packages/spoiler_widget/shaders/particles.frag',
     ),
-    'dust_nosprite.frag': ShaderConfig.dust(
-      customShaderPath: 'packages/spoiler_widget/shaders/dust_nosprite.frag',
+    'particles_nosprite.frag': ShaderConfig.particles(
+      customShaderPath:
+          'packages/spoiler_widget/shaders/particles_nosprite.frag',
     ),
     'bokeh_cover.frag': ShaderConfig.bokehCover(),
     'liquid_metal.frag': ShaderConfig.liquidMetal(),

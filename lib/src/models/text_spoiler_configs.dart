@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:spoiler_widget/src/models/spoiler_configs.dart';
-import 'package:spoiler_widget/src/config_resolution.dart';
 
 /// Configuration for the text-based spoiler effect.
 ///
@@ -71,48 +70,23 @@ class TextSpoilerConfig extends SpoilerConfig {
     this.maxLines,
     this.isEllipsis,
     this.excludeSemantics = false,
-    double particleDensity = 20.0,
-    double particleSpeed = 0.2,
-    Color particleColor = Colors.white70,
-    double maxParticleSize = 1.0,
-    bool enableFadeAnimation = false,
-    double fadeRadius = 10.0,
-    double fadeEdgeThickness = 20.0,
     super.isEnabled = true,
     super.enableGestureReveal = false,
     super.maskConfig,
     super.onSpoilerVisibilityChanged,
-    ParticleConfig? particleConfig,
-    FadeConfig? fadeConfig,
     super.shaderConfig,
+    ParticleConfig? particleConfig,
+    super.fadeConfig,
   }) : super(
          particleConfig:
              particleConfig ??
-             ParticleConfig(
-               density: particleDensity,
-               speed: particleSpeed,
-               color: particleColor,
-               maxParticleSize: maxParticleSize,
-             ),
-         fadeConfig:
-             fadeConfig ??
-             (enableFadeAnimation
-                 ? FadeConfig(
-                     padding: fadeRadius,
-                     edgeThickness: fadeEdgeThickness,
-                   )
-                 : null),
+             // Text reads best with dense glyph-hugging specks — much
+             // denser than media surfaces, slightly translucent.
+             const ParticleConfig(density: 0.3, color: Colors.white70),
        );
 
   @override
   TextSpoilerConfig copyWith({
-    double? particleDensity,
-    double? particleSpeed,
-    Color? particleColor,
-    double? maxParticleSize,
-    bool? enableFadeAnimation,
-    double? fadeRadius,
-    double? fadeEdgeThickness,
     bool? isEnabled,
     bool? enableGestureReveal,
     ParticleConfig? particleConfig,
@@ -127,45 +101,9 @@ class TextSpoilerConfig extends SpoilerConfig {
     bool? isEllipsis,
     bool? excludeSemantics,
   }) {
-    final bool legacyParticleOverrides = hasLegacyParticleOverrides(
-      particleDensity,
-      particleSpeed,
-      particleColor,
-      maxParticleSize,
-    );
-
-    final ParticleConfig nextParticleConfig =
-        particleConfig ??
-        (legacyParticleOverrides
-            ? mergeLegacyParticleConfig(
-                this.particleConfig,
-                particleDensity: particleDensity,
-                particleSpeed: particleSpeed,
-                particleColor: particleColor,
-                maxParticleSize: maxParticleSize,
-              )
-            : this.particleConfig);
-
-    final bool legacyFadeOverrides = hasLegacyFadeOverrides(
-      enableFadeAnimation,
-      fadeRadius,
-      fadeEdgeThickness,
-    );
-
-    final FadeConfig? nextFadeConfig =
-        fadeConfig ??
-        (legacyFadeOverrides
-            ? mergeLegacyFadeConfig(
-                this.fadeConfig,
-                enableFadeAnimation: enableFadeAnimation,
-                fadeRadius: fadeRadius,
-                fadeEdgeThickness: fadeEdgeThickness,
-              )
-            : this.fadeConfig);
-
     return TextSpoilerConfig(
-      particleConfig: nextParticleConfig,
-      fadeConfig: nextFadeConfig,
+      particleConfig: particleConfig ?? this.particleConfig,
+      fadeConfig: fadeConfig ?? this.fadeConfig,
       isEnabled: isEnabled ?? this.isEnabled,
       enableGestureReveal: enableGestureReveal ?? this.enableGestureReveal,
       maskConfig: maskConfig ?? this.maskConfig,
