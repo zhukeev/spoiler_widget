@@ -195,6 +195,27 @@ class SpoilerController extends ChangeNotifier {
   /// computes a position-dependent reveal duration in [toggle].
   Duration? _pendingTransitionDuration;
 
+  /// Center of the active dust ripple shockwave, if any.
+  Offset? _rippleCenter;
+
+  /// Elapsed seconds since the active ripple started. Ripples expand at
+  /// a fixed speed and are cleared once the ring leaves the bounds.
+  double _rippleAge = 0.0;
+
+  /// Countdown to the next ambient ripple — dust fields fire gentle
+  /// random ripples every few seconds while covered, so the effect is
+  /// visible without tapping.
+  double _nextAmbientRippleIn = -1.0; // randomized on first tick
+
+  /// Randomness for ambient ripple placement. Seeded in debug builds so
+  /// golden tests stay deterministic.
+  final math.Random _random = math.Random(
+    ParticleSpoilerDrawer.debugRandomSeed,
+  );
+
+  /// Ripple lifetime in seconds — ring radius = age × speed.
+  static const double _rippleLifetime = 1.4;
+
   /// The key both clip caches are built under: the structural epoch
   /// ([_clipEpoch] — spoiler path, enabled state) plus fade geometry and
   /// the target size. Radius == 0 covers the non-fade case, so one key
@@ -538,10 +559,13 @@ class SpoilerController extends ChangeNotifier {
     // back toward masked, not re-run disable().
     final revealing = _isEnabled && !_fade.isRevealing;
     if (revealing && _isDustPreset) {
-      // Tap-initiated reveals get the particle attractor and the
-      // position-dependent duration — programmatic enable()/disable()
-      // keep the plain fade, matching Telegram.
+      // Tap-initiated reveals get the particle attractor, a ripple
+      // shockwave from the tap point, and the position-dependent
+      // duration — programmatic enable()/disable() keep the plain fade,
+      // matching Telegram.
       _attractorPoint = fadeOffset;
+      _rippleCenter = fadeOffset;
+      _rippleAge = 0.0;
       _pendingTransitionDuration = _dustRevealDuration();
     } else {
       _attractorPoint = null;
@@ -618,7 +642,43 @@ class SpoilerController extends ChangeNotifier {
       0.0,
       0.1,
     );
-    _drawerHost.update(dt, attractor: _activeAttractor);
+    if (_isDustPreset) {
+      if (_rippleCenter != null) {
+        _rippleAge += dt;
+        if (_rippleAge > _rippleLifetime) {
+          _rippleCenter = null;
+          _rippleAge = 0.0;
+        }
+      }
+      // Ambient ripples keep the covered field alive — a gentle random
+      // shockwave every 2-5 seconds while fully covered.
+      if (_isEnabled && !_fade.isRevealing && _spoilerBounds != Rect.zero) {
+        // First tick randomizes the countdown per controller instance —
+        // otherwise every spoiler on screen fires synchronized ripples.
+        if (_nextAmbientRippleIn < 0.0) {
+          _nextAmbientRippleIn = 0.5 + _random.nextDouble() * 2.5;
+        }
+        _nextAmbientRippleIn -= dt;
+        if (_nextAmbientRippleIn <= 0.0) {
+          _nextAmbientRippleIn = 1.5 + _random.nextDouble() * 2.5;
+          if (_rippleCenter == null) {
+            _rippleCenter = Offset(
+              _spoilerBounds.left + _random.nextDouble() * _spoilerBounds.width,
+              _spoilerBounds.top + _random.nextDouble() * _spoilerBounds.height,
+            );
+            _rippleAge = 0.0;
+          }
+        }
+      }
+    }
+    _drawerHost.update(dt, attractor: _activeAttractor, ripple: _activeRipple);
+  }
+
+  /// The live ripple state for the dust preset — exposed as
+  /// (center, ageSeconds) so drawers can evaluate the ring statelessly.
+  (Offset, double)? get _activeRipple {
+    if (!_isDustPreset || _rippleCenter == null) return null;
+    return (_rippleCenter!, _rippleAge);
   }
 
   /// The live particle attractor — active only for tap-initiated dust
@@ -683,6 +743,7 @@ class SpoilerController extends ChangeNotifier {
       config: _config,
       spotRadius: _isDustPreset ? _spotRadius : 0.0,
       attractor: _activeAttractor,
+      ripple: _activeRipple,
     );
     if (context == _drawContext) {
       context = _drawContext!;

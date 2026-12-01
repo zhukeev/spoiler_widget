@@ -205,6 +205,11 @@ class ShaderConfig {
       0.0,
       0.0,
       0.0,
+      // uRipple — patched per frame by ShaderSpoilerDrawer
+      0.0,
+      0.0,
+      0.0,
+      0.0,
     ];
   }
 

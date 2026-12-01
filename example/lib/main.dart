@@ -30,7 +30,7 @@ class _MainAppState extends State<MainApp> {
   @override
   Widget build(BuildContext context) {
     return const MaterialApp(
-      showPerformanceOverlay: false,
+      showPerformanceOverlay: true,
       // --dart-define=SPOILER_BENCH_AUTO=true boots straight into the
       // benchmark page (profile mode has no `evaluate`, so the suite
       // auto-runs there). Read as String: bool.fromEnvironment only accepts

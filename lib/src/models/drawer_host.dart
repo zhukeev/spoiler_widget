@@ -84,8 +84,11 @@ class SpoilerDrawerHost {
   /// Per-frame particle mutation — forwards to the active drawer.
   /// [attractor] is the active radial attractor for presets that support
   /// it (telegram dust); ignored by other drawers.
-  void update(double dt, {ParticleAttractor? attractor}) =>
-      _drawer.update(dt, attractor: attractor);
+  void update(
+    double dt, {
+    ParticleAttractor? attractor,
+    (Offset, double)? ripple,
+  }) => _drawer.update(dt, attractor: attractor, ripple: ripple);
 
   /// The geometry/config half of initialization: shader-path changes,
   /// backend (re)selection, and conditional particle respawn — skipped
