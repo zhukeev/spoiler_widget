@@ -48,3 +48,8 @@ await tester.pump(const Duration(milliseconds: 500)); // actually advances
   a flag read in `_initializeGeometry`.
 - `textRanges` in `SpoilerRenderObjectWidget` index the concatenation of
   editable texts in tree order (running-offset), same as paragraphs.
+  `editableMasks` instead keys `SpoilerRangeSet`s to each editable's
+  position (local offsets) — that's what `extraControllers` builds.
+- Multiple `SpoilerEditingController`s may `attachSpoiler` the same
+  `SpoilerController` (multi-field wrappers) — shared enable/reveal state
+  re-derives `isRevealed` on every attached controller.
