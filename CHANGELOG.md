@@ -2,75 +2,42 @@
 
 ## 1.1.1
 
-* **Fixes:**
-  * Fixed a visible particle jump when re-enabling the spoiler — the frame-delta tracker now resets when the animation stops.
-  * Custom shader detection no longer injects the sprite sampler into user shaders whose filenames merely end in `particles.frag` (e.g. `my_particles.frag`).
-  * Removed the duplicated running-wave counter; wave concurrency is now derived from the active wave list.
-* **Performance:**
-  * Particle animation ticks no longer fire `notifyListeners` every frame — `RenderSpoiler` subscribes to the new `SpoilerController.repaintListenable` and repaints directly, eliminating a full widget rebuild per vsync per spoiler.
-  * Particle respawns now pick from a pre-validated point pool per path instead of an unbounded `contains()` rejection loop — bounds the worst-case respawn cost and speeds up `initializeParticles`.
-  * `drawRawAtlas` now receives a cull rect (spoiler bounds inflated by sprite radius) for engine-side culling.
-  * `initializeParticles` defers its enabled-state notification to end-of-frame so config changes applied during build/paint no longer assert.
-* **API:**
-  * Added `SpoilerController.repaintListenable` and `SpoilerRenderObjectWidget.repaintListenable` for repaint-only signals (previously every consumer rebuilt on each animation frame).
-  * `ShaderConfig.particles()` now accepts an optional `customShaderPath` override so a modified copy of the bundled shader (e.g. a sampler-free variant for iOS Simulator, where runtime-effect samplers are unsupported) can reuse the same uniform layout.
-  * Added `debugForcedParticleBackend` for benchmarking/testing — forces the particle drawer to atlas or vector regardless of the eligibility policy.
-  * Added experimental `VerticesSpoilerDrawer` (`ParticleRenderBackend.vertices`) — draws every particle as an octagon fan in a single `drawVertices` call with per-vertex RGBA (opaque center → transparent rim gives a soft radial disc and avoids blend seams on shared triangle edges). Debug-forced only; on iPhone 17 Pro (120Hz, profile) raster avg 1.07ms vs vector 1.53ms, still behind atlas (0.86ms).
-* **Fixed (particle physics audit):**
-  * `SpoilerSpotsController.toggle` no longer respawns every particle and rebuilds spawn point pools on each enable — re-init now only runs when the path, `particleConfig`, or drawer actually changed.
-  * `enable()` during a fade-out no longer leaves the spoiler stuck disabled (a pending `_stopAll` from the cancelled reverse is now invalidated).
-  * `ParticleConfig.maxWaveRadius` and `maxWaveCount` are now honored by `SpoilerSpotsController` (`0` radius = auto); previously only the shader path read them.
-  * Angle jitter now scales with `sqrt(dt)` — random-walk diffusion was ~1.4× faster at 120Hz than at 60Hz.
-  * Particle move no longer allocates a `Color` per particle per frame (draw alpha derives from `life`), and one move = one `copyWith` (was two).
-  * Spawned particles start with life ≥ 0.2 (below 0.1 they'd be respawned on their first tick).
-  * Deprecated `PathX.getRandomPoint` (unbounded rejection sampling) — internal spawning uses pre-validated pools.
-  * Non-atlas fallback is now `vertices` for circle particles (was `vector`): ~30% faster raster on device. `shapePreset` configs still use `vector`; runtime atlas failures downgrade to the same policy fallback. Note: tiny particles (`maxParticleSize <= 1`, the default) now draw with a soft radial edge instead of a hard circle.
-  * `SpoilerContext` and clip paths are reused across frames: `createClipPath` caches its intersect-combine keyed on fade inputs, the render object skips normalize/combine when the path instance is unchanged, and the overlay's rect clip is rebuilt only on size change.
-* **API:**
-  * `ShaderConfig.usesSpriteSampler` explicitly controls sprite-texture binding — set `true` for a renamed copy of `particles.frag`, `false` for particles-style shaders with no sampler. When null, behavior is inferred from the filename as before.
-* **Spoiler text masking model:**
-  * New `SpoilerRangeSet` — a normalized, non-overlapping set of text ranges (`add`/`remove`/`intersects`/`rangeAtOffset`) whose ranges stay attached to their characters across edits via `adjustForEdit` (prefix/suffix diff + boundary shifting).
-  * `SpoilerTextFieldWrapper` now keeps a mask of arbitrary ranges instead of a single selection: "Spoiler" in the context menu adds the selection, "Unspoiler" (offered when the selection overlaps masked text) subtracts it. Pass the field's `controller` (or let the wrapper capture it on menu use) and typing/deleting before or inside a masked range shifts and resizes it correctly.
-  * `SpoilerTextFieldWrapper.initialRanges` seeds the mask without menu use; `SpoilerRangeSet.all()` covers the whole document.
-  * `SpoilerRenderObjectWidget.textRanges` accepts multiple ranges (or `null` for whole-subtree coverage, as before). `textSelection` remains as a single-range shorthand.
-  * Breaking: `SpoilerTextFieldWrapper.onSelectionChanged` was replaced by `onRangesChanged` reporting the full `SpoilerRangeSet` after menu actions and edit adjustments.
-  * New `SpoilerEditingController` — a `TextEditingController` that owns the mask: `set value` adjusts ranges at the single mutation point (no listener bookkeeping), and `buildTextSpan` renders masked segments with `maskedStyle` (transparent by default) so masked glyphs are never rasterized — particles no longer fight visible text underneath. The IME composing underline is preserved.
-  * `SpoilerEditingController` is now the whole spoiler facade for a field: `spoilerMenuItems` produces the "Spoiler"/"Unspoiler" context-menu items, `toggle(localPosition)` drives tap-to-reveal, and `isRevealed`/`isEnabled`/`isTransitioning` track the particle controller it binds via `attachSpoiler`. One controller per field.
-  * Breaking: `SpoilerTextFieldWrapper` now requires a `SpoilerEditingController` (the plain-controller fallback mask is gone — one mask owner), and `initialRanges` moved to the controller's `mask` constructor parameter. The wrapper stays the integration point — your existing `TextField`/`TextFormField`/`CupertinoTextField` keeps all its params; the only changes are the controller type and forwarding `contextMenuBuilder`.
-  * `ShaderConfig.particles()` now ships a bundled sampler-free variant (`shaders/particles_nosprite.frag`) and selects it automatically in debug builds — iOS debug runs (simulator and on-device, both of which use the interpreter runtime stage that can't bind `sampler2D`) now get a working shader instead of a silent CPU fallback. Profile/release builds keep `particles.frag`; `customShaderPath` still wins when provided.
-  * Added `SpoilerEditingController.maskGlyph` — when set, masked segments render that glyph repeated to the segment length instead of the real characters, so select-all/copy and screen readers see glyphs rather than the masked text (offsets are preserved; rendered widths may differ from the real glyphs).
-  * Added `SpoilerTextFieldWrapper.extraControllers` — several fields under one wrapper now mask independently: `controller` covers the first `RenderEditable`, `extraControllers[i]` the next ones (tree order), each with its own local-offset mask. All controllers share one spoiler — enable/reveal is a single state across the region.
-  * Added `SpoilerRenderObjectWidget.editableMasks` — per-editable `SpoilerRangeSet`s keyed by tree-order position (local offsets each); when set, `textRanges` governs paragraphs only.
-* **Menu-driven spoiler lifecycle fixes:**
-  * Re-masking after "Unspoiler" now re-enables the spoiler — `initializeParticles` no longer copies the static `SpoilerConfig.isEnabled` flag over runtime state on every rect refresh; config `isEnabled` applies only until the first enable/disable/toggle, or when the flag itself changes between configs.
-  * The circular mask transition now actually plays on menu ops: `enable()` arms a pending reveal that starts the forward sweep once the render object delivers bounds (previously `forward()` ran before rect init — or not at all, since the fade controller was created already at `value: 1` — so the mask snapped on instantly). Re-enabling mid-fade-out continues upward from the current radius.
-  * `createSplashPathMaskClipper` no longer clips the child while the spoiler is disabled — at `_fadeRadius == 0` the zero-area splash rect collapsed to the full `bounds − spoiler` difference and re-hid revealed text instantly.
-  * During fade-out the previous spoiler region is kept for the shrinking-circle clip and its particles instead of being cleared immediately.
-  * `disable()` now notifies listeners — `SpoilerEditingController.isRevealed` (synced via `attachSpoiler`) flips to normal spans *before* the first reverse frame; previously spans stayed transparent through the whole fade-out, so text vanished instantly while the circle swept invisible glyphs.
-  * `enable()` on an already-enabled spoiler no longer restarts the reveal sweep from radius 0 — adding a second mask range via "Spoiler" covers it instantly instead of re-transitioning the whole mask.
-  * Particle re-init now keys on covered-rect content instead of path object identity — `updateConfiguration` (and any parent rebuild) no longer triggers a spurious respawn + point-pool rebuild.
-  * Particle count is capped at 20k per path — large masked regions at high density could previously allocate ~10⁵–10⁶ particle objects moved per frame.
-  * `SpoilerController.toggle` now flips direction mid-fade — a tap during the reveal fade-out bounces the circle back toward masked (and vice versa) instead of dropping the tap for the ~300ms transition window.
-  * `SpoilerEditingController.isEnabled` renamed to `isMasking` — clearer semantics: "the mask is actively hidden" (particles attached) vs config `isEnabled` flags.
-  * `SpoilerEditingController.isRevealed` now fails closed until the spoiler is initialized — masked spans no longer flash visible for one frame at startup for `mask:`-seeded controllers.
-  * `textRanges` now index the concatenation of all `EditableText` texts in the subtree (running-offset, same convention as paragraphs) — the same offsets are no longer applied to every editable in multi-field subtrees.
+* **Breaking:**
+  * `SpoilerTextFieldWrapper` now requires a `SpoilerEditingController`; `initialRanges` moved to the controller's `mask` constructor parameter. Your `TextField`/`TextFormField`/`CupertinoTextField` keeps all its params — the only changes are the controller type and forwarding `contextMenuBuilder`.
+  * `SpoilerTextFieldWrapper.onSelectionChanged` replaced by `onRangesChanged` reporting the full `SpoilerRangeSet`.
+  * `SpoilerEditingController.isEnabled` renamed to `isMasking`.
   * Removed deprecated `SpoilerText` (use `SpoilerTextWrapper`).
-  * `maskedStyle` doc now covers the censor-bar variant (`color: transparent, backgroundColor: black`) and notes the a11y boundary: masking is visual — the model text remains in `TextEditingValue`, so screen readers/copy still expose it (the framework can't partially mask EditableText semantics).
-  * Dropped the always-true `childChanged` re-init condition in the field and text wrappers — config changes are the only `updateConfiguration` trigger now.
-  * `SpoilerEditingController.isRevealed` lets masked spans render normally while the spoiler is revealed — transparent `maskedStyle` is a mask-state property, not an enabled-state one, so revealed text now actually reappears. Masked spans also stay visible through the reveal sweep so the growing circle visibly wipes text away; they go transparent once the sweep completes.
-  * `SpoilerTextFieldWrapper` toggles reveal on tap via a manual press-duration check in its `Listener` — taps on the mask toggle, long-press keeps the field's native selection/context-menu behavior. (A `GestureDetector` recognizer can't be used: the field's inner recognizers register first and win the arena.)
-* **Internals:**
-  * Implementation moved under `lib/src/` — internals (render object, drawers, controller plumbing like `attachSpoiler`/`initializeParticles`) are now convention-private; the barrel exports the same public surface (no API change).
-  * `SpoilerController` was split into collaborators: `SpoilerFade` owns the radial fade state machine (armed reveal, generation-guarded fade-out), `SpoilerDrawerHost` owns backend selection, conditional particle respawn and atlas→vector/vertices runtime fallback. The controller keeps the shared state they negotiate (~550 lines, was ~800).
-  * `SpoilerConfig.isEnabled` ownership is now structural: `initializeParticles` applies it only on first init (and only while no runtime toggle ran), `updateConfiguration` applies the flag delta between configs — rect-driven re-inits can no longer touch the enabled state.
-  * `SpoilerSpotsController` gates wave scheduling on `shaderConfig` internally — `SpoilerOverlay` no longer picks its controller type at mount, and a runtime `shaderConfig` flip can't leave stale waves running.
-  * `SpoilerContext` implements `==`/`hashCode` — the draw-path cache can't silently stale when context fields are added.
-  * Clip-path caches unified under one epoch+geometry key (was three independent caches + version counter).
-  * The two text wrappers share `buildSpoilerCore` — the render-object wiring (particle paint, splash clip, rects→path→init) was duplicated.
-  * Removed the paint-time rect interception layer (`SpoilerPaintingContext`/`SpoilerCanvas`) — dead since the geometry-based rect collection landed; it allocated a recording context + canvas wrapper per frame and wrapped every canvas op. Particle clips now use a canvas clip instead of a composited `ClipPathLayer` per fade frame (child clips still use a layer — the subtree may contain composited descendants).
-  * `ShaderConfig.particles()` now defaults to the bundled sampler-free `particles_nosprite.frag` in debug builds — runtime-effect samplers are unsupported in Impeller's interpreter runtime stage, which iOS uses for every debug build (simulator AND on-device debug; verified: the bundled shader failed with 'missing sampler' and silently fell back to the CPU drawer). Profile/release builds still get `particles.frag`. An explicit `customShaderPath` always wins.
-* **Dev tools:**
-  * Added a frame-metrics benchmark harness to the example app (`example/lib/benchmark/`): rolling `FrameTiming` stats on the benchmark page, a recordable 10s session (stress-test burst, rebuild/wave counters), and JSON report export (clipboard + file). Baseline report checked in at `example/benchmark/baseline_v1.1.0_ios_sim_debug.json`.
+* **New — spoiler text masking:**
+  * `SpoilerEditingController` — a `TextEditingController` that owns the mask: ranges follow their characters through typing/deleting/pasting, "Spoiler"/"Unspoiler" context-menu items add and remove ranges, and masked spans render with `maskedStyle` (transparent by default) so the glyphs are never rasterized.
+  * `SpoilerRangeSet` — normalized multi-range text mask; `SpoilerRangeSet.all()` covers a whole document.
+  * `maskGlyph` renders masked segments as same-length glyph runs (e.g. `███`) — select-all/copy and screen readers can't see the masked text.
+  * `SpoilerTextFieldWrapper.extraControllers` masks several fields under one wrapper — one shared reveal state across the region.
+  * Tap on the mask toggles the reveal (circle transition from the tap point); taps mid-transition flip direction. Long-press keeps native selection behavior.
+* **Rendering & API:**
+  * Experimental `VerticesSpoilerDrawer` (`ParticleRenderBackend.vertices`) — soft-disc particles in a single `drawVertices` call; now the fallback for circle particles. Note: tiny particles (`maxParticleSize <= 1`) now draw with a soft radial edge.
+  * `ShaderConfig.particles()` auto-picks a bundled sampler-free variant on iOS debug builds (runtime-effect samplers are unsupported there); `customShaderPath` and the new `usesSpriteSampler` flag take precedence.
+  * `SpoilerController.repaintListenable` — repaint-only signal for per-frame updates.
+  * `debugForcedParticleBackend` for benchmarking/testing.
+* **Fixes:**
+  * Re-masking after "Unspoiler" re-enables the spoiler, and the circular transition actually plays on menu ops.
+  * `disable()` notifies listeners — masked spans stay normal through the fade-out instead of the text vanishing instantly.
+  * Masked spans no longer flash visible for one frame at startup.
+  * Masking a second range no longer restarts the reveal sweep; taps during the transition are no longer dropped.
+  * `enable()` during a fade-out no longer leaves the spoiler stuck disabled.
+  * `textRanges` no longer applies the same offsets to every editable in multi-field subtrees.
+  * `ParticleConfig.maxWaveRadius`/`maxWaveCount` are now honored by `SpoilerSpotsController`.
+  * Custom-shader detection no longer injects the sprite sampler into files merely ending in `particles.frag`.
+  * `toggle` no longer respawns every particle on each enable.
+  * Fixed a visible particle jump when re-enabling the spoiler.
+* **Performance:**
+  * Particle ticks repaint directly — no more widget rebuild per animation frame.
+  * Spawn points come from pre-validated pools; particle count capped at 20k per path.
+  * Clip paths and draw contexts are cached across frames.
+  * Angle jitter scales with √dt — consistent particle motion at any refresh rate.
+  * Removed per-frame `Color`/`copyWith` allocations in particle updates.
+* **Internals & dev tools:**
+  * Implementation moved under `lib/src/` — same public API surface.
+  * Example app gained a frame-metrics benchmark harness with JSON reports.
 
 ## 1.1.0
 
