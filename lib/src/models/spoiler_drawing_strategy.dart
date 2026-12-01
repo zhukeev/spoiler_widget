@@ -566,6 +566,7 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
   }) {
     _particles.clear();
     _pointPools.clear();
+    _inflatedBoundsCache.clear();
     _pointPoolCursors.clear();
     final particleConfig = config.particleConfig;
     _maxParticleSize = particleConfig.maxParticleSize;
@@ -626,7 +627,14 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
 
     for (int i = 0; i < _particles.length; i++) {
       final p = _particles[i];
-      _particles[i] = (p.life <= _dustRespawnThreshold)
+      // Respawn-on-exit: ballistic drift + ripple velocity injections are
+      // unconfined, so without a bounds check specks free-stream out of
+      // the spoiler region and render across the screen on pipelines with
+      // no particle clip (overlay). Emitter semantics self-heal: a speck
+      // leaving its region dies and respawns inside it. The margin keeps
+      // edge-grazing specks from flickering.
+      final escaped = !_boundsFor(p.path).contains(p);
+      _particles[i] = (p.life <= _dustRespawnThreshold || escaped)
           ? _spawnParticle(p.path)
           : p.moveBallistic(
               dtSeconds: dt,
@@ -638,6 +646,15 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
               rippleStrength: _rippleStrength,
             );
     }
+  }
+
+  final Map<Path, Rect> _inflatedBoundsCache = {};
+
+  Rect _boundsFor(Path path) {
+    return _inflatedBoundsCache.putIfAbsent(
+      path,
+      () => path.getBounds().inflate(24),
+    );
   }
 
   List<Offset> _pointPoolFor(Path path) {
