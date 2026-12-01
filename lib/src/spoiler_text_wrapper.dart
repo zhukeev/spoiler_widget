@@ -16,10 +16,21 @@ class SpoilerTextWrapper extends StatefulWidget {
     super.key,
     required this.child,
     required this.config,
+    this.semanticsLabel,
   });
 
   final Widget child;
   final TextSpoilerConfig config;
+
+  /// While the spoiler is enabled, replaces the entire subtree's
+  /// semantics with this label — screen readers announce it instead of
+  /// any descendant text, including masked content's real text (the mask
+  /// is visual-only: particles and clips don't affect semantics). When
+  /// the spoiler is revealed, semantics return to normal. `''` silences
+  /// the subtree. With [TextSpoilerConfig.enableGestureReveal], the node
+  /// also gains an a11y tap action that reveals the content.
+  /// `null` (default) leaves semantics untouched.
+  final String? semanticsLabel;
 
   @override
   State<SpoilerTextWrapper> createState() => _SpoilerTextWrapperState();
@@ -54,7 +65,7 @@ class _SpoilerTextWrapperState extends State<SpoilerTextWrapper>
       listenable: _spoilerController,
       child: widget.child,
       builder: (context, child) {
-        final spoiler = buildSpoilerCore(
+        var result = buildSpoilerCore(
           controller: _spoilerController,
           config: widget.config,
           textSelection: widget.config.textSelection,
@@ -62,16 +73,38 @@ class _SpoilerTextWrapperState extends State<SpoilerTextWrapper>
         );
 
         if (widget.config.enableGestureReveal) {
-          return GestureDetector(
+          result = GestureDetector(
             behavior: HitTestBehavior.translucent,
             onTapDown: (details) {
               _spoilerController.toggle(details.localPosition);
             },
-            child: spoiler,
+            child: result,
           );
         }
 
-        return spoiler;
+        final label = widget.semanticsLabel;
+        // Masked == enabled and not mid-reveal — same boundary as
+        // SpoilerEditingController.isRevealed (!isEnabled || isTransitioning).
+        if (label != null &&
+            _spoilerController.isEnabled &&
+            !_spoilerController.isTransitioning) {
+          result = Semantics(
+            label: label,
+            excludeSemantics: true,
+            // Semantics exclusion removes the reveal gesture from a11y
+            // reach — re-expose it as a tap action so screen-reader users
+            // can still unspoiler.
+            onTap: widget.config.enableGestureReveal
+                ? () {
+                    final anchor = _spoilerController.revealAnchor;
+                    if (anchor != null) _spoilerController.toggle(anchor);
+                  }
+                : null,
+            child: result,
+          );
+        }
+
+        return result;
       },
     );
   }

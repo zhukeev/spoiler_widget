@@ -154,6 +154,13 @@ class SpoilerController extends ChangeNotifier {
   /// The bounding rectangle for the spoiler region.
   Rect get spoilerBounds => _spoilerBounds;
 
+  /// A point inside the spoiler mask (the first masked region's center),
+  /// or null when nothing is masked — a reliable hit target for a11y
+  /// reveal actions that call [toggle] without a real pointer position.
+  /// ([spoilerBounds.center] can fall in the gap between disjoint regions.)
+  Offset? get revealAnchor =>
+      _spoilerRects.isEmpty ? null : _spoilerRects.first.center;
+
   Rect get _splashRect =>
       Rect.fromCircle(center: _fade.center, radius: _fade.radius);
 

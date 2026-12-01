@@ -9,6 +9,7 @@
   * `SpoilerRangeSet.segments` — enumerates `(range, masked)` runs over a region, with `extraCuts` for forced split points.
   * `SpoilerRangeSet.applyToTextSpan` — applies the mask to any `TextSpan` tree (masked-style pieces, or `maskGlyph` swapping), the same contract `SpoilerEditingController.buildTextSpan` uses — for `Text.rich`/`RichText` outside a field.
   * `SpoilerEditingController.maskedSemanticsLabel` (default `'hidden'`) — masked segments announce the label to screen readers instead of the real text via `TextSpan.semanticsLabel`. Set to `null` to pass the segment text through, or any string (including `''` for silence) to customize.
+  * `semanticsLabel` on `SpoilerTextWrapper` and `SpoilerOverlay` — when set, replaces the wrapped subtree's semantics (`Semantics(label:, excludeSemantics: true)`), so screen readers announce the label instead of the masked content's real text (visual masks don't affect semantics). `''` silences the subtree.
 * **Fixes:**
   * Paragraph masks no longer misalign on `TextSpan`s carrying `semanticsLabel` — the editable path's semantics-label exclusion is now shared.
   * Field masks can no longer leak onto `RenderParagraph`s inside a `SpoilerTextFieldWrapper` — the wrapper always keys masks per-editable (`editableMasks`) instead of indexing the document space.
