@@ -19,7 +19,7 @@ class SpoilerContext {
     required this.config,
     this.spotRadius = 0.0,
     this.attractor,
-    this.ripple,
+    this.ripples = const [],
   });
 
   final bool isFading;
@@ -38,11 +38,10 @@ class SpoilerContext {
   /// tap-initiated reveal — null otherwise.
   final ParticleAttractor? attractor;
 
-  /// Active ripple shockwave as (center, ageSeconds) — fired on tap and
-  /// ambiently every few seconds while covered. Null when inactive.
-  /// Ring radius = age × [_dustRippleSpeed]; evaluated statelessly per
-  /// frame by CPU and shader backends alike.
-  final (Offset, double)? ripple;
+  /// Active ripple shockwaves as (center, ageSeconds) — fired on tap and
+  /// ambiently while covered. Ring radius = age × ripple speed;
+  /// evaluated statelessly per frame by CPU and shader backends alike.
+  final List<(Offset, double)> ripples;
 
   /// Scalars compare by value; [spoilerRects] and [config] compare by
   /// identity — callers hand in freshly-built collections/configs whenever
@@ -57,7 +56,7 @@ class SpoilerContext {
       other.spoilerBounds == spoilerBounds &&
       other.spotRadius == spotRadius &&
       other.attractor == attractor &&
-      other.ripple == ripple &&
+      _ripplesEqual(other.ripples, ripples) &&
       identical(other.spoilerRects, spoilerRects) &&
       identical(other.config, config);
 
@@ -69,10 +68,19 @@ class SpoilerContext {
     spoilerBounds,
     spotRadius,
     attractor,
-    ripple,
+    Object.hashAll(ripples),
     identityHashCode(spoilerRects),
     identityHashCode(config),
   );
+}
+
+bool _ripplesEqual(List<(Offset, double)> a, List<(Offset, double)> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
 }
 
 /// Backend strategies for particle rendering:
@@ -190,7 +198,7 @@ abstract class SpoilerDrawer {
   void update(
     double dt, {
     ParticleAttractor? attractor,
-    (Offset, double)? ripple,
+    List<(Offset, double)> ripples = const [],
   });
 
   void draw(Canvas canvas, SpoilerContext context);
@@ -281,7 +289,7 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
   void update(
     double dt, {
     ParticleAttractor? attractor,
-    (Offset, double)? ripple,
+    List<(Offset, double)> ripples = const [],
   }) {
     _shaderTime += dt;
   }
@@ -296,11 +304,11 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
     SpoilerContext context,
   ) {
     if (!_isDustShaderFamily(config.shaderConfig?.customShaderPath) ||
-        params.length < 29) {
+        params.length < 40) {
       return params;
     }
     final patched = List<double>.of(params);
-    final attractorBase = patched.length - 8;
+    final attractorBase = patched.length - 19;
     final attractor = context.attractor;
     if (attractor == null) {
       patched[attractorBase] = 0.0;
@@ -313,18 +321,22 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
       patched[attractorBase + 2] = 1.0;
       patched[attractorBase + 3] = attractor.radius;
     }
-    final rippleBase = patched.length - 4;
-    final ripple = context.ripple;
-    if (ripple == null) {
-      patched[rippleBase] = 0.0;
-      patched[rippleBase + 1] = 0.0;
-      patched[rippleBase + 2] = 0.0;
-      patched[rippleBase + 3] = 0.0;
-    } else {
-      patched[rippleBase] = ripple.$1.dx;
-      patched[rippleBase + 1] = ripple.$1.dy;
-      patched[rippleBase + 2] = ripple.$2;
-      patched[rippleBase + 3] = 1.0;
+    final rippleBase = patched.length - 12;
+    final ripples = context.ripples;
+    for (var slot = 0; slot < 3; slot++) {
+      final base = rippleBase + slot * 4;
+      if (slot < ripples.length) {
+        final (center, age) = ripples[slot];
+        patched[base] = center.dx;
+        patched[base + 1] = center.dy;
+        patched[base + 2] = age;
+        patched[base + 3] = 1.0;
+      } else {
+        patched[base] = 0.0;
+        patched[base + 1] = 0.0;
+        patched[base + 2] = 0.0;
+        patched[base + 3] = 0.0;
+      }
     }
     return patched;
   }
@@ -521,6 +533,9 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
   double _dustMaxSpeed = 20.0;
   double _dustLifetime = 1.0;
   double _dustDensity = 0.35;
+  double _dustRippleSpeed = 320.0;
+  double _dustRippleWidth = 20.0;
+  double _dustRippleStrength = 1.0;
 
   @override
   bool get hasContent => _particles.isNotEmpty;
@@ -548,6 +563,9 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
     _particleSpeed = particleConfig.speed;
     _shapePath = particleConfig.shapePreset?.path;
     _dustDensity = particleConfig.dustDensity;
+    _dustRippleSpeed = particleConfig.dustRippleSpeed;
+    _dustRippleWidth = particleConfig.dustRippleWidth;
+    _dustRippleStrength = particleConfig.dustRippleStrength;
     _dustMaxSpeed = particleConfig.dustMaxSpeed;
     _dustLifetime = particleConfig.dustLifetime;
 
@@ -593,6 +611,9 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
     _dustMaxSpeed = other._dustMaxSpeed;
     _dustLifetime = other._dustLifetime;
     _dustDensity = other._dustDensity;
+    _dustRippleSpeed = other._dustRippleSpeed;
+    _dustRippleWidth = other._dustRippleWidth;
+    _dustRippleStrength = other._dustRippleStrength;
     onParticlesInitialized();
   }
 
@@ -600,7 +621,7 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
   void update(
     double dt, {
     ParticleAttractor? attractor,
-    (Offset, double)? ripple,
+    List<(Offset, double)> ripples = const [],
   }) {
     if (_particles.isEmpty) return;
 
@@ -616,7 +637,10 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
                 dtSeconds: dt,
                 lifetimeSeconds: _dustLifetime,
                 attractor: attractor,
-                ripple: ripple,
+                ripples: ripples,
+                rippleSpeed: _dustRippleSpeed,
+                rippleWidth: _dustRippleWidth,
+                rippleStrength: _dustRippleStrength,
               );
       }
       return;
@@ -790,16 +814,20 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
                 _dustLifePulse(progress).clamp(0.0, 1.0))
             .clamp(0.0, 1.0);
 
-    // Ripple flash — specks inside the shockwave band flare brighter.
+    // Ripple flash — specks inside a shockwave band flare brighter.
     var rippleBoost = 0.0;
-    final ripple = context.ripple;
-    if (ripple != null) {
-      final (rc, age) = ripple;
-      final dist = (Offset(particle.dx, particle.dy) - rc).distance;
-      final band = (dist - age * 320.0).abs();
-      if (band < 25.0) {
-        rippleBoost =
-            (1.0 - band / 25.0) * (1.0 - age / 1.4).clamp(0.0, 1.0) * 0.2;
+    final particleOffset = Offset(particle.dx, particle.dy);
+    final rippleWidth = context.config.particleConfig.dustRippleWidth;
+    final rippleSpeed = context.config.particleConfig.dustRippleSpeed;
+    for (final (rc, age) in context.ripples) {
+      final dist = (particleOffset - rc).distance;
+      final band = (dist - age * rippleSpeed).abs();
+      if (band < rippleWidth) {
+        final boost =
+            (1.0 - band / rippleWidth) *
+            (1.0 - age / 1.4).clamp(0.0, 1.0) *
+            0.2;
+        if (boost > rippleBoost) rippleBoost = boost;
       }
     }
 

@@ -195,12 +195,13 @@ class SpoilerController extends ChangeNotifier {
   /// computes a position-dependent reveal duration in [toggle].
   Duration? _pendingTransitionDuration;
 
-  /// Center of the active dust ripple shockwave, if any.
-  Offset? _rippleCenter;
+  /// Active dust ripple shockwaves as (center, ageSeconds). Up to
+  /// [_maxConcurrentRipples] run at once — the shader has one uniform
+  /// slot per ripple, so the cap is contractual.
+  final List<(Offset, double)> _ripples = [];
 
-  /// Elapsed seconds since the active ripple started. Ripples expand at
-  /// a fixed speed and are cleared once the ring leaves the bounds.
-  double _rippleAge = 0.0;
+  /// Hard cap on simultaneous ripples — matches the shader slot count.
+  static const int _maxConcurrentRipples = 3;
 
   /// Countdown to the next ambient ripple — dust fields fire gentle
   /// random ripples every few seconds while covered, so the effect is
@@ -564,8 +565,7 @@ class SpoilerController extends ChangeNotifier {
       // duration — programmatic enable()/disable() keep the plain fade,
       // matching Telegram.
       _attractorPoint = fadeOffset;
-      _rippleCenter = fadeOffset;
-      _rippleAge = 0.0;
+      _spawnRipple(fadeOffset);
       _pendingTransitionDuration = _dustRevealDuration();
     } else {
       _attractorPoint = null;
@@ -643,43 +643,55 @@ class SpoilerController extends ChangeNotifier {
       0.1,
     );
     if (_isDustPreset) {
-      if (_rippleCenter != null) {
-        _rippleAge += dt;
-        if (_rippleAge > _rippleLifetime) {
-          _rippleCenter = null;
-          _rippleAge = 0.0;
+      for (var i = _ripples.length - 1; i >= 0; i--) {
+        final (center, age) = _ripples[i];
+        if (age > _rippleLifetime) {
+          _ripples.removeAt(i);
+        } else {
+          _ripples[i] = (center, age + dt);
         }
       }
-      // Ambient ripples keep the covered field alive — a gentle random
-      // shockwave every 2-5 seconds while fully covered.
-      if (_isEnabled && !_fade.isRevealing && _spoilerBounds != Rect.zero) {
+      // Ambient ripples keep the covered field alive — gentle random
+      // shockwaves while fully covered, up to the concurrency cap.
+      final interval = _config.particleConfig.dustRippleInterval;
+      if (_isEnabled &&
+          !_fade.isRevealing &&
+          _spoilerBounds != Rect.zero &&
+          interval > 0.0) {
         // First tick randomizes the countdown per controller instance —
         // otherwise every spoiler on screen fires synchronized ripples.
         if (_nextAmbientRippleIn < 0.0) {
-          _nextAmbientRippleIn = 0.5 + _random.nextDouble() * 2.5;
+          _nextAmbientRippleIn = interval * (0.2 + _random.nextDouble());
         }
         _nextAmbientRippleIn -= dt;
         if (_nextAmbientRippleIn <= 0.0) {
-          _nextAmbientRippleIn = 1.5 + _random.nextDouble() * 2.5;
-          if (_rippleCenter == null) {
-            _rippleCenter = Offset(
+          _nextAmbientRippleIn = interval * (0.6 + _random.nextDouble() * 0.8);
+          _spawnRipple(
+            Offset(
               _spoilerBounds.left + _random.nextDouble() * _spoilerBounds.width,
               _spoilerBounds.top + _random.nextDouble() * _spoilerBounds.height,
-            );
-            _rippleAge = 0.0;
-          }
+            ),
+          );
         }
       }
     }
-    _drawerHost.update(dt, attractor: _activeAttractor, ripple: _activeRipple);
+    _drawerHost.update(
+      dt,
+      attractor: _activeAttractor,
+      ripples: _activeRipples,
+    );
   }
 
-  /// The live ripple state for the dust preset — exposed as
-  /// (center, ageSeconds) so drawers can evaluate the ring statelessly.
-  (Offset, double)? get _activeRipple {
-    if (!_isDustPreset || _rippleCenter == null) return null;
-    return (_rippleCenter!, _rippleAge);
+  /// Starts a ripple at [center] unless the concurrency cap is reached.
+  void _spawnRipple(Offset center) {
+    if (_ripples.length >= _maxConcurrentRipples) return;
+    _ripples.add((center, 0.0));
   }
+
+  /// The live ripples for the dust preset — exposed so drawers can
+  /// evaluate each ring statelessly.
+  List<(Offset, double)> get _activeRipples =>
+      _isDustPreset ? _ripples : const [];
 
   /// The live particle attractor — active only for tap-initiated dust
   /// reveals, matching Telegram where `simpleAttractor` engages on tap.
@@ -743,7 +755,7 @@ class SpoilerController extends ChangeNotifier {
       config: _config,
       spotRadius: _isDustPreset ? _spotRadius : 0.0,
       attractor: _activeAttractor,
-      ripple: _activeRipple,
+      ripples: _activeRipples,
     );
     if (context == _drawContext) {
       context = _drawContext!;

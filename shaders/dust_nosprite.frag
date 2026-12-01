@@ -24,8 +24,13 @@ uniform float uLifetime;   // speck lifetime in seconds
 uniform float uUseSprite;
 // xy = attractor center, z = strength (0/1), w = radius
 uniform vec4 uAttractor;
-// xy = ripple center, z = age seconds, w = active (0/1)
-uniform vec4 uRipple;
+uniform float uRippleSpeed;
+uniform float uRippleWidth;
+uniform float uRippleStrength;
+// per-slot ripple state: xy = center, z = age seconds, w = active (0/1)
+uniform vec4 uRipple0;
+uniform vec4 uRipple1;
+uniform vec4 uRipple2;
 
 out vec4 fragColor;
 
@@ -154,23 +159,23 @@ void main() {
                 }
             }
 
-            // ripple shockwave — radial displacement + brightness flash inside
-            // the expanding ring band (ring speed 320pt/s, 40pt wide)
-            if (uRipple.w > 0.5) {
-                vec2 ripLocal = uRipple.xy - uRect.xy;
+            // ripple shockwaves — small outward displacement inside each
+            // expanding ring band. Pure displacement, no amplification:
+            // flash/swell amplify every speck in the band simultaneously
+            // and the overlaps blend into a continuous white band.
+            for (int r = 0; r < 3; r++) {
+                vec4 rp = r == 0 ? uRipple0 : (r == 1 ? uRipple1 : uRipple2);
+                if (rp.w < 0.5) continue;
+                vec2 ripLocal = rp.xy - uRect.xy;
                 vec2 ripVec = particlePosPx - ripLocal;
                 float ripDist = length(ripVec);
-                float band = abs(ripDist - uRipple.z * 320.0);
-                if (band < 14.0) {
-                    float rfall = (1.0 - band / 14.0) *
-                        clamp(1.0 - uRipple.z / 1.4, 0.0, 1.0);
-                    // Pure displacement, no amplification: flash/swell
-                    // amplify every speck in the band simultaneously and
-                    // the overlaps blend into a continuous white band.
-                    // A small outward push keeps each speck's own size
-                    // and brightness — the wave reads as traveling
-                    // density, like the CPU velocity-kick version.
-                    particlePosPx += normalize(ripVec) * rfall * 6.0;
+                if (ripDist < 0.0001) continue;
+                float band = abs(ripDist - rp.z * uRippleSpeed);
+                if (band < uRippleWidth) {
+                    float rfall = (1.0 - band / uRippleWidth) *
+                        clamp(1.0 - rp.z / 1.4, 0.0, 1.0);
+                    particlePosPx += normalize(ripVec) *
+                        rfall * 6.0 * uRippleStrength;
                 }
             }
 

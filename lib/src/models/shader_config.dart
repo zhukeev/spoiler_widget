@@ -205,11 +205,14 @@ class ShaderConfig {
       0.0,
       0.0,
       0.0,
-      // uRipple — patched per frame by ShaderSpoilerDrawer
-      0.0,
-      0.0,
-      0.0,
-      0.0,
+      // uRippleSpeed / uRippleWidth / uRippleStrength — static config
+      particleConfig.dustRippleSpeed,
+      particleConfig.dustRippleWidth,
+      particleConfig.dustRippleStrength,
+      // uRipple0..2 — per-slot state patched per frame (3 slots × 4)
+      0.0, 0.0, 0.0, 0.0,
+      0.0, 0.0, 0.0, 0.0,
+      0.0, 0.0, 0.0, 0.0,
     ];
   }
 

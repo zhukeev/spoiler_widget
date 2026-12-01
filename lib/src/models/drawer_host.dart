@@ -87,8 +87,8 @@ class SpoilerDrawerHost {
   void update(
     double dt, {
     ParticleAttractor? attractor,
-    (Offset, double)? ripple,
-  }) => _drawer.update(dt, attractor: attractor, ripple: ripple);
+    List<(Offset, double)> ripples = const [],
+  }) => _drawer.update(dt, attractor: attractor, ripples: ripples);
 
   /// The geometry/config half of initialization: shader-path changes,
   /// backend (re)selection, and conditional particle respawn — skipped

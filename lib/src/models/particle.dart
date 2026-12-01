@@ -157,34 +157,33 @@ class Particle extends Offset {
     required double dtSeconds,
     required double lifetimeSeconds,
     ParticleAttractor? attractor,
-    (Offset, double)? ripple,
+    List<(Offset, double)> ripples = const [],
+    double rippleSpeed = 320.0,
+    double rippleWidth = 20.0,
+    double rippleStrength = 1.0,
   }) {
     var vx = velocityX;
     var vy = velocityY;
 
-    if (ripple != null) {
-      // Shockwave ring expanding at 320pt/s with a 40pt band: while the
-      // ring front passes, the speck picks up outward radial velocity.
-      // The amplitude decays over the ripple's 1.4s lifetime as the
-      // ring's energy spreads. Lifetime-bounded (1s) so the perturbation
-      // self-heals on respawn.
-      final (rc, age) = ripple;
+    // Shockwave rings: while a ring front passes, the speck picks up
+    // outward radial velocity. The amplitude decays over the ripple's
+    // 1.4s lifetime as the ring's energy spreads. Lifetime-bounded (1s)
+    // so the perturbation self-heals on respawn.
+    for (final (rc, age) in ripples) {
       final rx = dx - rc.dx;
       final ry = dy - rc.dy;
       final dist = sqrt(rx * rx + ry * ry);
       if (dist > 0.0001) {
-        const speed = 320.0;
-        const halfWidth = 20.0;
         const lifetime = 1.4;
-        final band = dist - age * speed;
-        final absBand = band.abs();
-        if (absBand < halfWidth) {
+        final band = (dist - age * rippleSpeed).abs();
+        if (band < rippleWidth) {
           final falloff =
-              (1.0 - absBand / halfWidth) *
+              (1.0 - band / rippleWidth) *
               (1.0 - age / lifetime).clamp(0.0, 1.0);
           const strength = 260.0;
-          vx += (rx / dist) * strength * falloff * dtSeconds;
-          vy += (ry / dist) * strength * falloff * dtSeconds;
+          final scaled = strength * rippleStrength;
+          vx += (rx / dist) * scaled * falloff * dtSeconds;
+          vy += (ry / dist) * scaled * falloff * dtSeconds;
         }
       }
     }

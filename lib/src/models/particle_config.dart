@@ -83,6 +83,21 @@ class ParticleConfig {
   /// (each speck draws U(0, dustMaxSpeed)).
   final double dustMaxSpeed;
 
+  /// Ripple shockwave ring expansion speed in pt/s. Dust preset only.
+  final double dustRippleSpeed;
+
+  /// Ripple band half-width in pt — specks within this distance of the
+  /// ring front are displaced/flashed. Dust preset only.
+  final double dustRippleWidth;
+
+  /// Ripple strength multiplier — scales the outward displacement
+  /// (shader) and velocity kick (CPU). 1.0 is the default look.
+  final double dustRippleStrength;
+
+  /// Mean seconds between ambient ripples; randomized ±40%. 0 disables
+  /// ambient ripples (tap ripples still fire). Dust preset only.
+  final double dustRippleInterval;
+
   /// Speck lifetime in seconds for [ParticlePreset.telegramDust].
   final double dustLifetime;
 
@@ -99,6 +114,10 @@ class ParticleConfig {
     this.dustDensity = 0.05,
     this.dustMaxSpeed = 10.0,
     this.dustLifetime = 1.0,
+    this.dustRippleSpeed = 320.0,
+    this.dustRippleWidth = 14.0,
+    this.dustRippleStrength = 1.0,
+    this.dustRippleInterval = 2.5,
   });
 
   factory ParticleConfig.defaultConfig() => ParticleConfig(
@@ -121,6 +140,10 @@ class ParticleConfig {
     double dustDensity = 0.05,
     double dustMaxSpeed = 10.0,
     double dustLifetime = 1.0,
+    double dustRippleSpeed = 320.0,
+    double dustRippleWidth = 14.0,
+    double dustRippleStrength = 1.0,
+    double dustRippleInterval = 2.5,
   }) => ParticleConfig(
     density: 0.0,
     speed: 0.0,
@@ -130,6 +153,10 @@ class ParticleConfig {
     dustDensity: dustDensity,
     dustMaxSpeed: dustMaxSpeed,
     dustLifetime: dustLifetime,
+    dustRippleSpeed: dustRippleSpeed,
+    dustRippleWidth: dustRippleWidth,
+    dustRippleStrength: dustRippleStrength,
+    dustRippleInterval: dustRippleInterval,
   );
 
   double get areaFactor {
@@ -152,6 +179,10 @@ class ParticleConfig {
     dustDensity,
     dustMaxSpeed,
     dustLifetime,
+    dustRippleSpeed,
+    dustRippleWidth,
+    dustRippleStrength,
+    dustRippleInterval,
   );
 
   @override
@@ -169,5 +200,9 @@ class ParticleConfig {
           preset == other.preset &&
           dustDensity == other.dustDensity &&
           dustMaxSpeed == other.dustMaxSpeed &&
-          dustLifetime == other.dustLifetime;
+          dustLifetime == other.dustLifetime &&
+          dustRippleSpeed == other.dustRippleSpeed &&
+          dustRippleWidth == other.dustRippleWidth &&
+          dustRippleStrength == other.dustRippleStrength &&
+          dustRippleInterval == other.dustRippleInterval;
 }
