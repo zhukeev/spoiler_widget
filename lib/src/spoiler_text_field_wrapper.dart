@@ -173,8 +173,22 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
     }
   }
 
+  /// Set when a spoiler toggle consumes a tap — the same tap also reaches
+  /// the field, which may react by showing its selection toolbar (the
+  /// tap-on-focused-field behavior). The wrapper interposes every toolbar
+  /// build, so the menu is vetoed for a short window: a reveal toggle must
+  /// not pop editing UI. Real menu gestures (long-press, handle taps)
+  /// outside the window are unaffected.
+  DateTime? _lastToggleConsumedAt;
+
   EditableTextContextMenuBuilder _buildContextMenu() {
     return (context, editableTextState) {
+      final consumedAt = _lastToggleConsumedAt;
+      if (consumedAt != null &&
+          DateTime.now().difference(consumedAt) <
+              const Duration(milliseconds: 500)) {
+        return const SizedBox.shrink();
+      }
       final items = editableTextState.contextMenuButtonItems.toList();
       items.addAll(
         widget.controller.spoilerMenuItems(
@@ -222,8 +236,8 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
     final isTap =
         event.timeStamp - _pressTime < kLongPressTimeout &&
         (event.localPosition - down).distance <= kTouchSlop;
-    if (isTap) {
-      widget.controller.toggle(down);
+    if (isTap && widget.controller.toggle(down)) {
+      _lastToggleConsumedAt = DateTime.now();
     }
   }
 

@@ -594,7 +594,9 @@ class SpoilerController extends ChangeNotifier {
     final isTall = bounds.height > bounds.width;
     final ms =
         base.inMilliseconds - (maxFactor * 200 * (isTall ? 2 : 1)).round();
-    return Duration(milliseconds: ms.clamp(80, base.inMilliseconds));
+    // The floor keeps the sweep perceptible: at 80ms the whole reveal
+    // compresses into ~5 frames and reads as an instant disappearance.
+    return Duration(milliseconds: ms.clamp(220, base.inMilliseconds));
   }
 
   void setFadeCenter(Offset fadeCenter) {
