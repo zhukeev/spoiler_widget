@@ -45,7 +45,11 @@ class SpoilerController extends ChangeNotifier {
   late final SpoilerDrawerHost _drawerHost;
 
   /// Whether the spoiler is currently enabled (shown) or not.
-  bool _isEnabled = false;
+  // Defaults true (fail closed): before the first initializeParticles
+  // applies the config, attached editing controllers treat the mask as
+  // covered — a config that enables the spoiler must never flash secret
+  // text in the pre-init window. A disabled config flips it on first init.
+  bool _isEnabled = true;
 
   // ---------------------------
   // Particle Animation

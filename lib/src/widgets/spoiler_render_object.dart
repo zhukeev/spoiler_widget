@@ -439,46 +439,56 @@ class RenderSpoiler extends RenderProxyBox {
     Offset offset,
     RevealSpot spot,
   ) {
-    final canvas = context.canvas;
     final bounds = Offset.zero & size;
 
-    canvas.save();
-    canvas.clipPath(
+    // Compositing clips, not canvas.save/clipPath/restore: the child paint
+    // pushes its own filter layer, and a pushLayer finalizes and replaces
+    // the context's recording canvas — canvas state captured before it is
+    // dead afterwards (native-peer crashes in tests), and canvas clips
+    // never propagate into pushed layers at all.
+    context.pushClipPath(
+      true,
+      offset,
+      bounds,
       Path.combine(
         PathOperation.difference,
         Path()..addRect(bounds),
         spot.path,
       ),
+      _paintChildWithFilter,
     );
-    _paintChildWithFilter(context, offset);
-    canvas.restore();
 
     // Steady-covered state: the spot hasn't grown yet — nothing inside
     // the spoiler path is revealed.
     if (spot.radius <= 0.01) return;
 
-    canvas.save();
-    canvas.clipPath(spot.path);
-    canvas.saveLayer(bounds, Paint());
-    _paintChildWithFilter(context, offset);
-    canvas.drawRect(
-      bounds,
-      Paint()
-        ..blendMode = BlendMode.dstIn
-        ..shader = ui.Gradient.radial(
-          spot.center,
-          spot.radius,
-          const [
-            Color(0xFFFFFFFF),
-            Color(0xFFFFFFFF),
-            Color(0x00FFFFFF),
-            Color(0x00FFFFFF),
-          ],
-          const [0.0, 0.7, 0.95, 1.0],
+    context.pushClipPath(true, offset, bounds, spot.path, (
+      innerContext,
+      innerOffset,
+    ) {
+      // ShaderMaskLayer is the layer-tree equivalent of the
+      // saveLayer + dstIn gradient paint — composited correctly even
+      // when the child interior pushes filter layers of its own.
+      innerContext.pushLayer(
+        ShaderMaskLayer(
+          shader: ui.Gradient.radial(
+            spot.center,
+            spot.radius,
+            const [
+              Color(0xFFFFFFFF),
+              Color(0xFFFFFFFF),
+              Color(0x00FFFFFF),
+              Color(0x00FFFFFF),
+            ],
+            const [0.0, 0.7, 0.95, 1.0],
+          ),
+          maskRect: innerOffset & size,
+          blendMode: BlendMode.dstIn,
         ),
-    );
-    canvas.restore();
-    canvas.restore();
+        _paintChildWithFilter,
+        innerOffset,
+      );
+    });
   }
 
   Path? _normalizeClipPath(Path? path) {
