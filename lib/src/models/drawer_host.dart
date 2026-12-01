@@ -82,7 +82,10 @@ class SpoilerDrawerHost {
   bool get atlasDisabledByPolicy => _atlasDisabledByPolicy;
 
   /// Per-frame particle mutation — forwards to the active drawer.
-  void update(double dt) => _drawer.update(dt);
+  /// [attractor] is the active radial attractor for presets that support
+  /// it (telegram dust); ignored by other drawers.
+  void update(double dt, {ParticleAttractor? attractor}) =>
+      _drawer.update(dt, attractor: attractor);
 
   /// The geometry/config half of initialization: shader-path changes,
   /// backend (re)selection, and conditional particle respawn — skipped

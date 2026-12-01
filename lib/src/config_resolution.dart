@@ -28,7 +28,8 @@ bool hasLegacyFadeOverrides(
     fadeEdgeThickness != null;
 
 /// Rebuilds a [ParticleConfig] from legacy scalar overrides, falling back to
-/// [base] per field. Preserves all non-scalar fields (shape preset, waves).
+/// [base] per field. Preserves all non-scalar fields (shape preset, waves,
+/// preset, dust tuning).
 ParticleConfig mergeLegacyParticleConfig(
   ParticleConfig base, {
   double? particleDensity,
@@ -44,6 +45,10 @@ ParticleConfig mergeLegacyParticleConfig(
   enableWaves: base.enableWaves,
   maxWaveRadius: base.maxWaveRadius,
   maxWaveCount: base.maxWaveCount,
+  preset: base.preset,
+  dustDensity: base.dustDensity,
+  dustMaxSpeed: base.dustMaxSpeed,
+  dustLifetime: base.dustLifetime,
 );
 
 /// Rebuilds a [FadeConfig] from legacy scalar overrides, falling back to
@@ -59,5 +64,6 @@ FadeConfig? mergeLegacyFadeConfig(
   return FadeConfig(
     padding: fadeRadius ?? (base?.padding ?? 10.0),
     edgeThickness: fadeEdgeThickness ?? (base?.edgeThickness ?? 20.0),
+    duration: base?.duration,
   );
 }

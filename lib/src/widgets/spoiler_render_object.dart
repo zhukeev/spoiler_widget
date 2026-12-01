@@ -9,6 +9,12 @@ import 'package:spoiler_widget/src/models/spoiler_range_set.dart';
 import 'package:spoiler_widget/src/utils/spoiler_text_map.dart';
 import 'package:spoiler_widget/src/utils/text_layout_client.dart';
 
+/// Spotlight descriptor for the dust preset's soft-edge reveal — supplied
+/// per-frame through `onRevealSpot`. [center]/[radius] describe the
+/// revealed spot (grows from the tap); [path] is the spoiler region the
+/// spotlight unmasks.
+typedef RevealSpot = ({Offset center, double radius, Path path});
+
 /// Render object widget that paints a child while exposing hook points
 /// for clipping, particle painting, and rectangle collection.
 class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
@@ -18,6 +24,7 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
     this.onPaint,
     this.onAfterPaint,
     this.onClipPath,
+    this.onRevealSpot,
     this.onInit,
     this.imageFilter,
     this.textSelection,
@@ -30,6 +37,12 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
   final PaintCallback? onPaint;
   final PaintCallback? onAfterPaint;
   final Path Function(Size size)? onClipPath;
+
+  /// When non-null and returning a [RevealSpot], the child paints twice:
+  /// once clipped to the surround (outside the spoiler path) and once
+  /// inside the path under a radial-gradient alpha mask — the soft
+  /// spotlight edge used by [ParticlePreset.telegramDust].
+  final RevealSpot? Function(Size size)? onRevealSpot;
   final ValueChanged<List<Rect>>? onInit;
   final ui.ImageFilter? imageFilter;
   final bool enableOverlay;
@@ -72,6 +85,7 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
       onPaint: onPaint,
       onAfterPaint: onAfterPaint,
       onClipPath: onClipPath,
+      onRevealSpot: onRevealSpot,
       onInit: onInit,
       imageFilter: imageFilter,
       enableOverlay: enableOverlay,
@@ -90,6 +104,7 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
       ..onPaint = onPaint
       ..onAfterPaint = onAfterPaint
       ..onClipPath = onClipPath
+      ..onRevealSpot = onRevealSpot
       ..onInit = onInit
       ..imageFilter = imageFilter
       ..textRanges = _resolvedTextRanges
@@ -114,6 +129,7 @@ class RenderSpoiler extends RenderProxyBox {
     PaintCallback? onPaint,
     PaintCallback? onAfterPaint,
     Path Function(Size size)? onClipPath,
+    RevealSpot? Function(Size size)? onRevealSpot,
     ValueChanged<List<Rect>>? onInit,
     ui.ImageFilter? imageFilter,
     List<TextRange>? textRanges,
@@ -124,6 +140,7 @@ class RenderSpoiler extends RenderProxyBox {
   }) : _onPaint = onPaint,
        _onAfterPaint = onAfterPaint,
        _onClipPath = onClipPath,
+       _onRevealSpot = onRevealSpot,
        _onInit = onInit,
        _imageFilter = imageFilter,
        _textRanges = textRanges,
@@ -160,6 +177,14 @@ class RenderSpoiler extends RenderProxyBox {
   set onClipPath(Path Function(Size size)? value) {
     if (_onClipPath != value) {
       _onClipPath = value;
+      markNeedsPaint();
+    }
+  }
+
+  RevealSpot? Function(Size size)? _onRevealSpot;
+  set onRevealSpot(RevealSpot? Function(Size size)? value) {
+    if (_onRevealSpot != value) {
+      _onRevealSpot = value;
       markNeedsPaint();
     }
   }
@@ -337,7 +362,12 @@ class RenderSpoiler extends RenderProxyBox {
         paintBounds.shift(offset),
         clipPath,
         (c, o) {
-          _paintChildWithFilter(c, o);
+          final spot = _onRevealSpot?.call(size);
+          if (spot == null) {
+            _paintChildWithFilter(c, o);
+          } else {
+            _paintChildWithRevealSpot(c, o, spot);
+          }
         },
       );
     } else {
@@ -394,6 +424,61 @@ class RenderSpoiler extends RenderProxyBox {
     } else {
       super.paint(context, offset);
     }
+  }
+
+  /// Two-pass child paint for the dust preset's soft spotlight reveal.
+  ///
+  /// (a) The surround — child pixels outside the spoiler path — always
+  /// stays visible. (b) The spoiler region paints into a layer masked by
+  /// a radial gradient ([dstIn]): fully revealed inside 70% of the spot
+  /// radius, feathered to zero by 95% — matching Telegram's spot mask
+  /// gradient stops [0, 0.7, 0.95, 1.0]. The outer [clipPath] clip still
+  /// bounds everything to the mask clipper's hard edge.
+  void _paintChildWithRevealSpot(
+    PaintingContext context,
+    Offset offset,
+    RevealSpot spot,
+  ) {
+    final canvas = context.canvas;
+    final bounds = Offset.zero & size;
+
+    canvas.save();
+    canvas.clipPath(
+      Path.combine(
+        PathOperation.difference,
+        Path()..addRect(bounds),
+        spot.path,
+      ),
+    );
+    _paintChildWithFilter(context, offset);
+    canvas.restore();
+
+    // Steady-covered state: the spot hasn't grown yet — nothing inside
+    // the spoiler path is revealed.
+    if (spot.radius <= 0.01) return;
+
+    canvas.save();
+    canvas.clipPath(spot.path);
+    canvas.saveLayer(bounds, Paint());
+    _paintChildWithFilter(context, offset);
+    canvas.drawRect(
+      bounds,
+      Paint()
+        ..blendMode = BlendMode.dstIn
+        ..shader = ui.Gradient.radial(
+          spot.center,
+          spot.radius,
+          const [
+            Color(0xFFFFFFFF),
+            Color(0xFFFFFFFF),
+            Color(0x00FFFFFF),
+            Color(0x00FFFFFF),
+          ],
+          const [0.0, 0.7, 0.95, 1.0],
+        ),
+    );
+    canvas.restore();
+    canvas.restore();
   }
 
   Path? _normalizeClipPath(Path? path) {

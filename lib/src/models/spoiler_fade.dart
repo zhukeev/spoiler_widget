@@ -34,6 +34,7 @@ class SpoilerFade {
 
   Offset _center = Offset.zero;
   double _radius = 0;
+  double _maxRadius = 0;
 
   /// Whether the active config requests a fade — synced on every init by
   /// [initIfNeeded].
@@ -61,6 +62,11 @@ class SpoilerFade {
   /// The circle's current radius — scaled by the animation value.
   double get radius => _radius;
 
+  /// The unscaled farthest-corner distance for the current center —
+  /// `maxRadius - radius` is the revealed-spot radius during a reverse
+  /// sweep (telegram dust).
+  double get maxRadius => _maxRadius;
+
   /// Whether the fade animation is currently running.
   bool get isAnimating => _ctrl?.isAnimating ?? false;
 
@@ -81,16 +87,30 @@ class SpoilerFade {
   /// Syncs [enabled] and lazily creates the animation controller.
   /// [startsEnabled] seeds the value so an already-on spoiler doesn't
   /// need a sweep (and an armed [kick] sweeps from 0→full).
-  void initIfNeeded({required bool fadeEnabled, required bool startsEnabled}) {
+  /// [duration] is the base sweep duration — per-transition overrides
+  /// (e.g. the dust preset's position-dependent reveal) go through
+  /// [setDuration].
+  void initIfNeeded({
+    required bool fadeEnabled,
+    required bool startsEnabled,
+    Duration duration = const Duration(milliseconds: 300),
+  }) {
     enabled = fadeEnabled;
     if (!fadeEnabled || _ctrl != null) return;
     _ctrl = AnimationController(
       value: startsEnabled ? 1 : 0,
-      duration: const Duration(milliseconds: 300),
+      duration: duration,
       vsync: _vsync,
     );
     _anim = Tween<double>(begin: 0, end: 1).animate(_ctrl!)
       ..addListener(_updateRadius);
+  }
+
+  /// Overrides the sweep duration — call before [kick]/[reverse] when a
+  /// transition needs non-default timing (dust reveal duration depends on
+  /// the tap position).
+  void setDuration(Duration duration) {
+    _ctrl?.duration = duration;
   }
 
   /// Arms a reveal — [kick] starts the sweep once bounds exist. Called on
@@ -152,7 +172,8 @@ class SpoilerFade {
   void _updateRadius() {
     if (bounds == Rect.zero || _anim == null) return;
     final farthest = bounds.getFarthestPoint(_center);
-    _radius = (farthest - _center).distance * _anim!.value;
+    _maxRadius = (farthest - _center).distance;
+    _radius = _maxRadius * _anim!.value;
     onGeometryChanged?.call();
   }
 

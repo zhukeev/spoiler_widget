@@ -17,6 +17,8 @@ class SpoilerContext {
     required this.spoilerBounds,
     required this.spoilerRects,
     required this.config,
+    this.spotRadius = 0.0,
+    this.attractor,
   });
 
   final bool isFading;
@@ -25,6 +27,15 @@ class SpoilerContext {
   final Rect spoilerBounds;
   final List<Rect> spoilerRects;
   final SpoilerConfig config;
+
+  /// Radius of the revealed "spot" for [ParticlePreset.telegramDust] —
+  /// grows from 0 at [fadeCenter] to the farthest-corner distance as the
+  /// reverse sweep uncovers the region. Unused by other presets.
+  final double spotRadius;
+
+  /// Active radial attractor for [ParticlePreset.telegramDust] during a
+  /// tap-initiated reveal — null otherwise.
+  final ParticleAttractor? attractor;
 
   /// Scalars compare by value; [spoilerRects] and [config] compare by
   /// identity — callers hand in freshly-built collections/configs whenever
@@ -37,6 +48,8 @@ class SpoilerContext {
       other.fadeRadius == fadeRadius &&
       other.fadeCenter == fadeCenter &&
       other.spoilerBounds == spoilerBounds &&
+      other.spotRadius == spotRadius &&
+      other.attractor == attractor &&
       identical(other.spoilerRects, spoilerRects) &&
       identical(other.config, config);
 
@@ -46,6 +59,8 @@ class SpoilerContext {
     fadeRadius,
     fadeCenter,
     spoilerBounds,
+    spotRadius,
+    attractor,
     identityHashCode(spoilerRects),
     identityHashCode(config),
   );
@@ -78,8 +93,13 @@ AtlasSupportPolicy atlasSupportPolicyFor(ParticleConfig config) {
     _minAtlasRasterDiameter,
   );
   // Custom shape presets are rendered via vector path drawing, not atlas
-  // rasterization, so mark them ineligible for the atlas backend.
-  final isEligible = config.maxParticleSize > 1.0 && config.shapePreset == null;
+  // rasterization, so mark them ineligible for the atlas backend. The dust
+  // preset ignores shapePreset (it uses a noise sprite instead), so it
+  // stays atlas-eligible.
+  final shapePreset = config.preset == ParticlePreset.telegramDust
+      ? null
+      : config.shapePreset;
+  final isEligible = config.maxParticleSize > 1.0 && shapePreset == null;
   return AtlasSupportPolicy(
     isEligible: isEligible,
     rasterDiameter: rasterDiameter,
@@ -155,7 +175,9 @@ abstract class SpoilerDrawer {
   /// Exposes particle list if applicable (Atlas/Vector), otherwise empty.
   List<Particle> get particles;
 
-  void update(double dt);
+  /// Advances particle state by [dt] seconds; [attractor] is the active
+  /// radial attractor for presets that support it (telegram dust).
+  void update(double dt, {ParticleAttractor? attractor});
 
   void draw(Canvas canvas, SpoilerContext context);
 
@@ -183,15 +205,46 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
     return path.split('/').last == 'particles.frag';
   }
 
-  CircleImage _ensureSprite(ParticleConfig config) {
-    if (_sprite == null || _spriteConfig != config) {
-      _spriteConfig = config;
-      _sprite = debugCircleImageBuilder(
-        diameter: config.maxParticleSize,
-        color: Colors.white,
-        shapePath: config.shapePreset?.path,
-        rasterDiameter: atlasSupportPolicyFor(config).rasterDiameter,
-      );
+  /// The bundled dust shader declares the sprite sampler only in its
+  /// non-`nosprite` variant.
+  static bool _isDustShaderPath(String? path) =>
+      path != null && path.split('/').last == 'dust.frag';
+
+  /// Either bundled dust variant — both declare the trailing
+  /// `uAttractor` block that [_paramsForShader] patches per frame.
+  static bool _isDustShaderFamily(String? path) {
+    if (path == null) return false;
+    final name = path.split('/').last;
+    return name == 'dust.frag' || name == 'dust_nosprite.frag';
+  }
+
+  /// Whether the shader at [path] binds the particle sprite texture —
+  /// the `particles.frag`/`dust.frag` sprite variants. `*_nosprite`
+  /// variants and foreign shaders return false.
+  static bool _isSpriteShaderPath(String? path) =>
+      _isParticleShaderPath(path) || _isDustShaderPath(path);
+
+  CircleImage _ensureSprite(SpoilerConfig config) {
+    final particleConfig = config.particleConfig;
+    if (_sprite == null || _spriteConfig != particleConfig) {
+      _spriteConfig = particleConfig;
+      _sprite =
+          particleConfig.preset == ParticlePreset.telegramDust ||
+              _isDustShaderPath(config.shaderConfig?.customShaderPath)
+          ? SpeckleImageFactory.create(
+              diameter: particleConfig.maxParticleSize,
+              rasterDiameter: atlasSupportPolicyFor(
+                particleConfig,
+              ).rasterDiameter,
+            )
+          : debugCircleImageBuilder(
+              diameter: particleConfig.maxParticleSize,
+              color: Colors.white,
+              shapePath: particleConfig.shapePreset?.path,
+              rasterDiameter: atlasSupportPolicyFor(
+                particleConfig,
+              ).rasterDiameter,
+            );
     }
     return _sprite!;
   }
@@ -211,8 +264,38 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
   List<Particle> get particles => const [];
 
   @override
-  void update(double dt) {
+  void update(double dt, {ParticleAttractor? attractor}) {
     _shaderTime += dt;
+  }
+
+  /// Patches the dust attractor uniforms (`uAttractor` — the last four
+  /// floats `_dustUniforms` emits as placeholders) with the live
+  /// [SpoilerContext.attractor]. Only applied for the bundled dust
+  /// shader family — other shaders must not receive rewritten floats.
+  List<double> _paramsForShader(
+    List<double> params,
+    SpoilerConfig config,
+    SpoilerContext context,
+  ) {
+    if (!_isDustShaderFamily(config.shaderConfig?.customShaderPath) ||
+        params.length < 25) {
+      return params;
+    }
+    final patched = List<double>.of(params);
+    final base = patched.length - 4;
+    final attractor = context.attractor;
+    if (attractor == null) {
+      patched[base] = 0.0;
+      patched[base + 1] = 0.0;
+      patched[base + 2] = 0.0;
+      patched[base + 3] = 0.0;
+    } else {
+      patched[base] = attractor.center.dx;
+      patched[base + 1] = attractor.center.dy;
+      patched[base + 2] = 1.0;
+      patched[base + 3] = attractor.radius;
+    }
+    return patched;
   }
 
   @override
@@ -227,10 +310,14 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
     // An explicit usesSpriteSampler wins; otherwise infer from the filename.
     final bool isParticleShader =
         shaderConfig?.usesSpriteSampler ??
-        _isParticleShaderPath(shaderConfig?.customShaderPath);
-    final CircleImage? sprite = isParticleShader
-        ? _ensureSprite(config.particleConfig)
-        : null;
+        _isSpriteShaderPath(shaderConfig?.customShaderPath);
+    final CircleImage? sprite = isParticleShader ? _ensureSprite(config) : null;
+    // The dust shader consumes the *spot* radius (revealed area) as its
+    // fade radius — context.fadeRadius tracks the covered-circle sweep.
+    final effectiveFadeRadius =
+        config.particleConfig.preset == ParticlePreset.telegramDust
+        ? context.spotRadius
+        : fadeRadius;
 
     final Rect logicalBounds = spoilerBounds;
 
@@ -238,17 +325,20 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
       canvas.save();
       canvas.clipRect(spoilerBounds);
 
-      final params =
-          config.shaderConfig?.onGetShaderUniforms?.call(
-            logicalBounds,
-            _shaderTime,
-            0.0,
-            fadeCenter,
-            isFading,
-            fadeRadius,
-            config,
-          ) ??
-          const <double>[];
+      final params = _paramsForShader(
+        config.shaderConfig?.onGetShaderUniforms?.call(
+              logicalBounds,
+              _shaderTime,
+              0.0,
+              fadeCenter,
+              isFading,
+              effectiveFadeRadius,
+              config,
+            ) ??
+            const <double>[],
+        config,
+        context,
+      );
 
       _renderer.render(
         canvas,
@@ -269,17 +359,20 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
       canvas.save();
       canvas.clipRect(rect);
 
-      final params =
-          config.shaderConfig?.onGetShaderUniforms?.call(
-            rect,
-            _shaderTime,
-            seed,
-            fadeCenter,
-            isFading,
-            fadeRadius,
-            config,
-          ) ??
-          const <double>[];
+      final params = _paramsForShader(
+        config.shaderConfig?.onGetShaderUniforms?.call(
+              rect,
+              _shaderTime,
+              seed,
+              fadeCenter,
+              isFading,
+              effectiveFadeRadius,
+              config,
+            ) ??
+            const <double>[],
+        config,
+        context,
+      );
 
       _renderer.render(
         canvas,
@@ -328,6 +421,32 @@ class ParticleVisual {
   final Color color;
 }
 
+/// Alpha profile of the revealed spotlight shared by the dust preset:
+/// fully revealed inside 70% of the radius, feathered to zero by 95%.
+/// Matches Telegram's mask gradient stops [0, 0.7, 0.95, 1.0].
+double _spotAlpha(double t) {
+  if (t <= 0.7) return 1.0;
+  if (t >= 0.95) return 0.0;
+  return (0.95 - t) / 0.25;
+}
+
+/// Piecewise-linear alpha pulse over normalized particle age, matching
+/// CAEmitterCell's additive `valueOverLife` keys [0,0,1,0,-1] at
+/// [0, .25, .5, .75, 1] — brightness swells mid-life and dies at the end.
+double _dustLifePulse(double progress) {
+  if (progress < 0.25) return 0.0;
+  if (progress < 0.5) return (progress - 0.25) * 4.0;
+  if (progress < 0.75) return (0.75 - progress) * 4.0;
+  return -(progress - 0.75) * 4.0;
+}
+
+/// Deterministic per-particle alpha jitter in [0.6, 1.0] — approximates
+/// CAEmitterCell's `alphaRange = 1.0` randomization without storing state.
+double _dustAlphaJitter(int id) {
+  final x = sin(id * 12.9898) * 43758.5453;
+  return 0.6 + 0.4 * (x - x.floorToDouble());
+}
+
 abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
   static const double lifeSizeMin = 0.6;
 
@@ -354,10 +473,20 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
   /// and tank the frame budget. 20k 1px discs already reads as solid grain.
   static const int _maxParticlesPerPath = 20000;
 
+  /// Dust specks fade out well before `life` reaches 0 (the pulse bottoms
+  /// at -1 around progress 0.9+) — respawn slightly earlier.
+  static const double _dustRespawnThreshold = 0.02;
+
   double _maxParticleSize = 1.0;
   Color _particleColor = Colors.white;
   double _particleSpeed = 1.0;
   Path? _shapePath;
+
+  /// Whether the active config uses [ParticlePreset.telegramDust].
+  bool _isDust = false;
+  double _dustMaxSpeed = 20.0;
+  double _dustLifetime = 1.0;
+  double _dustDensity = 0.35;
 
   @override
   bool get hasContent => _particles.isNotEmpty;
@@ -378,23 +507,32 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
   }) {
     _particles.clear();
     _pointPools.clear();
-    _maxParticleSize = config.particleConfig.maxParticleSize;
-    _particleColor = config.particleConfig.color;
-    _particleSpeed = config.particleConfig.speed;
-    _shapePath = config.particleConfig.shapePreset?.path;
-
-    final coverage = config.particleConfig.density.clamp(0.0, 1.0);
+    final particleConfig = config.particleConfig;
+    _isDust = particleConfig.preset == ParticlePreset.telegramDust;
+    _maxParticleSize = particleConfig.maxParticleSize;
+    _particleColor = particleConfig.color;
+    _particleSpeed = particleConfig.speed;
+    _shapePath = particleConfig.shapePreset?.path;
+    _dustDensity = particleConfig.dustDensity;
+    _dustMaxSpeed = particleConfig.dustMaxSpeed;
+    _dustLifetime = particleConfig.dustLifetime;
 
     for (final path in paths) {
       final rect = path.getBounds();
       final screenArea = rect.width * rect.height;
-      final particleArea =
-          pi *
-          pow(config.particleConfig.maxParticleSize * 0.5, 2) *
-          config.particleConfig.areaFactor;
-
-      final rawCount = (screenArea * coverage) / particleArea;
-      final particleCount = min(rawCount.round(), _maxParticlesPerPath);
+      // Telegram dust emits a fixed rate per unit area (~0.35 specks/px²
+      // at steady state) rather than a coverage fraction — count scales
+      // with masked area directly.
+      final particleCount = _isDust
+          ? min((screenArea * _dustDensity).round(), _maxParticlesPerPath)
+          : min(
+              ((screenArea * particleConfig.density.clamp(0.0, 1.0)) /
+                      (pi *
+                          pow(particleConfig.maxParticleSize * 0.5, 2) *
+                          particleConfig.areaFactor))
+                  .round(),
+              _maxParticlesPerPath,
+            );
       if (particleCount <= 0) {
         continue;
       }
@@ -417,16 +555,33 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
     _particleColor = other._particleColor;
     _particleSpeed = other._particleSpeed;
     _shapePath = other._shapePath;
+    _isDust = other._isDust;
+    _dustMaxSpeed = other._dustMaxSpeed;
+    _dustLifetime = other._dustLifetime;
+    _dustDensity = other._dustDensity;
     onParticlesInitialized();
   }
 
   @override
-  void update(double dt) {
+  void update(double dt, {ParticleAttractor? attractor}) {
     if (_particles.isEmpty) return;
 
     // dt is elapsed seconds; normalize to 60 fps frame units so particle
     // motion and life decay stay frame-rate independent.
     final step = dt * 60.0;
+    if (_isDust) {
+      for (int i = 0; i < _particles.length; i++) {
+        final p = _particles[i];
+        _particles[i] = (p.life <= _dustRespawnThreshold)
+            ? _spawnParticle(p.path)
+            : p.moveBallistic(
+                dtSeconds: dt,
+                lifetimeSeconds: _dustLifetime,
+                attractor: attractor,
+              );
+      }
+      return;
+    }
     for (int i = 0; i < _particles.length; i++) {
       final p = _particles[i];
       _particles[i] = (p.life <= 0.1)
@@ -466,6 +621,25 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
   Particle _spawnParticle(Path path) {
     final pool = _pointPoolFor(path);
     final offset = pool[_random.nextInt(pool.length)];
+    if (_isDust) {
+      return Particle(
+        Particle.generateId(),
+        offset.dx,
+        offset.dy,
+        _maxParticleSize,
+        _particleColor,
+        // Random initial life desyncs the alpha pulse — particles spawned
+        // together would otherwise shimmer in unison.
+        0.05 + _random.nextDouble() * 0.95,
+        // Ballistic: fixed heading, uniform speed in [0, dustMaxSpeed]
+        // px/s stored per 60 fps frame unit.
+        _random.nextDouble() * _dustMaxSpeed / 60.0,
+        _random.nextDouble() * 2 * pi,
+        path,
+        // Telegram mass 3.0 ± 2.0 → U(1,5) response to the attractor.
+        mass: 1.0 + _random.nextDouble() * 4.0,
+      );
+    }
     return Particle(
       Particle.generateId(),
       offset.dx,
@@ -485,6 +659,9 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
     SpoilerContext context, {
     required double baseRadius,
   }) {
+    if (_isDust) {
+      return _buildDustVisual(particle, context, baseRadius: baseRadius);
+    }
     final fadeEdgeThickness = context.config.fadeConfig?.edgeThickness ?? 1.0;
     final bounds = context.spoilerBounds;
     final boundaryFadePx = max(baseRadius * 3.0, 6.0);
@@ -540,6 +717,52 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
     return ParticleVisual(
       scale: scaled,
       color: particle.color.withValues(alpha: life * edgeScale),
+    );
+  }
+
+  /// Dust visual: constant speck size, alpha = per-particle jitter +
+  /// life-cycle pulse, softly masked out inside the revealed spot.
+  ParticleVisual? _buildDustVisual(
+    Particle particle,
+    SpoilerContext context, {
+    required double baseRadius,
+  }) {
+    final bounds = context.spoilerBounds;
+    final boundaryFadePx = max(baseRadius * 3.0, 6.0);
+    final edgeDist = min(
+      min(particle.dx - bounds.left, bounds.right - particle.dx),
+      min(particle.dy - bounds.top, bounds.bottom - particle.dy),
+    );
+    final edgeFade = edgeDist <= 0.0
+        ? 0.0
+        : _smoothstep(0.0, boundaryFadePx, edgeDist);
+    final particleRadius = max(baseRadius, 0.0001);
+    final edgeClamp = (edgeDist / particleRadius).clamp(0.0, 1.0);
+    final edgeScale = edgeFade * edgeClamp;
+
+    if (edgeScale <= 0.0) {
+      return null;
+    }
+
+    final progress = (1.0 - particle.life).clamp(0.0, 1.0);
+    final alpha =
+        (particle.color.a * _dustAlphaJitter(particle.id) +
+                _dustLifePulse(progress))
+            .clamp(0.0, 1.0);
+
+    var spotFactor = 1.0;
+    if (context.isFading && context.spotRadius > 0.001) {
+      final t = (context.fadeCenter - particle).distance / context.spotRadius;
+      spotFactor = 1.0 - _spotAlpha(t);
+    }
+    final finalAlpha = alpha * spotFactor;
+    if (finalAlpha <= 0.001) {
+      return null;
+    }
+
+    return ParticleVisual(
+      scale: edgeScale,
+      color: particle.color.withValues(alpha: finalAlpha),
     );
   }
 
@@ -599,12 +822,17 @@ class AtlasSpoilerDrawer extends ParticleSpoilerDrawer {
   }
 
   CircleImage ensureSprite() {
-    return _circleImage ??= debugCircleImageBuilder(
-      diameter: maxParticleSize,
-      color: Colors.white,
-      shapePath: shapePath,
-      rasterDiameter: _rasterDiameter,
-    );
+    return _circleImage ??= _isDust
+        ? SpeckleImageFactory.create(
+            diameter: maxParticleSize,
+            rasterDiameter: _rasterDiameter,
+          )
+        : debugCircleImageBuilder(
+            diameter: maxParticleSize,
+            color: Colors.white,
+            shapePath: shapePath,
+            rasterDiameter: _rasterDiameter,
+          );
   }
 
   @override
@@ -619,6 +847,9 @@ class AtlasSpoilerDrawer extends ParticleSpoilerDrawer {
     final rects = _valRects!;
     final colors = _valColors!;
     final spriteRadius = sprite.rasterDimension * 0.5;
+    // The dust speckle texture is grainPx² while the visible speck should
+    // be maxParticleSize px — compensate so all backends agree on size.
+    final scaleRatio = _isDust ? maxParticleSize / sprite.rasterDimension : 1.0;
 
     for (int index = 0; index < count; index++) {
       final particle = particles[index];
@@ -638,12 +869,11 @@ class AtlasSpoilerDrawer extends ParticleSpoilerDrawer {
         continue;
       }
 
-      transforms[transformIndex + 0] = visual.scale;
+      final drawScale = visual.scale * scaleRatio;
+      transforms[transformIndex + 0] = drawScale;
       transforms[transformIndex + 1] = 0.0;
-      transforms[transformIndex + 2] =
-          particle.dx - spriteRadius * visual.scale;
-      transforms[transformIndex + 3] =
-          particle.dy - spriteRadius * visual.scale;
+      transforms[transformIndex + 2] = particle.dx - spriteRadius * drawScale;
+      transforms[transformIndex + 3] = particle.dy - spriteRadius * drawScale;
       colors[index] = _colorToArgb(visual.color);
     }
 
@@ -680,7 +910,8 @@ class VectorSpoilerDrawer extends ParticleSpoilerDrawer {
 
   @override
   void onParticlesInitialized() {
-    final currentShape = shapePath;
+    // Dust ignores shapePreset — the grainy speckle blob is its silhouette.
+    final currentShape = _isDust ? ParticlePathPreset.speckle.path : shapePath;
     _shapeMetrics = currentShape == null
         ? null
         : fittedPathMetricsFor(currentShape);
@@ -690,7 +921,7 @@ class VectorSpoilerDrawer extends ParticleSpoilerDrawer {
   void draw(Canvas canvas, SpoilerContext context) {
     if (particles.isEmpty) return;
 
-    final shape = shapePath;
+    final shape = _isDust ? ParticlePathPreset.speckle.path : shapePath;
     final shapeMetrics = _shapeMetrics;
 
     for (final particle in particles) {
@@ -753,6 +984,13 @@ class VerticesSpoilerDrawer extends ParticleSpoilerDrawer {
   Int32List? _colors;
   int _lastParticleCount = 0;
 
+  /// Deterministic hash in [0, 1) for dust ring jitter — stable per
+  /// particle id + vertex slot so a speck's silhouette doesn't shimmer.
+  static double _ringJitter(int id, int slot) {
+    final x = sin((id * 31 + slot * 17) * 12.9898) * 43758.5453;
+    return x - x.floorToDouble();
+  }
+
   @override
   ParticleRenderBackend get backend => ParticleRenderBackend.vertices;
 
@@ -800,25 +1038,45 @@ class VerticesSpoilerDrawer extends ParticleSpoilerDrawer {
         continue;
       }
 
-      final radius = particle.size * 0.5 * visual.scale;
+      // Dust specks use a rotated, per-vertex radius-jittered ring so each
+      // grain has an irregular silhouette instead of a smooth disc. The
+      // 1.25 compensates the jitter mean (~0.775) so specks keep size.
+      final isDust = _isDust;
+      final radius = particle.size * 0.5 * visual.scale * (isDust ? 1.25 : 1.0);
       final centerArgb = _colorToArgb(visual.color);
       // Rim at alpha 0 — gradient center→rim gives the soft disc edge and
       // eliminates blending seams on the fan's internal triangle edges.
       final rimArgb = centerArgb & 0x00FFFFFF;
       final cx = particle.dx;
       final cy = particle.dy;
+      final cosR = isDust ? cos(_ringJitter(particle.id, 97) * 2 * pi) : 1.0;
+      final sinR = isDust ? sin(_ringJitter(particle.id, 97) * 2 * pi) : 0.0;
 
       for (var s = 0; s < _sides; s++) {
-        final p1 = _ring[s];
-        final p2 = _ring[s + 1];
+        var p1x = _ring[s].dx;
+        var p1y = _ring[s].dy;
+        var p2x = _ring[s + 1].dx;
+        var p2y = _ring[s + 1].dy;
+        if (isDust) {
+          final j1 = 0.55 + 0.45 * _ringJitter(particle.id, s);
+          final j2 = 0.55 + 0.45 * _ringJitter(particle.id, s + 1);
+          final r1x = p1x * cosR - p1y * sinR;
+          final r1y = p1x * sinR + p1y * cosR;
+          final r2x = p2x * cosR - p2y * sinR;
+          final r2y = p2x * sinR + p2y * cosR;
+          p1x = r1x * j1;
+          p1y = r1y * j1;
+          p2x = r2x * j2;
+          p2y = r2y * j2;
+        }
         positions[v++] = cx;
         positions[v++] = cy;
         colors[c++] = centerArgb;
-        positions[v++] = cx + p1.dx * radius;
-        positions[v++] = cy + p1.dy * radius;
+        positions[v++] = cx + p1x * radius;
+        positions[v++] = cy + p1y * radius;
         colors[c++] = rimArgb;
-        positions[v++] = cx + p2.dx * radius;
-        positions[v++] = cy + p2.dy * radius;
+        positions[v++] = cx + p2x * radius;
+        positions[v++] = cy + p2y * radius;
         colors[c++] = rimArgb;
       }
     }

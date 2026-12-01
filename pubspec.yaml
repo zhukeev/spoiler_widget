@@ -41,6 +41,8 @@ flutter:
   shaders:
     - shaders/particles.frag
     - shaders/particles_nosprite.frag
+    - shaders/dust.frag
+    - shaders/dust_nosprite.frag
     - shaders/bokeh_cover.frag
     - shaders/liquid_metal.frag
     - shaders/glitch_stripes.frag

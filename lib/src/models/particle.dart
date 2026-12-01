@@ -1,6 +1,46 @@
 import 'dart:math';
 import 'dart:ui' show Color, Offset, Path;
 
+/// A radial attractor that pulls particles toward [center].
+///
+/// Models the `simpleAttractor` behavior Telegram's dust emitter uses
+/// during the tap reveal: a spring-like acceleration scaled by [mass] and
+/// confined to [radius]. [stiffness] is the spring constant in s⁻² —
+/// Telegram uses 4.0.
+class ParticleAttractor {
+  const ParticleAttractor({
+    required this.center,
+    required this.radius,
+    required this.stiffness,
+    this.falloff = 0.0,
+  });
+
+  /// Point the attractor pulls toward (the tap position).
+  final Offset center;
+
+  /// Influence radius in logical pixels — particles beyond it are unaffected.
+  final double radius;
+
+  /// Spring constant (acceleration per unit displacement per unit mass).
+  final double stiffness;
+
+  /// CA-style falloff offset subtracted from the radius — kept for parity
+  /// with Telegram's emitter cell API; currently unused by the integrator.
+  final double falloff;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ParticleAttractor &&
+          other.center == center &&
+          other.radius == radius &&
+          other.stiffness == stiffness &&
+          other.falloff == falloff;
+
+  @override
+  int get hashCode => Object.hash(center, radius, stiffness, falloff);
+}
+
 /// Particle class to represent a single particle
 ///
 /// This class is used to represent a single particle in the particle system.
@@ -27,6 +67,10 @@ class Particle extends Offset {
   /// The path of the particle. Used to calculate the next position of the particle.
   final Path path;
 
+  /// Inertial mass — scales how strongly [ParticleAttractor] accelerates
+  /// this particle. Telegram's dust cells spawn mass 3.0 ± 2.0.
+  final double mass;
+
   const Particle(
     this.id,
     super.dx,
@@ -36,8 +80,9 @@ class Particle extends Offset {
     this.life,
     this.speed,
     this.angle,
-    this.path,
-  );
+    this.path, {
+    this.mass = 1.0,
+  });
 
   static int _nextId = 0;
   static int generateId() => _nextId++;
@@ -53,6 +98,7 @@ class Particle extends Offset {
     double? speed,
     double? angle,
     Path? path,
+    double? mass,
   }) {
     return Particle(
       id ?? this.id,
@@ -64,8 +110,16 @@ class Particle extends Offset {
       speed ?? this.speed,
       angle ?? this.angle,
       path ?? this.path,
+      mass: mass ?? this.mass,
     );
   }
+
+  /// Velocity along x in pixels per second ([speed] is stored per 60 fps
+  /// frame unit, i.e. px per 1/60 s).
+  double get velocityX => cos(angle) * speed * 60.0;
+
+  /// Velocity along y in pixels per second.
+  double get velocityY => sin(angle) * speed * 60.0;
 
   /// Move the particle
   ///
@@ -88,6 +142,46 @@ class Particle extends Offset {
       dy: dy + sin(angle) * speed * step,
       life: life - 0.01 * step,
       angle: nextAngle,
+    );
+  }
+
+  /// Ballistic move used by the telegram-dust preset: the heading stays
+  /// fixed (no random walk), life decays over [lifetimeSeconds], and an
+  /// optional [attractor] integrates a spring acceleration into the
+  /// velocity before the position update — matching how CAEmitterLayer
+  /// attractors perturb ballistic particles.
+  ///
+  /// [dtSeconds] is the real elapsed time; [step] frame units are derived
+  /// internally so motion stays frame-rate independent.
+  Particle moveBallistic({
+    required double dtSeconds,
+    required double lifetimeSeconds,
+    ParticleAttractor? attractor,
+  }) {
+    var vx = velocityX;
+    var vy = velocityY;
+
+    if (attractor != null) {
+      final toCenterX = attractor.center.dx - dx;
+      final toCenterY = attractor.center.dy - dy;
+      final dist = sqrt(toCenterX * toCenterX + toCenterY * toCenterY);
+      if (dist <= attractor.radius && dist > 0.0001) {
+        // Radial window: full pull at the center, zero at the edge.
+        final window = 1.0 - dist / attractor.radius;
+        final shaped = window * window * (3.0 - 2.0 * window);
+        final k = attractor.stiffness * shaped / mass;
+        vx += toCenterX * k * dtSeconds;
+        vy += toCenterY * k * dtSeconds;
+      }
+    }
+
+    final nextSpeed = sqrt(vx * vx + vy * vy) / 60.0;
+    return copyWith(
+      dx: dx + vx * dtSeconds,
+      dy: dy + vy * dtSeconds,
+      life: life - dtSeconds / lifetimeSeconds,
+      speed: nextSpeed,
+      angle: atan2(vy, vx),
     );
   }
 

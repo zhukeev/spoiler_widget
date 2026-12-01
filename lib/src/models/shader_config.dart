@@ -158,6 +158,56 @@ class ShaderConfig {
     ];
   }
 
+  /// Uniforms for the bundled dust shaders (`dust.frag` /
+  /// `dust_nosprite.frag`). The tail diverges from [_tailUniforms]: dust
+  /// density is specks-per-px² (not a 0..1 coverage fraction), speed is
+  /// px/s, and the fade uniforms carry the *revealed spot* (the drawer
+  /// passes `spotRadius` as `fadeRadius` for the dust preset).
+  ///
+  /// The last four floats are `uAttractor` placeholders — the callback
+  /// can't see the per-frame attractor, so `ShaderSpoilerDrawer` patches
+  /// them in place before upload.
+  static List<double> _dustUniforms(
+    Rect rect,
+    double time,
+    double seed,
+    Offset fadeOffset,
+    bool isFading,
+    double fadeRadius,
+    SpoilerConfig config,
+  ) {
+    final particleConfig = config.particleConfig;
+    return [
+      ..._coreUniforms(rect, time, seed, config),
+      // uDensity — specks per px²
+      particleConfig.dustDensity,
+      // uSize — speck diameter px
+      particleConfig.maxParticleSize,
+      // uSpeed — max drift px/s
+      particleConfig.dustMaxSpeed,
+      // uFadeCenter — revealed-spot center
+      fadeOffset.dx,
+      fadeOffset.dy,
+      // uFadeRadius — revealed-spot radius
+      fadeRadius,
+      // uIsFading
+      isFading ? 1.0 : 0.0,
+      // uEdgeThickness
+      config.fadeConfig?.edgeThickness ?? 1.0,
+      // uLifetime — speck lifetime seconds
+      particleConfig.dustLifetime,
+      // uUseSprite — 1 for the sampler variant, 0 for nosprite
+      config.shaderConfig?.customShaderPath?.split('/').last == 'dust.frag'
+          ? 1.0
+          : 0.0,
+      // uAttractor — patched per frame by ShaderSpoilerDrawer
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+    ];
+  }
+
   /// Default particle shader with sprite support.
   ///
   /// [customShaderPath] overrides the bundled asset path — useful for a
@@ -180,6 +230,25 @@ class ShaderConfig {
             : 'packages/spoiler_widget/shaders/particles.frag'),
     usesSpriteSampler: usesSpriteSampler,
     onGetShaderUniforms: _particleUniforms,
+  );
+
+  /// Telegram-style ballistic dust shader.
+  ///
+  /// Same Impeller sampler rule as [ShaderConfig.particles]: debug builds
+  /// default to the sampler-free `dust_nosprite.frag` (iOS debug runs the
+  /// interpreter runtime stage), release builds get `dust.frag` with the
+  /// speckle sprite bound as `uParticleTex`.
+  factory ShaderConfig.dust({
+    String? customShaderPath,
+    bool? usesSpriteSampler,
+  }) => ShaderConfig(
+    customShaderPath:
+        customShaderPath ??
+        (kDebugMode
+            ? 'packages/spoiler_widget/shaders/dust_nosprite.frag'
+            : 'packages/spoiler_widget/shaders/dust.frag'),
+    usesSpriteSampler: usesSpriteSampler,
+    onGetShaderUniforms: _dustUniforms,
   );
 
   /// Soft bokeh-style blur cover shader.

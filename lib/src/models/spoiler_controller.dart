@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:spoiler_widget/src/extension/path_x.dart';
 import 'package:spoiler_widget/src/models/drawer_host.dart';
@@ -157,6 +159,42 @@ class SpoilerController extends ChangeNotifier {
   Rect get _splashRect =>
       Rect.fromCircle(center: _fade.center, radius: _fade.radius);
 
+  /// True when the active config uses [ParticlePreset.telegramDust].
+  bool get _isDustPreset =>
+      _config.particleConfig.preset == ParticlePreset.telegramDust;
+
+  /// Base fade sweep duration — [FadeConfig.duration] wins; the dust
+  /// preset defaults to ~550ms (Telegram's spot animation), everything
+  /// else keeps the historical 300ms.
+  Duration get _baseFadeDuration =>
+      _config.fadeConfig?.duration ??
+      Duration(milliseconds: _isDustPreset ? 550 : 300);
+
+  /// Overshoot factor for the revealed spot. The reveal gradient needs
+  /// the spot to grow past the farthest corner so edge pixels reach full
+  /// alpha before the sweep ends — Telegram's spot scale overshoots the
+  /// bounds the same way.
+  static const double _spotOvershoot = 1.5;
+
+  /// Revealed-spot radius for the dust preset: grows 0 → overshot max
+  /// during a reverse sweep and shrinks back during cover.
+  double get _spotRadius {
+    final spot = _fade.maxRadius - _fade.radius;
+    return spot <= 0 ? 0.0 : spot * _spotOvershoot;
+  }
+
+  Rect get _spotRect =>
+      Rect.fromCircle(center: _fade.center, radius: _spotRadius);
+
+  /// Tap position that armed the current reveal — set only by [toggle],
+  /// so programmatic [disable] calls reveal without the particle
+  /// attractor (matching Telegram, where only taps attract).
+  Offset? _attractorPoint;
+
+  /// Duration override consumed by the next [disable] — the dust preset
+  /// computes a position-dependent reveal duration in [toggle].
+  Duration? _pendingTransitionDuration;
+
   /// The key both clip caches are built under: the structural epoch
   /// ([_clipEpoch] — spoiler path, enabled state) plus fade geometry and
   /// the target size. Radius == 0 covers the non-fade case, so one key
@@ -170,6 +208,10 @@ class SpoilerController extends ChangeNotifier {
   /// [createSplashPathMaskClipper]. Both reset by [_syncClipKey].
   Path? _cachedChildClipPath;
   Path? _cachedMaskClipPath;
+
+  /// Spotlight descriptor for the dust preset's two-pass soft reveal —
+  /// rebuilt alongside the clip caches since it shares their inputs.
+  ({Offset center, double radius, Path path})? _cachedRevealSpot;
 
   /// Refreshes the cache key; a changed key drops both cached paths so a
   /// stale hit can't paint the previous frame's circle.
@@ -186,6 +228,25 @@ class SpoilerController extends ChangeNotifier {
     _clipKeySize = size;
     _cachedChildClipPath = null;
     _cachedMaskClipPath = null;
+    _cachedRevealSpot = _isDustPreset && _config.fadeConfig != null
+        ? (
+            center: _fade.center,
+            radius: _spotRadius,
+            path: Path()..addPath(_spoilerPath, Offset.zero),
+          )
+        : null;
+  }
+
+  /// Spotlight info for the render object's two-pass soft reveal —
+  /// non-null only while a dust preset with a fade config is covering or
+  /// transitioning. [RenderSpoiler] uses it to paint the child twice:
+  /// surround clip + radial-gradient-masked spoiler region.
+  ({Offset center, double radius, Path path})? revealSpotFor(Size size) {
+    if (!_isDustPreset || _config.fadeConfig == null) return null;
+    // Steady revealed state: no mask, no spotlight — paint normally.
+    if (!_isEnabled && !_fade.isTransitioning) return null;
+    _syncClipKey(size);
+    return _cachedRevealSpot;
   }
 
   /// A path that clips the child to the spoiler region — intersected with
@@ -197,6 +258,22 @@ class SpoilerController extends ChangeNotifier {
     if (cached != null) return cached;
 
     final fade = _config.fadeConfig;
+    if (_isDustPreset && fade != null) {
+      // Overlay path: the clip gates where the *effect* (particles +
+      // blur) draws. Dust reveals tap-first, so the effect region is the
+      // spoiler path minus the growing revealed spot. An empty result
+      // must not become "no clip" — the render object maps empty paths
+      // to null (unclipped), which would flash the effect fullscreen.
+      final spot = _spotRect;
+      final effect = Path.combine(
+        PathOperation.difference,
+        _spoilerPath,
+        Path()..addOval(spot),
+      );
+      return _cachedChildClipPath = effect.computeMetrics().isEmpty
+          ? (Path()..addRect(const Rect.fromLTWH(0, 0, 0.01, 0.01)))
+          : effect;
+    }
     return _cachedChildClipPath = (fade == null || _fade.radius == 0)
         ? (Path()..addPath(_spoilerPath, Offset.zero))
         : Path.combine(
@@ -216,6 +293,21 @@ class SpoilerController extends ChangeNotifier {
     _syncClipKey(size);
     final cached = _cachedMaskClipPath;
     if (cached != null) return cached;
+
+    if (_isDustPreset && _config.fadeConfig != null) {
+      // Dust hides `path − spot`: the child is masked everywhere except
+      // the revealed spot growing from the tap — tap-first reveal.
+      final hidden = Path.combine(
+        PathOperation.difference,
+        _spoilerPath,
+        Path()..addOval(_spotRect),
+      );
+      return _cachedMaskClipPath = Path.combine(
+        PathOperation.difference,
+        Path()..addRect(Offset.zero & size),
+        hidden,
+      );
+    }
 
     final clippedSpoilerPath = Path.combine(
       PathOperation.intersect,
@@ -332,6 +424,7 @@ class SpoilerController extends ChangeNotifier {
     _fade.initIfNeeded(
       fadeEnabled: config.fadeConfig != null,
       startsEnabled: _isEnabled,
+      duration: _baseFadeDuration,
     );
     _fade.kick();
 
@@ -397,9 +490,11 @@ class SpoilerController extends ChangeNotifier {
       return;
     }
     _isEnabled = true;
+    _attractorPoint = null;
     _invalidateClipCaches();
     _startParticleAnimationIfNeeded();
     if (_config.fadeConfig != null) {
+      _fade.setDuration(_baseFadeDuration);
       _fade.arm();
       _fade.kick();
     }
@@ -410,6 +505,11 @@ class SpoilerController extends ChangeNotifier {
   void disable() {
     _fade.invalidatePending();
     _hasRuntimeToggle = true;
+    // Duration must be set before reverse() — changing it mid-flight does
+    // not affect the running simulation. The dust preset's tap-position
+    // duration applies only to tap-initiated reveals.
+    _fade.setDuration(_pendingTransitionDuration ?? _baseFadeDuration);
+    _pendingTransitionDuration = null;
     // A missing fade controller means the fade never initialized — stop
     // immediately rather than waiting on a reverse that can't run.
     if (_config.fadeConfig == null || !_fade.reverse()) {
@@ -436,9 +536,41 @@ class SpoilerController extends ChangeNotifier {
     // Flip the *destination*, not the flag: while a reveal fade-out is
     // mid-flight (_isEnabled is still true) a tap should bounce the circle
     // back toward masked, not re-run disable().
-    _onEnabledChanged(_fade.isRevealing || !_isEnabled);
+    final revealing = _isEnabled && !_fade.isRevealing;
+    if (revealing && _isDustPreset) {
+      // Tap-initiated reveals get the particle attractor and the
+      // position-dependent duration — programmatic enable()/disable()
+      // keep the plain fade, matching Telegram.
+      _attractorPoint = fadeOffset;
+      _pendingTransitionDuration = _dustRevealDuration();
+    } else {
+      _attractorPoint = null;
+      _pendingTransitionDuration = null;
+    }
+    _onEnabledChanged(!revealing);
 
     return true;
+  }
+
+  /// Telegram's spot animation runs `0.55 + durationAddition` seconds,
+  /// where `durationAddition = -maxFactor * 0.2` (doubled for tall
+  /// regions) and `maxFactor = max(|xF|, |yF|)` with
+  /// `xF = (tapX / width - 0.5) * 2`. Taps near the center sweep the
+  /// farthest, so they get the longest duration.
+  Duration _dustRevealDuration() {
+    final bounds = _spoilerBounds;
+    final base = _baseFadeDuration;
+    if (bounds == Rect.zero || bounds.width <= 0 || bounds.height <= 0) {
+      return base;
+    }
+    final center = _fade.center;
+    final xF = ((center.dx - bounds.left) / bounds.width - 0.5) * 2;
+    final yF = ((center.dy - bounds.top) / bounds.height - 0.5) * 2;
+    final maxFactor = math.max(xF.abs(), yF.abs());
+    final isTall = bounds.height > bounds.width;
+    final ms =
+        base.inMilliseconds - (maxFactor * 200 * (isTall ? 2 : 1)).round();
+    return Duration(milliseconds: ms.clamp(80, base.inMilliseconds));
   }
 
   void setFadeCenter(Offset fadeCenter) {
@@ -486,7 +618,24 @@ class SpoilerController extends ChangeNotifier {
       0.0,
       0.1,
     );
-    _drawerHost.update(dt);
+    _drawerHost.update(dt, attractor: _activeAttractor);
+  }
+
+  /// The live particle attractor — active only for tap-initiated dust
+  /// reveals, matching Telegram where `simpleAttractor` engages on tap.
+  ParticleAttractor? get _activeAttractor {
+    if (!_isDustPreset ||
+        !_fade.isRevealing ||
+        _attractorPoint == null ||
+        _spoilerBounds == Rect.zero) {
+      return null;
+    }
+    return ParticleAttractor(
+      center: _fade.center,
+      // Telegram's attractor radius is the view's max dimension.
+      radius: math.max(_spoilerBounds.width, _spoilerBounds.height),
+      stiffness: 4.0,
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -500,6 +649,7 @@ class SpoilerController extends ChangeNotifier {
     if (_isDisposed) return;
     _hasRuntimeToggle = true;
     _isEnabled = false;
+    _attractorPoint = null;
     _fade.reset();
     _particleCtrl.reset();
     // The controller value restarts at 0 on the next repeat(); without this
@@ -531,6 +681,8 @@ class SpoilerController extends ChangeNotifier {
       spoilerBounds: _spoilerBounds,
       spoilerRects: _spoilerRects,
       config: _config,
+      spotRadius: _isDustPreset ? _spotRadius : 0.0,
+      attractor: _activeAttractor,
     );
     if (context == _drawContext) {
       context = _drawContext!;

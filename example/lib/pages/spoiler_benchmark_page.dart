@@ -26,6 +26,7 @@ class _SpoilerBenchmarkPageState extends State<SpoilerBenchmarkPage>
   double _speed = 0.5;
   double _maxParticleSize = 2.0;
   ParticleRenderBackend _backend = ParticleRenderBackend.atlas;
+  ParticlePreset _preset = ParticlePreset.custom;
   final bool _enableWaves = true;
   final int _maxActiveWaves = 15; // Set high for stress-testing
 
@@ -80,25 +81,31 @@ class _SpoilerBenchmarkPageState extends State<SpoilerBenchmarkPage>
   }
 
   WidgetSpoilerConfig _buildConfig({required bool gestureReveal}) {
+    final isDust = _preset == ParticlePreset.telegramDust;
     return WidgetSpoilerConfig(
       imageFilter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
       maxActiveWaves: _maxActiveWaves,
       isEnabled: true,
       enableGestureReveal: gestureReveal,
-      // ShaderConfig.particles() defaults to the bundled sampler-free
-      // variant in debug builds (iOS debug can't bind runtime-effect
-      // samplers) and particles.frag elsewhere.
+      // ShaderConfig.particles()/dust() default to the bundled
+      // sampler-free variant in debug builds (iOS debug can't bind
+      // runtime-effect samplers) and the sprite variants elsewhere.
       shaderConfig: _backend == ParticleRenderBackend.shader
-          ? ShaderConfig.particles()
+          ? (isDust ? ShaderConfig.dust() : ShaderConfig.particles())
           : null,
-      particleConfig: ParticleConfig(
-        density: _density,
-        speed: _speed,
-        color: Colors.cyanAccent,
-        maxParticleSize: _maxParticleSize,
-        enableWaves: _enableWaves,
-        maxWaveRadius: 100.0,
-      ),
+      particleConfig: isDust
+          ? ParticleConfig.telegramDust(
+              color: Colors.cyanAccent,
+              maxParticleSize: _maxParticleSize,
+            )
+          : ParticleConfig(
+              density: _density,
+              speed: _speed,
+              color: Colors.cyanAccent,
+              maxParticleSize: _maxParticleSize,
+              enableWaves: _enableWaves,
+              maxWaveRadius: 100.0,
+            ),
     );
   }
 
@@ -573,6 +580,35 @@ class _SpoilerBenchmarkPageState extends State<SpoilerBenchmarkPage>
                         color: Colors.white70,
                         fontWeight: FontWeight.bold,
                       ),
+                    ),
+                    const SizedBox(height: 8),
+                    SegmentedButton<ParticlePreset>(
+                      style: SegmentedButton.styleFrom(
+                        selectedBackgroundColor: Colors.cyanAccent.withValues(
+                          alpha: 0.2,
+                        ),
+                        foregroundColor: Colors.white60,
+                        textStyle: const TextStyle(fontSize: 12),
+                      ),
+                      segments: const [
+                        ButtonSegment(
+                          value: ParticlePreset.custom,
+                          label: Text('Custom'),
+                        ),
+                        ButtonSegment(
+                          value: ParticlePreset.telegramDust,
+                          label: Text('TG Dust'),
+                        ),
+                      ],
+                      selected: {_preset},
+                      onSelectionChanged: _suiteRunning
+                          ? null
+                          : (sel) {
+                              setState(() {
+                                _preset = sel.first;
+                                _initializeController();
+                              });
+                            },
                     ),
                     const SizedBox(height: 8),
                     SegmentedButton<ParticleRenderBackend>(

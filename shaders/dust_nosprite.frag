@@ -1,0 +1,213 @@
+#version 460 core
+precision highp float;
+
+#include <flutter/runtime_effect.glsl>
+
+// uniforms coming from Flutter
+uniform vec2 uResolution;
+uniform float uTime;
+uniform vec4 uRect;      // target rect we're rendering into
+uniform float uSeed;     // randomization seed
+uniform vec3 uColor;     // base particle color
+uniform float uDensity;  // specks per px^2 (telegram dust ~0.35)
+uniform float uSize;     // speck diameter in px
+uniform float uSpeed;    // max drift speed px/s
+
+// Revealed-spot uniforms — for the dust preset uFadeCenter/uFadeRadius
+// describe the expanding spotlight (tap-first reveal), not the covered
+// circle used by the other particle shaders.
+uniform vec2 uFadeCenter;
+uniform float uFadeRadius;
+uniform float uIsFading;
+uniform float uEdgeThickness;
+uniform float uLifetime;   // speck lifetime in seconds
+uniform float uUseSprite;
+// xy = attractor center, z = strength (0/1), w = radius
+uniform vec4 uAttractor;
+
+out vec4 fragColor;
+
+// ---------- Utils ----------
+
+// simple hash for pseudo-random values per cell
+vec2 hash2(vec2 p) {
+    // works better across mobile GPUs
+    vec3 p3 = fract(vec3(p.x, p.y, p.x) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.xx + p3.yz) * p3.zy);
+}
+
+// CAEmitterCell valueOverLife keys [0,0,1,0,-1] at life-fraction
+// [0, .25, .5, .75, 1] — brightness swells mid-life and dies at the end.
+float dustLifePulse(float progress) {
+    if (progress < 0.25) return 0.0;
+    if (progress < 0.5) return (progress - 0.25) * 4.0;
+    if (progress < 0.75) return (0.75 - progress) * 4.0;
+    return -(progress - 0.75) * 4.0;
+}
+
+// Revealed-spot coverage profile — matches the mask gradient stops
+// [0, 0.7, 0.95, 1.0]: fully revealed inside 70% of the radius,
+// feathered to zero by 95%.
+float spotAlpha(float t) {
+    if (t <= 0.7) return 1.0;
+    if (t >= 0.95) return 0.0;
+    return (0.95 - t) / 0.25;
+}
+
+// Folds a drift coordinate into [-range, range] with a triangle wave —
+// the ballistic heading is preserved but the position stays inside the
+// ±1-cell discovery window (a stateless shader cannot track particles
+// that drift ~20px/s away from their spawn cell).
+float foldAxis(float d, float range) {
+    float period = range * 4.0;
+    float m = mod(d + range, period);
+    return m < range * 2.0 ? m - range : range * 3.0 - m;
+}
+
+void main() {
+    // pixel coordinate in screen space
+    vec2 fragCoord = FlutterFragCoord().xy;
+
+    // convert to local coordinates inside provided rect
+    vec2 localFragCoord = fragCoord - uRect.xy;
+
+    // hard clip — exactly like Canvas clipRect
+    if(localFragCoord.x < 0.0 || localFragCoord.y < 0.0 ||
+        localFragCoord.x > uRect.z || localFragCoord.y > uRect.w) {
+        fragColor = vec4(0.0);
+        return;
+    }
+
+    float baseRadiusPx = max(uSize * 0.5, 0.5);
+    float boundaryFadePx = max(baseRadiusPx * 3.0, max(uEdgeThickness, 1.0));
+    float density = max(uDensity, 0.0001);
+    float lifetime = max(uLifetime, 0.05);
+
+    // One speck per cell; the alpha pulse keeps ~half of each cycle
+    // dim, so emitter density runs ~1.6x the visible target.
+    const float kEmitterBoost = 1.6;
+    float cellSpacing = inversesqrt(density * kEmitterBoost);
+
+    // find which cell this fragment belongs to
+    vec2 cellCoord = localFragCoord / cellSpacing;
+    vec2 gridID = floor(cellCoord);
+
+    // Fade/spot setup — spot center/radius are already in canvas space
+    vec2 fadeCenterLocal = uFadeCenter - uRect.xy;
+    bool fading = (uIsFading > 0.5) && (uFadeRadius > 0.0001);
+    vec2 rectSize = uRect.zw;
+
+    // accumulators for src-over blend model
+    vec3 colorAccum = vec3(0.0);
+    float alphaAccum = 0.0;
+
+    // sample 3x3 neighbor cells — each may contribute one speck
+    for(int y = -1; y <= 1; y++) {
+        for(int x = -1; x <= 1; x++) {
+
+            vec2 neighbor = vec2(float(x), float(y));
+            vec2 cellID = gridID + neighbor;
+
+            // random values per cell (stable across frames)
+            vec2 rndPhase = hash2(cellID + vec2(uSeed));
+
+            // fixed ballistic heading + speed drawn per speck-life
+            vec2 dirSeed = hash2(cellID + uSeed + 13.37) * 2.0 - 1.0;
+            float dirInvLen = inversesqrt(max(dot(dirSeed, dirSeed), 0.0001));
+            vec2 vel = dirSeed * dirInvLen;
+            float speed = hash2(cellID + uSeed + 91.7).x * uSpeed;
+
+            // --- life cycle: staggered phase, fixed lifetime cycles ---
+            float phaseSec = rndPhase.y * lifetime;
+            float tShifted = uTime + phaseSec;
+            float cycleIdx = floor(tShifted / lifetime);
+            float timeInCycle = tShifted - cycleIdx * lifetime;
+            float progress = timeInCycle / lifetime;
+
+            // respawn position inside this cell each cycle
+            vec2 rndPos = hash2(cellID + vec2(uSeed) + cycleIdx * 17.13);
+            vec2 basePosPx = (cellID + rndPos) * cellSpacing;
+
+            // ballistic drift — heading fixed, position confined to ~±1
+            // cell by a triangle fold (see foldAxis)
+            vec2 drift = vel * speed * timeInCycle;
+            float range = cellSpacing;
+            vec2 confined = vec2(
+                foldAxis(drift.x, range),
+                foldAxis(drift.y, range));
+            vec2 particlePosPx = basePosPx + confined;
+
+            // attractor — positional implosion approximation: pull the
+            // speck toward the tap inside the radius window
+            if (uAttractor.z > 0.001 && uAttractor.w > 0.0001) {
+                vec2 attrLocal = uAttractor.xy - uRect.xy;
+                vec2 toAttr = attrLocal - particlePosPx;
+                float adist = length(toAttr);
+                if (adist < uAttractor.w && adist > 0.0001) {
+                    float aw = 1.0 - adist / uAttractor.w;
+                    float shaped = aw * aw * (3.0 - 2.0 * aw);
+                    particlePosPx += toAttr * (uAttractor.z * shaped * 0.35);
+                }
+            }
+
+            // alpha = per-speck jitter + life pulse, feathered out inside
+            // the revealed spot
+            float jitter = 0.6 + 0.4 * hash2(cellID + uSeed + 555.5).x;
+            float alphaLife = clamp(
+                jitter + dustLifePulse(progress), 0.0, 1.0);
+            if (fading) {
+                float t = length(particlePosPx - fadeCenterLocal) /
+                    uFadeRadius;
+                alphaLife *= 1.0 - spotAlpha(t);
+            }
+            if (alphaLife <= 0.0001) {
+                continue;
+            }
+
+            // boundary fade — specks soften at the rect edge
+            float edgeDist = min(
+                min(particlePosPx.x, particlePosPx.y),
+                min(rectSize.x - particlePosPx.x, rectSize.y - particlePosPx.y));
+            float edgeFade = smoothstep(0.0, boundaryFadePx, edgeDist);
+            float edgeClamp = clamp(
+                edgeDist / max(baseRadiusPx, 0.0001), 0.0, 1.0);
+            float particleRadiusPx = baseRadiusPx * edgeFade * edgeClamp;
+            if (particleRadiusPx <= 0.0001) {
+                continue;
+            }
+
+            // grain intensity — procedural grain (no sampler variant)
+            vec2 diffPx = localFragCoord - particlePosPx;
+            vec2 p = diffPx / max(particleRadiusPx, 0.0001);
+            float distPx = (length(p) - 1.0) * particleRadiusPx;
+
+            float aaPx = max(0.5, particleRadiusPx * 0.5);
+            float disc = 1.0 - smoothstep(0.0, aaPx, distPx);
+
+            // hashed noise cells inside the speck → grainy silhouette
+            float grain = hash2(
+                floor(diffPx * 2.0) + cellID * 3.7 + vec2(uSeed)).x;
+            float intensity = disc * (0.35 + 0.65 * grain);
+
+            float candidateAlpha = intensity * alphaLife;
+
+            // classic src-over alpha blending
+            colorAccum = colorAccum + uColor * candidateAlpha *
+                (1.0 - alphaAccum);
+            alphaAccum = alphaAccum + candidateAlpha * (1.0 - alphaAccum);
+        }
+    }
+
+    float alpha = clamp(alphaAccum, 0.0, 1.0);
+
+    // prevent compiler dropping uniforms
+    float resSum = uResolution.x + uResolution.y + uUseSprite * 0.0 +
+        uAttractor.w * 0.0;
+    float resMultiplier = step(0.0, resSum);
+
+    alpha *= resMultiplier;
+    colorAccum *= resMultiplier;
+
+    fragColor = vec4(colorAccum, alpha);
+}

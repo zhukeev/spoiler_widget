@@ -33,6 +33,36 @@ class ParticlePathPreset {
     areaFactor: 0.239,
   );
 
+  /// Irregular grainy blob used by [ParticlePreset.telegramDust] on the
+  /// vector backend — an uneven 8-point outline approximating Telegram's
+  /// noise-texture speckle silhouette.
+  static final ParticlePathPreset speckle = ParticlePathPreset(
+    path: _buildSpecklePath(),
+    areaFactor: 0.55,
+  );
+
+  static Path _buildSpecklePath() {
+    // Deterministic jittered ring — lumpy, off-center speck rather than a
+    // symmetric star, so dense fields read as grain instead of confetti.
+    const points = 9;
+    const radii = [0.95, 0.55, 0.85, 0.45, 0.9, 0.6, 0.8, 0.5, 0.75];
+    const angles = [-1.45, -0.95, -0.5, 0.05, 0.55, 1.05, 1.6, 2.2, 2.75];
+    final path = Path();
+    for (var i = 0; i < points; i++) {
+      final r = radii[i % radii.length];
+      final a = angles[i % angles.length];
+      final dx = math.cos(a) * r;
+      final dy = math.sin(a) * r;
+      if (i == 0) {
+        path.moveTo(dx, dy);
+      } else {
+        path.lineTo(dx, dy);
+      }
+    }
+    path.close();
+    return path;
+  }
+
   /// Builds a star path for custom presets.
   static Path buildStarPath(
     Offset center,
