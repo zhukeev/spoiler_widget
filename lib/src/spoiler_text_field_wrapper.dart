@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:spoiler_widget/src/models/spoiler_configs.dart';
@@ -39,6 +40,7 @@ class SpoilerTextFieldWrapper extends StatefulWidget {
     required this.builder,
     required this.config,
     required this.controller,
+    this.extraControllers = const [],
     this.spoilerLabelBuilder,
     this.unspoilerLabelBuilder,
     this.onRangesChanged,
@@ -50,6 +52,19 @@ class SpoilerTextFieldWrapper extends StatefulWidget {
   /// The field's [SpoilerEditingController] — must be the same instance the
   /// inner editable uses, so the mask tracks edits and hides masked spans.
   final SpoilerEditingController controller;
+
+  /// Extra [SpoilerEditingController]s for subtrees containing several
+  /// fields. Pairing is positional, matching `RenderEditable` order in the
+  /// subtree: [controller] masks the first editable, `extraControllers[0]`
+  /// the second, and so on — each mask uses its own field's local offsets.
+  ///
+  /// All controllers share this wrapper's single spoiler: enable/reveal is
+  /// one state across the whole region (a tap-reveal or fade acts on every
+  /// field's mask at once, and every controller's `isRevealed` follows it).
+  /// Only the primary field gets this wrapper's menu items — wire each
+  /// extra field's `contextMenuBuilder` yourself with that controller's
+  /// [SpoilerEditingController.spoilerMenuItems].
+  final List<SpoilerEditingController> extraControllers;
 
   /// Optional label builder for the "Spoiler" context menu item.
   final String Function()? spoilerLabelBuilder;
@@ -84,17 +99,32 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
   @visibleForTesting
   SpoilerController get spoilerController => _spoilerController;
 
-  /// The mask the last rebuild reported — dedupes controller notifications
-  /// (which also fire for plain text edits and [isRevealed] flips).
-  SpoilerRangeSet _seenMask = const SpoilerRangeSet.empty();
+  /// The mask the last rebuild reported per bound controller — dedupes
+  /// controller notifications (which also fire for plain text edits and
+  /// [isRevealed] flips).
+  final Map<SpoilerEditingController, SpoilerRangeSet> _seenMasks = {};
+
+  void _bindController(SpoilerEditingController controller) {
+    _seenMasks[controller] = controller.mask;
+    controller
+      ..attachSpoiler(_spoilerController)
+      ..addListener(_onControllerChanged);
+  }
+
+  void _unbindController(SpoilerEditingController controller) {
+    _seenMasks.remove(controller);
+    controller
+      ..detachSpoiler(_spoilerController)
+      ..removeListener(_onControllerChanged);
+  }
 
   @override
   void initState() {
     super.initState();
-    _seenMask = widget.controller.mask;
-    widget.controller
-      ..attachSpoiler(_spoilerController)
-      ..addListener(_onControllerChanged);
+    _bindController(widget.controller);
+    for (final controller in widget.extraControllers) {
+      _bindController(controller);
+    }
   }
 
   @override
@@ -107,24 +137,40 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
       _spoilerController.updateConfiguration(widget.config);
     }
     if (!identical(oldWidget.controller, widget.controller)) {
-      oldWidget.controller
-        ..detachSpoiler(_spoilerController)
-        ..removeListener(_onControllerChanged);
-      _seenMask = widget.controller.mask;
-      widget.controller
-        ..attachSpoiler(_spoilerController)
-        ..addListener(_onControllerChanged);
+      _unbindController(oldWidget.controller);
+      _bindController(widget.controller);
+    }
+    if (!listEquals(oldWidget.extraControllers, widget.extraControllers)) {
+      for (final controller in oldWidget.extraControllers) {
+        if (!widget.extraControllers.contains(controller)) {
+          _unbindController(controller);
+        }
+      }
+      for (final controller in widget.extraControllers) {
+        if (!oldWidget.extraControllers.contains(controller)) {
+          _bindController(controller);
+        }
+      }
     }
   }
 
-  /// The controller notifies on every text edit and reveal-state flip —
-  /// only rebuild (and report) when the mask itself changed.
+  /// Controllers notify on every text edit and reveal-state flip —
+  /// only rebuild (and report) when a mask itself changed.
   void _onControllerChanged() {
-    final next = widget.controller.mask;
-    if (next == _seenMask) return;
-    _seenMask = next;
+    var primaryChanged = false;
+    var anyChanged = false;
+    for (final entry in _seenMasks.entries) {
+      final next = entry.key.mask;
+      if (next == entry.value) continue;
+      _seenMasks[entry.key] = next;
+      anyChanged = true;
+      if (identical(entry.key, widget.controller)) primaryChanged = true;
+    }
+    if (!anyChanged) return;
     setState(() {});
-    widget.onRangesChanged?.call(next);
+    if (primaryChanged) {
+      widget.onRangesChanged?.call(_seenMasks[widget.controller]!);
+    }
   }
 
   EditableTextContextMenuBuilder _buildContextMenu() {
@@ -152,7 +198,10 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
   Duration _pressTime = Duration.zero;
 
   void _onPointerDown(PointerDownEvent event) {
-    if (widget.controller.mask.isEmpty) return;
+    final anyMask =
+        widget.controller.mask.isNotEmpty ||
+        widget.extraControllers.any((c) => c.mask.isNotEmpty);
+    if (!anyMask) return;
     _pressPosition = event.localPosition;
     _pressTime = event.timeStamp;
   }
@@ -182,9 +231,10 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
 
   @override
   void dispose() {
-    widget.controller
-      ..detachSpoiler(_spoilerController)
-      ..removeListener(_onControllerChanged);
+    _unbindController(widget.controller);
+    for (final controller in widget.extraControllers) {
+      _unbindController(controller);
+    }
     _spoilerController.dispose();
     super.dispose();
   }
@@ -197,10 +247,23 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
       child: child,
       builder: (context, _) {
         final mask = widget.controller.mask;
+        // Multi-field mode: each controller's mask keys to its editable's
+        // position — textRanges becomes paragraph-only, so nothing covers
+        // paragraphs in a pure-field subtree.
+        final editableMasks = widget.extraControllers.isEmpty
+            ? null
+            : <SpoilerRangeSet>[
+                mask,
+                for (final controller in widget.extraControllers)
+                  controller.mask,
+              ];
         final spoiler = buildSpoilerCore(
           controller: _spoilerController,
           config: widget.config,
-          textRanges: mask.coversAll ? null : mask.ranges,
+          textRanges: editableMasks != null
+              ? const <TextRange>[]
+              : (mask.coversAll ? null : mask.ranges),
+          editableMasks: editableMasks,
           child: child,
         );
 

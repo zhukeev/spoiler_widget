@@ -775,4 +775,93 @@ void main() {
     expect(spoiler.isFading, isFalse);
     expect(controller.isRevealed, isFalse);
   });
+
+  testWidgets('extraControllers key masks to their own editables', (
+    tester,
+  ) async {
+    final c1 = SpoilerEditingController(text: 'hello one')
+      ..mask = SpoilerRangeSet([const TextRange(start: 0, end: 5)]);
+    final c2 = SpoilerEditingController(text: 'world two')
+      ..mask = SpoilerRangeSet([const TextRange(start: 0, end: 5)]);
+    final f1 = FocusNode();
+    final f2 = FocusNode();
+    addTearDown(c1.dispose);
+    addTearDown(c2.dispose);
+    addTearDown(f1.dispose);
+    addTearDown(f2.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SpoilerTextFieldWrapper(
+            config: SpoilerConfig(
+              isEnabled: true,
+              enableGestureReveal: true,
+              enableFadeAnimation: false,
+              particleConfig: const ParticleConfig(
+                density: 0.1,
+                speed: 0.0,
+                color: Colors.white,
+                maxParticleSize: 1.0,
+              ),
+            ),
+            controller: c1,
+            extraControllers: [c2],
+            builder: (context, contextMenuBuilder) => Column(
+              children: [
+                TextField(
+                  controller: c1,
+                  focusNode: f1,
+                  contextMenuBuilder: contextMenuBuilder,
+                ),
+                TextField(controller: c2, focusNode: f2),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    final state = tester.state<State<SpoilerTextFieldWrapper>>(
+      find.byType(SpoilerTextFieldWrapper),
+    );
+    final spoiler = (state as dynamic).spoilerController as SpoilerController;
+
+    // The mask spans both fields — bounds reach into the second field's
+    // vertical extent, which running-offset ranges could never express
+    // without offset arithmetic.
+    final wrapperTop = tester.getTopLeft(find.byType(SpoilerTextFieldWrapper));
+    final field2Top = tester.getTopLeft(find.byType(TextField).at(1));
+    final field2LocalTop = field2Top.dy - wrapperTop.dy;
+    expect(spoiler.spoilerBounds.top, lessThan(field2LocalTop));
+    expect(spoiler.spoilerBounds.bottom, greaterThan(field2LocalTop));
+    expect(c1.isRevealed, isFalse);
+    expect(c2.isRevealed, isFalse);
+
+    // Tap inside the second field's masked glyphs — one shared reveal
+    // state flips both controllers.
+    final editable2 = tester
+        .state<EditableTextState>(find.byType(EditableText).at(1))
+        .renderEditable;
+    final maskBox = editable2
+        .getBoxesForSelection(
+          const TextSelection(baseOffset: 0, extentOffset: 5),
+        )
+        .first;
+    await tester.tapAt(editable2.localToGlobal(maskBox.toRect().center));
+    await tester.pump();
+
+    expect(spoiler.isEnabled, isFalse);
+    expect(c1.isRevealed, isTrue);
+    expect(c2.isRevealed, isTrue);
+
+    // Clearing the extra controller's mask shrinks coverage back to the
+    // first field — its rebuild path is wired the same as the primary's.
+    c2.mask = const SpoilerRangeSet.empty();
+    await tester.pump();
+    await tester.pump();
+    expect(spoiler.spoilerBounds.bottom, lessThanOrEqualTo(field2LocalTop));
+  });
 }

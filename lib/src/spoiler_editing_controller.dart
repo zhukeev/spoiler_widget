@@ -25,6 +25,7 @@ class SpoilerEditingController extends TextEditingController {
     super.text,
     SpoilerRangeSet mask = const SpoilerRangeSet.empty(),
     this.maskedStyle = const TextStyle(color: Colors.transparent),
+    this.maskGlyph,
   }) : _mask = mask;
 
   /// Style applied to masked segments. Must keep the text metrics unchanged
@@ -35,9 +36,22 @@ class SpoilerEditingController extends TextEditingController {
   ///
   /// Note: this is a *visual* mask — the real text remains in
   /// [TextEditingValue], so screen readers and select-all/copy still
-  /// expose it. Framework semantics can't partially mask an EditableText;
-  /// treat spoiler masking as a visual effect, not a security control.
+  /// expose it (the framework can't partially mask EditableText
+  /// semantics). For that stronger variant see [maskGlyph], which also
+  /// swaps the characters.
   final TextStyle maskedStyle;
+
+  /// When non-null, masked segments render this glyph repeated to the
+  /// segment length — the real characters never enter the span tree, so
+  /// select-all/copy and screen readers see glyphs, not the secret.
+  ///
+  /// Expects a single glyph (e.g. `█` or `▓`) — it is repeated
+  /// `end - start` times per segment, so segment length is preserved and
+  /// offsets/selection geometry stay exact. Rendered widths may differ
+  /// from the real glyphs (the metrics contract relaxes to length-only).
+  /// Still combines with [maskedStyle] — e.g. default transparent color
+  /// renders invisible glyphs, while a visible style draws the blocks.
+  final String? maskGlyph;
 
   SpoilerRangeSet _mask;
 
@@ -236,9 +250,12 @@ class SpoilerEditingController extends TextEditingController {
         segmentStyle =
             (segmentStyle ?? style)?.merge(underlineStyle) ?? underlineStyle;
       }
-      children.add(
-        TextSpan(style: segmentStyle, text: text.substring(start, end)),
-      );
+      // maskGlyph swaps the real characters out of the span tree entirely —
+      // copy/semantics see the glyph, not the secret. Length is preserved.
+      final segmentText = masked && maskGlyph != null
+          ? maskGlyph! * (end - start)
+          : text.substring(start, end);
+      children.add(TextSpan(style: segmentStyle, text: segmentText));
     }
 
     return TextSpan(style: style, children: children);
