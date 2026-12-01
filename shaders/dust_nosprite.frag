@@ -40,10 +40,10 @@ vec2 hash2(vec2 p) {
 // CAEmitterCell valueOverLife keys [0,0,1,0,-1] at life-fraction
 // [0, .25, .5, .75, 1] — brightness swells mid-life and dies at the end.
 float dustLifePulse(float progress) {
-    if (progress < 0.25) return 0.0;
-    if (progress < 0.5) return (progress - 0.25) * 4.0;
-    if (progress < 0.75) return (0.75 - progress) * 4.0;
-    return -(progress - 0.75) * 4.0;
+    // CAEmitter "additive" valueOverLife [0,0,1,0,-1] on base alpha 1.0:
+    // persistent brightness for the first 75% of life, then a linear
+    // fade-out over the final quarter.
+    return clamp((1.0 - progress) / 0.25, 0.0, 1.0);
 }
 
 // Revealed-spot coverage profile — matches the mask gradient stops
@@ -86,7 +86,7 @@ void main() {
 
     // One speck per cell; the alpha pulse keeps ~half of each cycle
     // dim, so emitter density runs ~1.6x the visible target.
-    const float kEmitterBoost = 1.6;
+    const float kEmitterBoost = 1.15;
     float cellSpacing = inversesqrt(density * kEmitterBoost);
 
     // find which cell this fragment belongs to
@@ -153,9 +153,9 @@ void main() {
 
             // alpha = per-speck jitter + life pulse, feathered out inside
             // the revealed spot
-            float jitter = 0.6 + 0.4 * hash2(cellID + uSeed + 555.5).x;
+            float jitter = 0.55 + 0.45 * hash2(cellID + uSeed + 555.5).x;
             float alphaLife = clamp(
-                jitter + dustLifePulse(progress), 0.0, 1.0);
+                jitter * max(dustLifePulse(progress), 0.0), 0.0, 1.0);
             if (fading) {
                 float t = length(particlePosPx - fadeCenterLocal) /
                     uFadeRadius;
@@ -188,7 +188,7 @@ void main() {
             // hashed noise cells inside the speck → grainy silhouette
             float grain = hash2(
                 floor(diffPx * 2.0) + cellID * 3.7 + vec2(uSeed)).x;
-            float intensity = disc * (0.35 + 0.65 * grain);
+            float intensity = disc * (0.85 + 0.15 * grain);
 
             float candidateAlpha = intensity * alphaLife;
 

@@ -17,8 +17,8 @@ void main() {
         maxParticleSize: 2.5,
       );
       expect(config.preset, ParticlePreset.telegramDust);
-      expect(config.dustDensity, 0.35);
-      expect(config.dustMaxSpeed, 20.0);
+      expect(config.dustDensity, 0.05);
+      expect(config.dustMaxSpeed, 10.0);
       expect(config.dustLifetime, 1.0);
       expect(config.density, 0.0);
       expect(config.speed, 0.0);
@@ -119,8 +119,8 @@ void main() {
         paths: [Path()..addRect(const Rect.fromLTWH(0, 0, 100, 100))],
         config: dustConfig(),
       );
-      // 100*100 px² × 0.35 specks/px² = 3500
-      expect(drawer.particles.length, 3500);
+      // 100*100 px² × 0.05 specks/px² = 500
+      expect(drawer.particles.length, 500);
     });
 
     test('ballistic update keeps headings fixed; attractor bends them', () {

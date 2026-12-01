@@ -96,8 +96,8 @@ class ParticleConfig {
     this.maxWaveRadius = 0.0,
     this.maxWaveCount = 3,
     this.preset = ParticlePreset.custom,
-    this.dustDensity = 0.35,
-    this.dustMaxSpeed = 20.0,
+    this.dustDensity = 0.05,
+    this.dustMaxSpeed = 10.0,
     this.dustLifetime = 1.0,
   });
 
@@ -117,9 +117,9 @@ class ParticleConfig {
   /// still sets the speck diameter and [color] the tint.
   factory ParticleConfig.telegramDust({
     Color color = Colors.white,
-    double maxParticleSize = 1.6,
-    double dustDensity = 0.35,
-    double dustMaxSpeed = 20.0,
+    double maxParticleSize = 1.2,
+    double dustDensity = 0.05,
+    double dustMaxSpeed = 10.0,
     double dustLifetime = 1.0,
   }) => ParticleConfig(
     density: 0.0,

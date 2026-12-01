@@ -38,7 +38,7 @@ class _SpoilerDustPageState extends State<SpoilerDustPage> {
   }
 
   ParticleConfig get _particleConfig =>
-      ParticleConfig.telegramDust(color: Colors.white, maxParticleSize: 1.6);
+      ParticleConfig.telegramDust(color: Colors.white);
 
   ShaderConfig? get _shaderConfig =>
       _backend == ParticleRenderBackend.shader ? ShaderConfig.dust() : null;

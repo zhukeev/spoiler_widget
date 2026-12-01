@@ -42,10 +42,10 @@ class ParticlePathPreset {
   );
 
   static Path _buildSpecklePath() {
-    // Deterministic jittered ring — lumpy, off-center speck rather than a
-    // symmetric star, so dense fields read as grain instead of confetti.
+    // Near-round blob with mild radius jitter — reads as a dust mote,
+    // not a spiky star, while avoiding a mechanically perfect circle.
     const points = 9;
-    const radii = [0.95, 0.55, 0.85, 0.45, 0.9, 0.6, 0.8, 0.5, 0.75];
+    const radii = [0.95, 0.88, 0.97, 0.85, 0.93, 0.9, 0.98, 0.87, 0.92];
     const angles = [-1.45, -0.95, -0.5, 0.05, 0.55, 1.05, 1.6, 2.2, 2.75];
     final path = Path();
     for (var i = 0; i < points; i++) {

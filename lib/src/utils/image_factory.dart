@@ -197,11 +197,22 @@ class SpeckleImageFactory {
     final paint = ui.Paint();
     for (var y = 0; y < grain; y++) {
       for (var x = 0; x < grain; x++) {
-        // Hard per-texel alpha — the grain cells stay crisp when the
-        // sprite is minified onto a ~2px speck.
-        final alpha = 0.15 + random.nextDouble() * 0.85;
+        // Round soft-edged dot: normalized texel radius drives a radial
+        // alpha falloff (solid core ~45%, feathered rim), with only a
+        // subtle brightness noise so dense fields read as dust rather
+        // than a checkerboard.
+        final nx = ((x + 0.5) / grain) * 2.0 - 1.0;
+        final ny = ((y + 0.5) / grain) * 2.0 - 1.0;
+        final dist = math.sqrt(nx * nx + ny * ny);
+        const coreEnd = 0.45;
+        const rimEnd = 0.95;
+        if (dist >= rimEnd) continue;
+        final profile = dist <= coreEnd
+            ? 1.0
+            : 1.0 - (dist - coreEnd) / (rimEnd - coreEnd);
+        final noise = 0.85 + random.nextDouble() * 0.15;
         paint.color = ui.Color.from(
-          alpha: alpha,
+          alpha: profile * noise,
           red: 1.0,
           green: 1.0,
           blue: 1.0,

@@ -431,20 +431,23 @@ double _spotAlpha(double t) {
 }
 
 /// Piecewise-linear alpha pulse over normalized particle age, matching
-/// CAEmitterCell's additive `valueOverLife` keys [0,0,1,0,-1] at
+/// CAEmitterCell's `valueOverLife` keys [0,0,1,0,-1] at
 /// [0, .25, .5, .75, 1] — brightness swells mid-life and dies at the end.
+/// Negative values clamp to invisible; only the (0.25, 0.75) window shows.
 double _dustLifePulse(double progress) {
-  if (progress < 0.25) return 0.0;
-  if (progress < 0.5) return (progress - 0.25) * 4.0;
-  if (progress < 0.75) return (0.75 - progress) * 4.0;
-  return -(progress - 0.75) * 4.0;
+  // CAEmitter "additive" valueOverLife [0,0,1,0,-1] on a base alpha of 1.0:
+  // persistent brightness for the first 75% of life, then a linear fade-out
+  // over the final quarter. Specks do not blink in/out — they are born
+  // bright, hold, and fade at end of life.
+  return ((1.0 - progress) / 0.25).clamp(0.0, 1.0);
 }
 
-/// Deterministic per-particle alpha jitter in [0.6, 1.0] — approximates
-/// CAEmitterCell's `alphaRange = 1.0` randomization without storing state.
+/// Deterministic per-particle brightness multiplier in [0.55, 1.0] —
+/// approximates CAEmitterCell's `alphaRange` randomization without storing
+/// state. Multiplies the life fade so individual specks vary in brightness.
 double _dustAlphaJitter(int id) {
   final x = sin(id * 12.9898) * 43758.5453;
-  return 0.6 + 0.4 * (x - x.floorToDouble());
+  return 0.55 + 0.45 * (x - x.floorToDouble());
 }
 
 abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
@@ -746,8 +749,9 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
 
     final progress = (1.0 - particle.life).clamp(0.0, 1.0);
     final alpha =
-        (particle.color.a * _dustAlphaJitter(particle.id) +
-                _dustLifePulse(progress))
+        (particle.color.a *
+                _dustAlphaJitter(particle.id) *
+                _dustLifePulse(progress).clamp(0.0, 1.0))
             .clamp(0.0, 1.0);
 
     var spotFactor = 1.0;
@@ -1038,11 +1042,11 @@ class VerticesSpoilerDrawer extends ParticleSpoilerDrawer {
         continue;
       }
 
-      // Dust specks use a rotated, per-vertex radius-jittered ring so each
-      // grain has an irregular silhouette instead of a smooth disc. The
-      // 1.25 compensates the jitter mean (~0.775) so specks keep size.
+      // Dust specks use a rotated, mildly radius-jittered ring — enough
+      // to avoid a mechanical perfect circle, not enough to break the
+      // round silhouette. 1.08 compensates the jitter mean (~0.925).
       final isDust = _isDust;
-      final radius = particle.size * 0.5 * visual.scale * (isDust ? 1.25 : 1.0);
+      final radius = particle.size * 0.5 * visual.scale * (isDust ? 1.08 : 1.0);
       final centerArgb = _colorToArgb(visual.color);
       // Rim at alpha 0 — gradient center→rim gives the soft disc edge and
       // eliminates blending seams on the fan's internal triangle edges.
@@ -1058,8 +1062,8 @@ class VerticesSpoilerDrawer extends ParticleSpoilerDrawer {
         var p2x = _ring[s + 1].dx;
         var p2y = _ring[s + 1].dy;
         if (isDust) {
-          final j1 = 0.55 + 0.45 * _ringJitter(particle.id, s);
-          final j2 = 0.55 + 0.45 * _ringJitter(particle.id, s + 1);
+          final j1 = 0.85 + 0.15 * _ringJitter(particle.id, s);
+          final j2 = 0.85 + 0.15 * _ringJitter(particle.id, s + 1);
           final r1x = p1x * cosR - p1y * sinR;
           final r1y = p1x * sinR + p1y * cosR;
           final r2x = p2x * cosR - p2y * sinR;
