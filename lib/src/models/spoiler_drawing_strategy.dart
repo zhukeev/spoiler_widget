@@ -630,6 +630,16 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
         continue;
       }
 
+      // Scale the spawn pool to the live count — 1.5× means a pool
+      // position only recycles after ~1.5 average lifetimes of spawns,
+      // so its previous tenant is always dead and no two specks ever
+      // share a spawn point (the fixed 1024-entry pool stacked ~20
+      // specks per position at high densities, reading as clumps).
+      _pointPools[path] = _buildPointPool(
+        path,
+        max(_pointPoolTargetSize, (particleCount * 1.5).ceil()),
+      );
+
       for (int i = 0; i < particleCount; i++) {
         _particles.add(_spawnParticle(path));
       }
@@ -696,10 +706,13 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
   }
 
   List<Offset> _pointPoolFor(Path path) {
-    return _pointPools.putIfAbsent(path, () => _buildPointPool(path));
+    return _pointPools.putIfAbsent(
+      path,
+      () => _buildPointPool(path, _pointPoolTargetSize),
+    );
   }
 
-  List<Offset> _buildPointPool(Path path) {
+  List<Offset> _buildPointPool(Path path, int targetSize) {
     final bounds = path.getBounds();
     final points = <Offset>[];
     // Jittered grid: exactly one sample per cell at a random position
@@ -707,14 +720,21 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
     // specks land adjacent and read as merged lumps, most visibly on
     // large media surfaces. Even cell coverage keeps the field uniform
     // while the per-cell jitter hides the lattice.
+    //
+    // The pool must scale with the live particle count: when particles
+    // outnumber pool positions, several specks share every spawn point,
+    // and drift (~5px per lifetime) never disperses them — the field
+    // reads as permanent knots centered on the lattice. Sizing the pool
+    // beyond the count means a position only recycles after its previous
+    // tenant has died, so specks never stack at all.
     final aspect = bounds.width / max(bounds.height, 0.0001);
-    final cols = max(1, sqrt(_pointPoolTargetSize * aspect).round());
-    final rows = max(1, (_pointPoolTargetSize / cols).round());
+    final cols = max(1, sqrt(targetSize * aspect).round());
+    final rows = max(1, (targetSize / cols).round());
     final cellW = bounds.width / cols;
     final cellH = bounds.height / rows;
     for (var row = 0; row < rows; row++) {
       for (var col = 0; col < cols; col++) {
-        if (points.length >= _pointPoolTargetSize) break;
+        if (points.length >= targetSize) break;
         final candidate = Offset(
           bounds.left + (col + _random.nextDouble()) * cellW,
           bounds.top + (row + _random.nextDouble()) * cellH,
