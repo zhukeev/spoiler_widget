@@ -587,6 +587,11 @@ class SpoilerController extends ChangeNotifier {
   Duration _dustRevealDuration() {
     final bounds = _spoilerBounds;
     final base = _baseFadeDuration;
+    // An explicit duration is an exact override: the position-dependent
+    // scaling below is reference-parity behavior for the *default* sweep,
+    // and silently shrinking a user-chosen duration by up to 400ms makes
+    // edge taps read as instant on large regions.
+    if (_config.fadeConfig?.duration != null) return base;
     if (bounds == Rect.zero || bounds.width <= 0 || bounds.height <= 0) {
       return base;
     }
