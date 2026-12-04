@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_driver/driver_extension.dart';
 import 'pages/bank_page.dart';
+import 'pages/clip_test_page.dart';
+import 'pages/clip_bakeoff_page.dart';
 import 'pages/spoiler_dust_page.dart';
 import 'pages/spoiler_debug_page.dart';
 import 'pages/spoiler_overlay_page.dart';
@@ -13,11 +15,19 @@ const bool _benchAuto =
     String.fromEnvironment('SPOILER_BENCH_AUTO') == 'true' ||
     String.fromEnvironment('SPOILER_BENCH_AUTO') == '1';
 
+// Text-entry emulation swaps the real platform text-input channel for a mock,
+// which makes every TextField ignore the hardware/soft keyboard. It exists
+// only so `flutter_driver enter_text` works; keep it opt-in via
+// --dart-define=SPOILER_TEXT_EMU=true when a driver test actually needs it.
+const bool _textEntryEmulation =
+    String.fromEnvironment('SPOILER_TEXT_EMU') == 'true' ||
+    String.fromEnvironment('SPOILER_TEXT_EMU') == '1';
+
 void main() {
   // Enables `flutter_driver`/VM-service commands (tap, get_text, …) in
   // profile/release mode where `evaluate` is unavailable — needed to drive
   // the benchmark page on a physical device.
-  enableFlutterDriverExtension();
+  enableFlutterDriverExtension(enableTextEntryEmulation: _textEntryEmulation);
   runApp(const MainApp());
 }
 
@@ -32,7 +42,7 @@ class _MainAppState extends State<MainApp> {
   @override
   Widget build(BuildContext context) {
     return const MaterialApp(
-      showPerformanceOverlay: true,
+      showPerformanceOverlay: false,
       // --dart-define=SPOILER_BENCH_AUTO=true boots straight into the
       // benchmark page (profile mode has no `evaluate`, so the suite
       // auto-runs there). Read as String: bool.fromEnvironment only accepts
@@ -50,6 +60,8 @@ class _DemoListPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final demos = <_DemoEntry>[
       _DemoEntry('Bank', () => const BankPage()),
+      _DemoEntry('ClipTest', () => const ClipTestPage()),
+      _DemoEntry('Bakeoff', () => const ClipBakeoffPage()),
       _DemoEntry('SpoilerText', () => const SpoilerTextPage()),
       _DemoEntry('SpoilerTextField', () => const SpoilerTextFieldPage()),
       _DemoEntry('SpoilerTextWrapper', () => const SpoilerTextWrapperPage()),
