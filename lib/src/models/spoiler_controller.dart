@@ -136,6 +136,9 @@ class SpoilerController extends ChangeNotifier {
   @visibleForTesting
   bool get debugAtlasDisabledByPolicy => _drawerHost.atlasDisabledByPolicy;
 
+  @visibleForTesting
+  int get debugRippleCount => _ripples.length;
+
   /// Particle list exposed for consumer drawing/testing.
   @protected
   List<Particle> get particles => _drawerHost.particles;
@@ -210,6 +213,11 @@ class SpoilerController extends ChangeNotifier {
   /// random ripples every few seconds while covered, so the effect is
   /// visible without tapping.
   double _nextAmbientRippleIn = -1.0; // randomized on first tick
+
+  /// Countdowns for scheduled-but-not-yet-fired ripple spawns — the
+  /// rippleCount port: each ambient round scatters this many launches
+  /// across randomized delays instead of firing one immediately.
+  final List<double> _pendingRippleSpawns = [];
 
   /// Randomness for ambient ripple placement. Seeded in debug builds so
   /// golden tests stay deterministic.
@@ -676,12 +684,27 @@ class SpoilerController extends ChangeNotifier {
         _nextAmbientRippleIn -= dt;
         if (_nextAmbientRippleIn <= 0.0) {
           _nextAmbientRippleIn = interval * (0.6 + _random.nextDouble() * 0.8);
-          _spawnRipple(
-            Offset(
-              _spoilerBounds.left + _random.nextDouble() * _spoilerBounds.width,
-              _spoilerBounds.top + _random.nextDouble() * _spoilerBounds.height,
-            ),
-          );
+          // 1.x maxWaveCount port: schedule this round's spawns with
+          // randomized delays spread across it — scattered arrivals
+          // instead of a lockstep burst.
+          final count = _config.particleConfig.rippleCount;
+          for (var i = 0; i < count; i++) {
+            _pendingRippleSpawns.add(_random.nextDouble() * interval);
+          }
+        }
+        for (var i = _pendingRippleSpawns.length - 1; i >= 0; i--) {
+          _pendingRippleSpawns[i] -= dt;
+          if (_pendingRippleSpawns[i] <= 0.0) {
+            _pendingRippleSpawns.removeAt(i);
+            _spawnRipple(
+              Offset(
+                _spoilerBounds.left +
+                    _random.nextDouble() * _spoilerBounds.width,
+                _spoilerBounds.top +
+                    _random.nextDouble() * _spoilerBounds.height,
+              ),
+            );
+          }
         }
       }
     }
@@ -694,7 +717,11 @@ class SpoilerController extends ChangeNotifier {
 
   /// Starts a ripple at [center] unless the concurrency cap is reached.
   void _spawnRipple(Offset center) {
-    if (_ripples.length >= _maxConcurrentRipples) return;
+    // The cap is user-configurable; the shader-slot constant stays as the
+    // documentation of what the shader backend can evaluate.
+    if (_ripples.length >= _config.particleConfig.maxConcurrentRipples) {
+      return;
+    }
     _ripples.add((center, 0.0));
   }
 

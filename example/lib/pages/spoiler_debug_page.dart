@@ -24,6 +24,8 @@ class _SpoilerDebugPageState extends State<SpoilerDebugPage> {
   double _rippleWidth = 14.0;
   double _rippleStrength = 1.0;
   double _rippleInterval = 2.5;
+  double _rippleCount = 1;
+  double _maxConcurrentRipples = 3;
 
   // fade params
   bool _fadeEnabled = true;
@@ -68,6 +70,8 @@ class _SpoilerDebugPageState extends State<SpoilerDebugPage> {
     rippleWidth: _rippleWidth,
     rippleStrength: _rippleStrength,
     rippleInterval: _rippleInterval,
+    rippleCount: _rippleCount.round(),
+    maxConcurrentRipples: _maxConcurrentRipples.round(),
     shapePreset: _shape,
   );
 
@@ -196,6 +200,22 @@ class _SpoilerDebugPageState extends State<SpoilerDebugPage> {
                   3,
                   (v) => _rippleStrength = v,
                   digits: 1,
+                ),
+                _slider(
+                  'wave count/round',
+                  _rippleCount,
+                  1,
+                  8,
+                  (v) => _rippleCount = v,
+                  digits: 0,
+                ),
+                _slider(
+                  'max concurrent',
+                  _maxConcurrentRipples,
+                  0,
+                  8,
+                  (v) => _maxConcurrentRipples = v,
+                  digits: 0,
                 ),
                 _slider(
                   'ripple interval s',

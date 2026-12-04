@@ -38,6 +38,23 @@ class ParticleConfig {
   /// ambient ripples (tap ripples still fire).
   final double rippleInterval;
 
+  /// Shockwaves launched per ambient ripple round — the dust model's
+  /// port of the 1.x `maxWaveCount`. Each round (every [rippleInterval]
+  /// seconds on average) schedules this many spawns with randomized
+  /// delays spread across the round, so waves arrive scattered rather
+  /// than in lockstep. 1 is the single-ripple default; higher values
+  /// thicken wave activity linearly. Spawns still respect
+  /// [maxConcurrentRipples] when their delay elapses.
+  final int rippleCount;
+
+  /// Cap on simultaneous ripple shockwaves — the dust model's equivalent
+  /// of the 1.x wave count. Ambient ripples keep firing on their interval
+  /// but a spawn is skipped while the cap is saturated; tap ripples count
+  /// too, so 0 disables ripples entirely. CPU backends evaluate every
+  /// ripple; the shader has three uniform slots, so values above 3 render
+  /// only the oldest three on that backend.
+  final int maxConcurrentRipples;
+
   /// Particle silhouette. Null keeps the dust default — the irregular
   /// speckle mote every backend approximates. Setting a preset (circle,
   /// star, snowflake or a custom path) routes rendering to shape-capable
@@ -59,6 +76,8 @@ class ParticleConfig {
     this.rippleWidth = 14.0,
     this.rippleStrength = 1.0,
     this.rippleInterval = 2.5,
+    this.rippleCount = 1,
+    this.maxConcurrentRipples = 3,
     this.shapePreset,
   });
 
@@ -75,6 +94,8 @@ class ParticleConfig {
     rippleWidth,
     rippleStrength,
     rippleInterval,
+    rippleCount,
+    maxConcurrentRipples,
     shapePreset,
   );
 
@@ -91,5 +112,7 @@ class ParticleConfig {
           rippleWidth == other.rippleWidth &&
           rippleStrength == other.rippleStrength &&
           rippleInterval == other.rippleInterval &&
+          rippleCount == other.rippleCount &&
+          maxConcurrentRipples == other.maxConcurrentRipples &&
           shapePreset == other.shapePreset;
 }
