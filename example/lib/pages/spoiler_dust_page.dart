@@ -171,6 +171,7 @@ class _SpoilerDustPageState extends State<SpoilerDustPage> {
                 ButtonSegment(value: 1, label: Text('Circle')),
                 ButtonSegment(value: 2, label: Text('Star')),
                 ButtonSegment(value: 3, label: Text('Snowflake')),
+                ButtonSegment(value: 4, label: Text(r'$ dollar')),
               ],
               selected: {
                 _shape == null
@@ -179,7 +180,9 @@ class _SpoilerDustPageState extends State<SpoilerDustPage> {
                     ? 1
                     : _shape == ParticlePathPreset.star
                     ? 2
-                    : 3,
+                    : _shape == ParticlePathPreset.snowflake
+                    ? 3
+                    : 4,
               },
               onSelectionChanged: (sel) => setState(
                 () => _applyShape(switch (sel.first) {

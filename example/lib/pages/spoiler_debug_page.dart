@@ -144,7 +144,9 @@ class _SpoilerDebugPageState extends State<SpoilerDebugPage> {
             child: ListView(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               children: [
+                _section('Render'),
                 _shapeBackendRow(),
+                _section('Emission'),
                 _slider(
                   'density',
                   _density,
@@ -177,6 +179,7 @@ class _SpoilerDebugPageState extends State<SpoilerDebugPage> {
                   (v) => _lifetime = v,
                   digits: 1,
                 ),
+                _section('Waves / shockwaves'),
                 _slider(
                   'ripple speed',
                   _rippleSpeed,
@@ -225,6 +228,7 @@ class _SpoilerDebugPageState extends State<SpoilerDebugPage> {
                   (v) => _rippleInterval = v,
                   digits: 1,
                 ),
+                _section('Fade'),
                 _fadeRow(),
                 if (_fadeEnabled) ...[
                   _slider(
@@ -272,6 +276,7 @@ class _SpoilerDebugPageState extends State<SpoilerDebugPage> {
             ButtonSegment(value: 1, label: Text('Circle')),
             ButtonSegment(value: 2, label: Text('Star')),
             ButtonSegment(value: 3, label: Text('Snow')),
+            ButtonSegment(value: 4, label: Text(r'$')),
           ],
           selected: {
             _shape == null
@@ -280,13 +285,16 @@ class _SpoilerDebugPageState extends State<SpoilerDebugPage> {
                 ? 1
                 : _shape == ParticlePathPreset.star
                 ? 2
-                : 3,
+                : _shape == ParticlePathPreset.snowflake
+                ? 3
+                : 4,
           },
           onSelectionChanged: (sel) => _rebuild(() {
             _shape = switch (sel.first) {
               1 => ParticlePathPreset.circle,
               2 => ParticlePathPreset.star,
               3 => ParticlePathPreset.snowflake,
+              4 => ParticlePathPreset.dollar,
               _ => null,
             };
             if (_shapeMode &&
@@ -351,6 +359,21 @@ class _SpoilerDebugPageState extends State<SpoilerDebugPage> {
       selectedBackgroundColor: accent.withValues(alpha: 0.2),
       selectedForegroundColor: accent,
       textStyle: const TextStyle(fontSize: 11),
+    );
+  }
+
+  Widget _section(String title) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 14, bottom: 2),
+      child: Text(
+        title.toUpperCase(),
+        style: const TextStyle(
+          color: Colors.white38,
+          fontSize: 10,
+          letterSpacing: 1.6,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
     );
   }
 

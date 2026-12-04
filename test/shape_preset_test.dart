@@ -38,6 +38,37 @@ void main() {
     });
   });
 
+  group('dollar preset', () {
+    test('exists with a drawable path and area compensation', () {
+      expect(ParticlePathPreset.dollar.path.getBounds().isEmpty, isFalse);
+      expect(ParticlePathPreset.dollar.areaFactor, lessThan(1.0));
+    });
+
+    test('renders on vector backend without throwing', () {
+      final drawer = VectorSpoilerDrawer();
+      addTearDown(drawer.dispose);
+
+      drawer.initializeParticles(
+        paths: [rectPath()],
+        config: configFor(
+          ParticleConfig(
+            density: 0.005,
+            maxParticleSize: 20.0,
+            shapePreset: ParticlePathPreset.dollar,
+          ),
+        ),
+      );
+      expect(drawer.particles, isNotEmpty);
+
+      final recorder = PictureRecorder();
+      expect(
+        () => drawer.draw(Canvas(recorder), _testContext(drawer)),
+        returnsNormally,
+      );
+      recorder.endRecording();
+    });
+  });
+
   group('backend routing with shapes', () {
     test('atlas stays eligible for shape-capable sizes', () {
       final controller = SpoilerController(vsync: const TestVSync());
