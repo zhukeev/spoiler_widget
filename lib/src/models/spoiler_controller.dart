@@ -240,6 +240,13 @@ class SpoilerController extends ChangeNotifier {
   Path? _cachedChildClipPath;
   Path? _cachedMaskClipPath;
 
+  /// The hidden region itself — cached alongside the mask clip so the
+  /// particle pass can clip to it DIRECTLY. Deriving it in the render
+  /// object as `rect − (rect − hidden)` nests boolean ops, and nested
+  /// boolean output corrupts clip rasterization on Impeller (the
+  /// particles inverted: visible everywhere except the hidden circle).
+  Path? _cachedHiddenRegion;
+
   /// Spotlight descriptor for the dust preset's two-pass soft reveal —
   /// rebuilt alongside the clip caches since it shares their inputs.
   ({Offset center, double radius, Path path})? _cachedRevealSpot;
@@ -259,6 +266,7 @@ class SpoilerController extends ChangeNotifier {
     _clipKeySize = size;
     _cachedChildClipPath = null;
     _cachedMaskClipPath = null;
+    _cachedHiddenRegion = null;
     _cachedRevealSpot = _config.fadeConfig != null
         ? (
             center: _fade.center,
@@ -291,15 +299,24 @@ class SpoilerController extends ChangeNotifier {
     final fade = _config.fadeConfig;
     if (fade != null) {
       // Overlay path: the clip gates where the *effect* (particles +
-      // blur) draws. Dust reveals tap-first, so the effect region is the
-      // spoiler path minus the growing revealed spot. An empty result
-      // must not become "no clip" — the render object maps empty paths
-      // to null (unclipped), which would flash the effect fullscreen.
-      final spot = _spotRect;
+      // blur) draws. 1.0.25 semantics — the effect region IS the hidden
+      // region: spoiler ∩ coverCircle, single-level intersect of
+      // primitive inputs (the rewrite used spoiler − circle(spotRadius)
+      // with spotRadius = maxRadius − fadeRadius — a second radial front
+      // moving opposite to the fade sweep, the "two circles" bug).
+      // An empty result must not become "no clip" — the render object
+      // maps empty paths to null (unclipped), which would flash the
+      // effect fullscreen.
+      final radius = _fade.radius;
+      final covered = radius <= 0.01 && !_fade.isTransitioning && _isEnabled;
+      final coverRegion = covered
+          ? (Path()..addRect(spoilerBounds))
+          : (Path()
+              ..addOval(Rect.fromCircle(center: _fade.center, radius: radius)));
       final effect = Path.combine(
-        PathOperation.difference,
+        PathOperation.intersect,
+        coverRegion,
         _spoilerPath,
-        Path()..addOval(spot),
       );
       return _cachedChildClipPath = effect.computeMetrics().isEmpty
           ? (Path()..addRect(const Rect.fromLTWH(0, 0, 0.01, 0.01)))
@@ -326,13 +343,29 @@ class SpoilerController extends ChangeNotifier {
     if (cached != null) return cached;
 
     if (_config.fadeConfig != null) {
-      // Dust hides `path − spot`: the child is masked everywhere except
-      // the revealed spot growing from the tap — tap-first reveal.
+      // The 1.0.25 construction (the fully-working reference): hidden =
+      // spoiler ∩ coverCircle — a single-level intersect of primitive
+      // inputs — and the child clip is one difference against it. Never
+      // a difference OF a difference: nested boolean outputs corrupt
+      // composited ClipPathLayers on this rasterizer (the investigation
+      // in AGENTS.md). `_fade.radius` grows 0→max while covering and
+      // shrinks max→0 while revealing — the circle IS the still-hidden
+      // region, so the clip edge itself is the reveal front.
+      final radius = _fade.radius;
+      // Radius ≈ 0 outside a transition = the initial covered state
+      // (fade hasn't run yet) — fall back to full coverage. Mid-cover
+      // the small radius correctly means a small hidden circle.
+      final covered = radius <= 0.01 && !_fade.isTransitioning;
+      final coverRegion = covered
+          ? (Path()..addRect(spoilerBounds))
+          : (Path()
+              ..addOval(Rect.fromCircle(center: _fade.center, radius: radius)));
       final hidden = Path.combine(
-        PathOperation.difference,
+        PathOperation.intersect,
+        coverRegion,
         _spoilerPath,
-        Path()..addOval(_spotRect),
       );
+      _cachedHiddenRegion = hidden;
       return _cachedMaskClipPath = Path.combine(
         PathOperation.difference,
         Path()..addRect(Offset.zero & size),
@@ -349,11 +382,24 @@ class SpoilerController extends ChangeNotifier {
       _spoilerPath,
     );
 
+    _cachedHiddenRegion = clippedSpoilerPath;
     return _cachedMaskClipPath = Path.combine(
       PathOperation.difference,
       Path()..addRect(Offset.zero & size),
       clippedSpoilerPath,
     );
+  }
+
+  /// The hidden region for the particle pass — the exact area the child
+  /// clip cuts away, computed with the same single-level construction.
+  /// Null when the spoiler is off or uninitialized (nothing hidden).
+  Path? particleClipPathFor(Size size) {
+    if (!isInitialized || !_isEnabled) return null;
+    // Populates the caches under the current key when stale.
+    createSplashPathMaskClipper(size);
+    final hidden = _cachedHiddenRegion;
+    if (hidden == null) return null;
+    return Path()..addPath(hidden, Offset.zero);
   }
 
   // ---------------------------------------------------------------------------

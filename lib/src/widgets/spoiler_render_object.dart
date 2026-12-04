@@ -24,6 +24,7 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
     this.onPaint,
     this.onAfterPaint,
     this.onClipPath,
+    this.onParticleClipPath,
     this.onRevealSpot,
     this.onInit,
     this.imageFilter,
@@ -37,6 +38,11 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
   final PaintCallback? onPaint;
   final PaintCallback? onAfterPaint;
   final Path Function(Size size)? onClipPath;
+
+  /// Supplies the hidden region DIRECTLY for the particle pass — the
+  /// render object must never derive it as `rect − (rect − hidden)`:
+  /// nested boolean output corrupts clip rasterization on Impeller.
+  final Path? Function(Size size)? onParticleClipPath;
 
   /// When non-null and returning a [RevealSpot], the child paints twice:
   /// once clipped to the surround (outside the spoiler path) and once
@@ -85,6 +91,7 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
       onPaint: onPaint,
       onAfterPaint: onAfterPaint,
       onClipPath: onClipPath,
+      onParticleClipPath: onParticleClipPath,
       onRevealSpot: onRevealSpot,
       onInit: onInit,
       imageFilter: imageFilter,
@@ -104,6 +111,7 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
       ..onPaint = onPaint
       ..onAfterPaint = onAfterPaint
       ..onClipPath = onClipPath
+      ..onParticleClipPath = onParticleClipPath
       ..onRevealSpot = onRevealSpot
       ..onInit = onInit
       ..imageFilter = imageFilter
@@ -129,6 +137,7 @@ class RenderSpoiler extends RenderProxyBox {
     PaintCallback? onPaint,
     PaintCallback? onAfterPaint,
     Path Function(Size size)? onClipPath,
+    Path? Function(Size size)? onParticleClipPath,
     RevealSpot? Function(Size size)? onRevealSpot,
     ValueChanged<List<Rect>>? onInit,
     ui.ImageFilter? imageFilter,
@@ -140,6 +149,7 @@ class RenderSpoiler extends RenderProxyBox {
   }) : _onPaint = onPaint,
        _onAfterPaint = onAfterPaint,
        _onClipPath = onClipPath,
+       _onParticleClipPath = onParticleClipPath,
        _onRevealSpot = onRevealSpot,
        _onInit = onInit,
        _imageFilter = imageFilter,
@@ -177,6 +187,14 @@ class RenderSpoiler extends RenderProxyBox {
   set onClipPath(Path Function(Size size)? value) {
     if (_onClipPath != value) {
       _onClipPath = value;
+      markNeedsPaint();
+    }
+  }
+
+  Path? Function(Size size)? _onParticleClipPath;
+  set onParticleClipPath(Path? Function(Size size)? value) {
+    if (_onParticleClipPath != value) {
+      _onParticleClipPath = value;
       markNeedsPaint();
     }
   }
@@ -355,17 +373,16 @@ class RenderSpoiler extends RenderProxyBox {
 
     paintParticlesIfAny(_onPaint);
 
+    // 1.0.25 architecture: the child is clipped to the SURROUND of the
+    // hidden region (single-level boolean construction in
+    // createSplashPathMaskClipper — see AGENTS.md) — the clip itself is
+    // the sole hiding mechanism and its moving edge IS the reveal.
     if (clipPath != null) {
       context.pushClipPath(needsCompositing, offset, paintBounds, clipPath, (
         c,
         o,
       ) {
-        final spot = _onRevealSpot?.call(size);
-        if (spot == null) {
-          _paintChildWithFilter(c, o);
-        } else {
-          _paintChildWithRevealSpot(c, o, spot);
-        }
+        _paintChildWithFilter(c, o);
       });
     } else {
       _paintChildWithFilter(context, offset);
@@ -509,13 +526,11 @@ class RenderSpoiler extends RenderProxyBox {
       _clipSourceSize = size;
       _normalizedClipPath = _normalizeClipPath(source);
       final normalized = _normalizedClipPath;
-      _particleClipPath = normalized == null
-          ? null
-          : Path.combine(
-              PathOperation.difference,
-              Path()..addRect(Offset.zero & size),
-              normalized,
-            );
+      // The hidden region comes straight from the controller — never
+      // re-inverted here. `rect − (rect − hidden)` nests boolean ops and
+      // inverts/corrupts on Impeller (particles visible everywhere
+      // EXCEPT the hidden circle — the "hole at the tap point").
+      _particleClipPath = _onParticleClipPath?.call(size);
     }
     return _normalizedClipPath;
   }

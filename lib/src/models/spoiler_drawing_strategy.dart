@@ -398,9 +398,9 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
         shaderConfig?.usesSpriteSampler ??
         isSpriteShaderPath(shaderConfig?.customShaderPath);
     final CircleImage? sprite = isParticleShader ? _ensureSprite(config) : null;
-    // The shader consumes the *spot* radius (revealed area) as its
-    // fade radius — context.fadeRadius tracks the covered-circle sweep.
-    final effectiveFadeRadius = context.spotRadius;
+    // 1.0.25 contract: the shader's fade radius is the hidden-circle
+    // sweep — the same radius driving the child clip.
+    final effectiveFadeRadius = context.fadeRadius;
 
     final Rect logicalBounds = spoilerBounds;
 
@@ -837,10 +837,14 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
       }
     }
 
+    // 1.0.25 semantics: the fade circle IS the hidden region — particles
+    // live inside it and vanish outside, exactly matching the child clip
+    // edge. (The rewrite's inverted spotRadius alpha put a second,
+    // opposite radial front on the field.)
     var spotFactor = 1.0;
-    if (context.isFading && context.spotRadius > 0.001) {
-      final t = (context.fadeCenter - particle).distance / context.spotRadius;
-      spotFactor = 1.0 - _spotAlpha(t);
+    if (context.isFading) {
+      final dist = (context.fadeCenter - particle).distance;
+      spotFactor = dist <= context.fadeRadius ? 1.0 : 0.0;
     }
     final finalAlpha = (alpha + rippleBoost).clamp(0.0, 1.0) * spotFactor;
     if (finalAlpha <= 0.001) {
