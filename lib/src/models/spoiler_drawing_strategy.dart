@@ -553,6 +553,11 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
   Color _particleColor = Colors.white;
   double _maxDriftSpeed = 20.0;
   double _lifetime = 1.0;
+  ParticlePathPreset? _shapePreset;
+  ParticleConfig? _particleConfig;
+
+  /// Active silhouette preset — null means the dust-default speckle.
+  ParticlePathPreset? get shapePreset => _shapePreset;
   double _density = 0.35;
   double _rippleSpeed = 320.0;
   double _rippleWidth = 20.0;
@@ -586,6 +591,8 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
     _rippleStrength = particleConfig.rippleStrength;
     _maxDriftSpeed = particleConfig.maxDriftSpeed;
     _lifetime = particleConfig.lifetime;
+    _shapePreset = particleConfig.shapePreset;
+    _particleConfig = particleConfig;
 
     for (final path in paths) {
       final rect = path.getBounds();
@@ -593,8 +600,16 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
       // dust emits a fixed rate per unit area (~0.35 specks/px²
       // at steady state) rather than a coverage fraction — count scales
       // with masked area directly.
+      // Shapes cover less area than a same-diameter circle (star 42%,
+      // snowflake 24%) — compensate the count so visual coverage matches
+      // the dust default. Only explicit presets compensate; the null
+      // default keeps exact speckle density.
+      final preset = _shapePreset;
+      final shapeCompensation = preset == null
+          ? 1.0
+          : 1.0 / (preset.areaFactor ?? 1.0);
       final particleCount = min(
-        (screenArea * _density).round(),
+        (screenArea * _density * shapeCompensation).round(),
         _maxParticlesPerPath,
       );
       if (particleCount <= 0) {
@@ -859,11 +874,39 @@ class AtlasSpoilerDrawer extends ParticleSpoilerDrawer {
     _rectsFilled = true;
   }
 
+  ParticleConfig? _spriteConfig;
+
+  /// Builds the sprite for the active config: the speckle grain texture
+  /// for the dust default, or a supersampled rasterization of the shape
+  /// preset's path. The high-resolution raster keeps edges crisp when the
+  /// sprite is scaled up — `scaleRatio` in [draw] compensates either way.
   CircleImage ensureSprite() {
-    return _circleImage ??= debugSpeckleImageBuilder(
-      diameter: maxParticleSize,
-      rasterDiameter: _rasterDiameter,
-    );
+    final config = _particleConfig;
+    if (_circleImage != null && config != null && _spriteConfig == config) {
+      return _circleImage!;
+    }
+    final preset = shapePreset;
+    if (preset == null) {
+      _circleImage = debugSpeckleImageBuilder(
+        diameter: maxParticleSize,
+        rasterDiameter: _rasterDiameter,
+      );
+    } else {
+      // Draw the shape filling the whole raster — `toImageSync` does
+      // not scale content, so supersampling means drawing big and
+      // letting `scaleRatio` in draw shrink the sprite back to
+      // maxParticleSize. 4× keeps edges crisp at any display size.
+      final rasterDiameter = max(maxParticleSize, 2.0) * 4;
+      _circleImage = CircleImageFactory.create(
+        diameter: rasterDiameter,
+        color: const Color(0xFFFFFFFF),
+        shapePath: preset.path,
+        rasterDiameter: rasterDiameter,
+      );
+    }
+    _spriteConfig = config;
+    _rectsFilled = false;
+    return _circleImage!;
   }
 
   @override
@@ -941,14 +984,16 @@ class VectorSpoilerDrawer extends ParticleSpoilerDrawer {
 
   @override
   void onParticlesInitialized() {
-    _shapeMetrics = fittedPathMetricsFor(ParticlePathPreset.speckle.path);
+    _shapeMetrics = fittedPathMetricsFor(
+      (shapePreset ?? ParticlePathPreset.speckle).path,
+    );
   }
 
   @override
   void draw(Canvas canvas, SpoilerContext context) {
     if (particles.isEmpty) return;
 
-    final shape = ParticlePathPreset.speckle.path;
+    final shape = (shapePreset ?? ParticlePathPreset.speckle).path;
     final shapeMetrics = _shapeMetrics!;
 
     for (final particle in particles) {

@@ -105,7 +105,13 @@ class SpoilerDrawerHost {
 
     // Shader added/removed/changed — allow re-init, fall back to a
     // particle drawer while a (new) shader loads.
-    final nextShaderPath = config.shaderConfig?.customShaderPath;
+    // A shape preset wins over the shader: procedural specks can't take
+    // vector silhouettes, so the shader path is treated as absent while
+    // shape mode is active (and any live shader drawer swaps out through
+    // the usual path-change logic below).
+    final nextShaderPath = config.particleConfig.shapePreset != null
+        ? null
+        : config.shaderConfig?.customShaderPath;
     if (_lastShaderPath != nextShaderPath) {
       _shaderInitAttempted = false;
       if (_drawer is ShaderSpoilerDrawer || nextShaderPath == null) {
@@ -150,7 +156,7 @@ class SpoilerDrawerHost {
 
   /// Starts loading a configured custom shader (once per path change).
   void initShaderIfNeeded() {
-    final path = _config.shaderConfig?.customShaderPath;
+    final path = _shapeMode ? null : _config.shaderConfig?.customShaderPath;
     if (path == null || _shaderInitAttempted) return;
     _shaderInitAttempted = true;
     _loadShader(path);
@@ -169,13 +175,22 @@ class SpoilerDrawerHost {
     }
   }
 
+  /// Shape presets route rendering to shape-capable backends: the
+  /// vertices fans and the procedural shader can't represent vector
+  /// silhouettes, so both are ineligible while a preset is active.
+  bool get _shapeMode => _config.particleConfig.shapePreset != null;
+
   /// Which particle backend should be active: a forced debug selection
   /// wins over the policy, and a real atlas failure falls back to the
   /// same non-atlas backend as the policy.
   ParticleRenderBackend get _selectedBackend {
     // Specks draw as soft octagon discs in one drawVertices call —
-    // measurably cheaper raster than per-particle vector paths.
-    const fallback = ParticleRenderBackend.vertices;
+    // measurably cheaper raster than per-particle vector paths. Shape
+    // presets can't be octagon fans — vector is the only correct
+    // non-atlas fallback while one is active.
+    final fallback = _shapeMode
+        ? ParticleRenderBackend.vector
+        : ParticleRenderBackend.vertices;
     if (_atlasUnavailable) return fallback;
     final forced = debugForcedParticleBackend;
     if (forced != null && forced != ParticleRenderBackend.shader) {

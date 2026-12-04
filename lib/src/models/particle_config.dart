@@ -38,6 +38,17 @@ class ParticleConfig {
   /// ambient ripples (tap ripples still fire).
   final double rippleInterval;
 
+  /// Particle silhouette. Null keeps the dust default — the irregular
+  /// speckle mote every backend approximates. Setting a preset (circle,
+  /// star, snowflake or a custom path) routes rendering to shape-capable
+  /// backends: atlas rasterizes the path into its sprite, vector draws it
+  /// directly; the vertices and shader backends can't represent vector
+  /// shapes and are never selected while a preset is active.
+  ///
+  /// Shapes only read at larger [maxParticleSize] — at the dust-scale
+  /// default (~1.6px) every silhouette is a dot.
+  final ParticlePathPreset? shapePreset;
+
   const ParticleConfig({
     this.density = 0.07,
     this.color = Colors.white,
@@ -48,6 +59,7 @@ class ParticleConfig {
     this.rippleWidth = 14.0,
     this.rippleStrength = 1.0,
     this.rippleInterval = 2.5,
+    this.shapePreset,
   });
 
   factory ParticleConfig.defaultConfig() => const ParticleConfig();
@@ -63,6 +75,7 @@ class ParticleConfig {
     rippleWidth,
     rippleStrength,
     rippleInterval,
+    shapePreset,
   );
 
   @override
@@ -77,5 +90,6 @@ class ParticleConfig {
           rippleSpeed == other.rippleSpeed &&
           rippleWidth == other.rippleWidth &&
           rippleStrength == other.rippleStrength &&
-          rippleInterval == other.rippleInterval;
+          rippleInterval == other.rippleInterval &&
+          shapePreset == other.shapePreset;
 }
