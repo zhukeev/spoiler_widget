@@ -90,7 +90,7 @@ class TextSpoilerConfig extends SpoilerConfig {
     bool? isEnabled,
     bool? enableGestureReveal,
     ParticleConfig? particleConfig,
-    FadeConfig? fadeConfig,
+    Object? fadeConfig = spoilerConfigUnset,
     SpoilerMask? maskConfig,
     ValueChanged<bool>? onSpoilerVisibilityChanged,
     ShaderConfig? shaderConfig,
@@ -103,7 +103,9 @@ class TextSpoilerConfig extends SpoilerConfig {
   }) {
     return TextSpoilerConfig(
       particleConfig: particleConfig ?? this.particleConfig,
-      fadeConfig: fadeConfig ?? this.fadeConfig,
+      fadeConfig: identical(fadeConfig, spoilerConfigUnset)
+          ? this.fadeConfig
+          : fadeConfig as FadeConfig?,
       isEnabled: isEnabled ?? this.isEnabled,
       enableGestureReveal: enableGestureReveal ?? this.enableGestureReveal,
       maskConfig: maskConfig ?? this.maskConfig,

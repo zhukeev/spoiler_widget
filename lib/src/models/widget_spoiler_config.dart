@@ -40,7 +40,7 @@ class WidgetSpoilerConfig extends SpoilerConfig {
     SpoilerMask? maskConfig,
     ValueChanged<bool>? onSpoilerVisibilityChanged,
     ShaderConfig? shaderConfig,
-    FadeConfig? fadeConfig,
+    Object? fadeConfig = spoilerConfigUnset,
     ParticleConfig? particleConfig,
     ImageFilter? imageFilter,
   }) {
@@ -48,7 +48,9 @@ class WidgetSpoilerConfig extends SpoilerConfig {
       imageFilter: imageFilter ?? this.imageFilter,
       shaderConfig: shaderConfig ?? this.shaderConfig,
       particleConfig: particleConfig ?? this.particleConfig,
-      fadeConfig: fadeConfig ?? this.fadeConfig,
+      fadeConfig: identical(fadeConfig, spoilerConfigUnset)
+          ? this.fadeConfig
+          : fadeConfig as FadeConfig?,
       isEnabled: isEnabled ?? this.isEnabled,
       enableGestureReveal: enableGestureReveal ?? this.enableGestureReveal,
       maskConfig: maskConfig ?? this.maskConfig,

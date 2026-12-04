@@ -78,4 +78,43 @@ void main() {
 
     expect(identical(next.imageFilter, config.imageFilter), isFalse);
   });
+  fadeClearingTests();
+}
+
+// Sentinel copyWith semantics — appended regression coverage
+void fadeClearingTests() {
+  group('fade clearing', () {
+    test('copyWith can clear fadeConfig with explicit null', () {
+      final config = SpoilerConfig.defaultConfig();
+      expect(config.fadeConfig, isNotNull);
+
+      final cleared = config.copyWith(fadeConfig: null);
+      expect(cleared.fadeConfig, isNull);
+
+      // omitting keeps the current value
+      final kept = config.copyWith(isEnabled: false);
+      expect(kept.fadeConfig, isNotNull);
+    });
+
+    test('widget config copyWith clears fadeConfig too', () {
+      final config = WidgetSpoilerConfig.defaultConfig();
+      expect(config.copyWith(fadeConfig: null).fadeConfig, isNull);
+      expect(config.copyWith().fadeConfig, isNotNull);
+    });
+
+    test('constructor default is non-null but explicit null wins', () {
+      expect(
+        SpoilerConfig(isEnabled: true, enableGestureReveal: false).fadeConfig,
+        isNotNull,
+      );
+      expect(
+        SpoilerConfig(
+          isEnabled: true,
+          enableGestureReveal: false,
+          fadeConfig: null,
+        ).fadeConfig,
+        isNull,
+      );
+    });
+  });
 }

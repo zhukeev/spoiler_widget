@@ -12,3 +12,10 @@ part 'particle_path_preset.dart';
 part 'shader_config.dart';
 part 'spoiler_config.dart';
 part 'spoiler_mask.dart';
+
+/// Sentinel marking "argument omitted" in copyWith methods — null is a
+/// meaningful value for nullable config fields (a null fadeConfig disables
+/// the fade), so the usual `?? this` pattern can never clear them.
+/// Omitting the parameter keeps the current value; passing null actively
+/// clears it.
+const Object spoilerConfigUnset = Object();

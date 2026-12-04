@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 import 'package:spoiler_widget/spoiler_widget.dart';
 
@@ -99,7 +101,11 @@ class _SpoilerDebugPageState extends State<SpoilerDebugPage> {
               padding: const EdgeInsets.all(16),
               child: SpoilerOverlay(
                 key: ValueKey('preview-$_rebuildGeneration'),
-                config: WidgetSpoilerConfig.defaultConfig().copyWith(
+                // Constructed fresh, not copyWith: only an explicit
+                // constructor null can clear fadeConfig (copyWith treats
+                // null as keep-current).
+                config: WidgetSpoilerConfig(
+                  imageFilter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
                   isEnabled: true,
                   enableGestureReveal: true,
                   particleConfig: _particleConfig,
