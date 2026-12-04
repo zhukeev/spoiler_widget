@@ -201,13 +201,11 @@ class SpoilerController extends ChangeNotifier {
   /// computes a position-dependent reveal duration in [toggle].
   Duration? _pendingTransitionDuration;
 
-  /// Active dust ripple shockwaves as (center, ageSeconds). Up to
-  /// [_maxConcurrentRipples] run at once — the shader has one uniform
-  /// slot per ripple, so the cap is contractual.
+  /// Active dust ripple shockwaves as (center, ageSeconds). Concurrency
+  /// is capped by `ParticleConfig.maxConcurrentRipples` — the shader has
+  /// one uniform slot per ripple (three total), so caps above three only
+  /// affect the CPU backends.
   final List<(Offset, double)> _ripples = [];
-
-  /// Hard cap on simultaneous ripples — matches the shader slot count.
-  static const int _maxConcurrentRipples = 3;
 
   /// Countdown to the next ambient ripple — dust fields fire gentle
   /// random ripples every few seconds while covered, so the effect is

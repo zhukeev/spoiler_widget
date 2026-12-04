@@ -939,9 +939,15 @@ class AtlasSpoilerDrawer extends ParticleSpoilerDrawer {
     // be maxParticleSize px — compensate so all backends agree on size.
     final scaleRatio = maxParticleSize / sprite.rasterDimension;
 
+    // Invisible particles are compacted OUT of the arrays rather than
+    // zeroed in place: a zeroed RSTransform is a non-invertible matrix,
+    // and its NaN inverse contaminates the rasterizer's whole batch —
+    // empirically a few hundred degenerate entries blank tens of
+    // thousands of healthy sprites. Compaction also skips rasterizer
+    // work for hidden specks, which dominate during reveal transitions.
+    var writeIndex = 0;
     for (int index = 0; index < count; index++) {
       final particle = particles[index];
-      final transformIndex = index * 4;
       final visual = buildParticleVisual(
         particle,
         context,
@@ -949,28 +955,27 @@ class AtlasSpoilerDrawer extends ParticleSpoilerDrawer {
       );
 
       if (visual == null) {
-        transforms[transformIndex + 0] = 0.0;
-        transforms[transformIndex + 1] = 0.0;
-        transforms[transformIndex + 2] = 0.0;
-        transforms[transformIndex + 3] = 0.0;
-        colors[index] = _transparentArgb;
         continue;
       }
 
+      final transformIndex = writeIndex * 4;
       final drawScale = visual.scale * scaleRatio;
       transforms[transformIndex + 0] = drawScale;
       transforms[transformIndex + 1] = 0.0;
       transforms[transformIndex + 2] = particle.dx - spriteRadius * drawScale;
       transforms[transformIndex + 3] = particle.dy - spriteRadius * drawScale;
-      colors[index] = _colorToArgb(visual.color);
+      colors[writeIndex] = _colorToArgb(visual.color);
+      writeIndex++;
     }
+
+    if (writeIndex == 0) return;
 
     debugRawAtlasPainter(
       canvas: canvas,
       atlas: sprite.image,
-      transforms: transforms,
-      rects: rects,
-      colors: colors,
+      transforms: Float32List.sublistView(transforms, 0, writeIndex * 4),
+      rects: Float32List.sublistView(rects, 0, writeIndex * 4),
+      colors: Int32List.sublistView(colors, 0, writeIndex),
       blendMode: BlendMode.modulate,
       // Inflate by the sprite extent so edge particles aren't culled while
       // their scaled sprite still overlaps the bounds.
