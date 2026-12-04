@@ -293,10 +293,9 @@ class _SpoilerDebugPageState extends State<SpoilerDebugPage> {
               value: ParticleRenderBackend.vector,
               label: Text('Vector'),
             ),
-            ButtonSegment(
+            const ButtonSegment(
               value: ParticleRenderBackend.shader,
-              label: const Text('Shader'),
-              enabled: !_shapeMode,
+              label: Text('Shader'),
             ),
           ],
           selected: {_backend},

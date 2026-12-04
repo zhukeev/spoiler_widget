@@ -261,17 +261,31 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
   /// Whether the shader at [path] binds the particle sprite texture —
   /// the `particles.frag`/`dust.frag` sprite variants. `*_nosprite`
   /// variants and foreign shaders return false.
-  static bool _isSpriteShaderPath(String? path) =>
+  static bool isSpriteShaderPath(String? path) =>
       _isParticleShaderPath(path) || _isDustShaderPath(path);
 
   CircleImage _ensureSprite(SpoilerConfig config) {
     final particleConfig = config.particleConfig;
     if (_sprite == null || _spriteConfig != particleConfig) {
       _spriteConfig = particleConfig;
-      _sprite = debugSpeckleImageBuilder(
-        diameter: particleConfig.maxParticleSize,
-        rasterDiameter: atlasSupportPolicyFor(particleConfig).rasterDiameter,
-      );
+      final preset = particleConfig.shapePreset;
+      if (preset == null) {
+        _sprite = debugSpeckleImageBuilder(
+          diameter: particleConfig.maxParticleSize,
+          rasterDiameter: atlasSupportPolicyFor(particleConfig).rasterDiameter,
+        );
+      } else {
+        // Shape mode: the sprite channel carries the silhouette — the
+        // shader's sampler path uses pure texture alpha with no grain
+        // multiplication, so a solid rasterized shape renders crisp.
+        final rasterDiameter = max(particleConfig.maxParticleSize, 2.0) * 4;
+        _sprite = CircleImageFactory.create(
+          diameter: rasterDiameter,
+          color: const Color(0xFFFFFFFF),
+          shapePath: preset.path,
+          rasterDiameter: rasterDiameter,
+        );
+      }
     }
     return _sprite!;
   }
@@ -382,7 +396,7 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
     // An explicit usesSpriteSampler wins; otherwise infer from the filename.
     final bool isParticleShader =
         shaderConfig?.usesSpriteSampler ??
-        _isSpriteShaderPath(shaderConfig?.customShaderPath);
+        isSpriteShaderPath(shaderConfig?.customShaderPath);
     final CircleImage? sprite = isParticleShader ? _ensureSprite(config) : null;
     // The shader consumes the *spot* radius (revealed area) as its
     // fade radius — context.fadeRadius tracks the covered-circle sweep.

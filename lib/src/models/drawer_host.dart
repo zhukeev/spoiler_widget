@@ -105,13 +105,17 @@ class SpoilerDrawerHost {
 
     // Shader added/removed/changed — allow re-init, fall back to a
     // particle drawer while a (new) shader loads.
-    // A shape preset wins over the shader: procedural specks can't take
-    // vector silhouettes, so the shader path is treated as absent while
-    // shape mode is active (and any live shader drawer swaps out through
-    // the usual path-change logic below).
-    final nextShaderPath = config.particleConfig.shapePreset != null
+    // Shape mode gates the shader by capability: the sprite variant
+    // renders silhouettes through its texture channel (pure texture
+    // alpha, no grain), but the nosprite variant and foreign shaders
+    // can't — treat those paths as absent so a CPU drawer takes over
+    // (any live shader drawer swaps out through the path-change logic).
+    final shaderPath = config.shaderConfig?.customShaderPath;
+    final nextShaderPath =
+        config.particleConfig.shapePreset != null &&
+            !ShaderSpoilerDrawer.isSpriteShaderPath(shaderPath)
         ? null
-        : config.shaderConfig?.customShaderPath;
+        : shaderPath;
     if (_lastShaderPath != nextShaderPath) {
       _shaderInitAttempted = false;
       if (_drawer is ShaderSpoilerDrawer || nextShaderPath == null) {
@@ -156,7 +160,11 @@ class SpoilerDrawerHost {
 
   /// Starts loading a configured custom shader (once per path change).
   void initShaderIfNeeded() {
-    final path = _shapeMode ? null : _config.shaderConfig?.customShaderPath;
+    final configured = _config.shaderConfig?.customShaderPath;
+    final path =
+        _shapeMode && !ShaderSpoilerDrawer.isSpriteShaderPath(configured)
+        ? null
+        : configured;
     if (path == null || _shaderInitAttempted) return;
     _shaderInitAttempted = true;
     _loadShader(path);
