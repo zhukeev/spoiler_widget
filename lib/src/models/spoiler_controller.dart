@@ -189,9 +189,6 @@ class SpoilerController extends ChangeNotifier {
     return spot <= 0 ? 0.0 : spot * _spotOvershoot;
   }
 
-  Rect get _spotRect =>
-      Rect.fromCircle(center: _fade.center, radius: _spotRadius);
-
   /// Tap position that armed the current reveal — set only by [toggle],
   /// so programmatic [disable] calls reveal without the particle
   /// attractor (matching the reference implementation, where only taps attract).
@@ -247,10 +244,6 @@ class SpoilerController extends ChangeNotifier {
   /// particles inverted: visible everywhere except the hidden circle).
   Path? _cachedHiddenRegion;
 
-  /// Spotlight descriptor for the dust preset's two-pass soft reveal —
-  /// rebuilt alongside the clip caches since it shares their inputs.
-  ({Offset center, double radius, Path path})? _cachedRevealSpot;
-
   /// Refreshes the cache key; a changed key drops both cached paths so a
   /// stale hit can't paint the previous frame's circle.
   void _syncClipKey(Size size) {
@@ -267,25 +260,6 @@ class SpoilerController extends ChangeNotifier {
     _cachedChildClipPath = null;
     _cachedMaskClipPath = null;
     _cachedHiddenRegion = null;
-    _cachedRevealSpot = _config.fadeConfig != null
-        ? (
-            center: _fade.center,
-            radius: _spotRadius,
-            path: Path()..addPath(_spoilerPath, Offset.zero),
-          )
-        : null;
-  }
-
-  /// Spotlight info for the render object's two-pass soft reveal —
-  /// non-null only while a dust preset with a fade config is covering or
-  /// transitioning. [RenderSpoiler] uses it to paint the child twice:
-  /// surround clip + radial-gradient-masked spoiler region.
-  ({Offset center, double radius, Path path})? revealSpotFor(Size size) {
-    if (_config.fadeConfig == null) return null;
-    // Steady revealed state: no mask, no spotlight — paint normally.
-    if (!_isEnabled && !_fade.isTransitioning) return null;
-    _syncClipKey(size);
-    return _cachedRevealSpot;
   }
 
   /// A path that clips the child to the spoiler region — intersected with

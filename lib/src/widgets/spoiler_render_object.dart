@@ -9,12 +9,6 @@ import 'package:spoiler_widget/src/models/spoiler_range_set.dart';
 import 'package:spoiler_widget/src/utils/spoiler_text_map.dart';
 import 'package:spoiler_widget/src/utils/text_layout_client.dart';
 
-/// Spotlight descriptor for the dust preset's soft-edge reveal — supplied
-/// per-frame through `onRevealSpot`. [center]/[radius] describe the
-/// revealed spot (grows from the tap); [path] is the spoiler region the
-/// spotlight unmasks.
-typedef RevealSpot = ({Offset center, double radius, Path path});
-
 /// Render object widget that paints a child while exposing hook points
 /// for clipping, particle painting, and rectangle collection.
 class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
@@ -25,7 +19,6 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
     this.onAfterPaint,
     this.onClipPath,
     this.onParticleClipPath,
-    this.onRevealSpot,
     this.onInit,
     this.imageFilter,
     this.textSelection,
@@ -44,11 +37,6 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
   /// nested boolean output corrupts clip rasterization on Impeller.
   final Path? Function(Size size)? onParticleClipPath;
 
-  /// When non-null and returning a [RevealSpot], the child paints twice:
-  /// once clipped to the surround (outside the spoiler path) and once
-  /// inside the path under a radial-gradient alpha mask — the soft
-  /// spotlight edge used by [ParticlePreset.dust].
-  final RevealSpot? Function(Size size)? onRevealSpot;
   final ValueChanged<List<Rect>>? onInit;
   final ui.ImageFilter? imageFilter;
   final bool enableOverlay;
@@ -92,7 +80,6 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
       onAfterPaint: onAfterPaint,
       onClipPath: onClipPath,
       onParticleClipPath: onParticleClipPath,
-      onRevealSpot: onRevealSpot,
       onInit: onInit,
       imageFilter: imageFilter,
       enableOverlay: enableOverlay,
@@ -112,7 +99,6 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
       ..onAfterPaint = onAfterPaint
       ..onClipPath = onClipPath
       ..onParticleClipPath = onParticleClipPath
-      ..onRevealSpot = onRevealSpot
       ..onInit = onInit
       ..imageFilter = imageFilter
       ..textRanges = _resolvedTextRanges
@@ -138,7 +124,6 @@ class RenderSpoiler extends RenderProxyBox {
     PaintCallback? onAfterPaint,
     Path Function(Size size)? onClipPath,
     Path? Function(Size size)? onParticleClipPath,
-    RevealSpot? Function(Size size)? onRevealSpot,
     ValueChanged<List<Rect>>? onInit,
     ui.ImageFilter? imageFilter,
     List<TextRange>? textRanges,
@@ -150,7 +135,6 @@ class RenderSpoiler extends RenderProxyBox {
        _onAfterPaint = onAfterPaint,
        _onClipPath = onClipPath,
        _onParticleClipPath = onParticleClipPath,
-       _onRevealSpot = onRevealSpot,
        _onInit = onInit,
        _imageFilter = imageFilter,
        _textRanges = textRanges,
@@ -195,14 +179,6 @@ class RenderSpoiler extends RenderProxyBox {
   set onParticleClipPath(Path? Function(Size size)? value) {
     if (_onParticleClipPath != value) {
       _onParticleClipPath = value;
-      markNeedsPaint();
-    }
-  }
-
-  RevealSpot? Function(Size size)? _onRevealSpot;
-  set onRevealSpot(RevealSpot? Function(Size size)? value) {
-    if (_onRevealSpot != value) {
-      _onRevealSpot = value;
       markNeedsPaint();
     }
   }
@@ -448,63 +424,6 @@ class RenderSpoiler extends RenderProxyBox {
   /// radius, feathered to zero by 95% — matching the reference's spot mask
   /// gradient stops [0, 0.7, 0.95, 1.0]. The outer [clipPath] clip still
   /// bounds everything to the mask clipper's hard edge.
-  void _paintChildWithRevealSpot(
-    PaintingContext context,
-    Offset offset,
-    RevealSpot spot,
-  ) {
-    final bounds = Offset.zero & size;
-
-    // Compositing clips, not canvas.save/clipPath/restore: the child paint
-    // pushes its own filter layer, and a pushLayer finalizes and replaces
-    // the context's recording canvas — canvas state captured before it is
-    // dead afterwards (native-peer crashes in tests), and canvas clips
-    // never propagate into pushed layers at all.
-    context.pushClipPath(
-      true,
-      offset,
-      bounds,
-      Path.combine(
-        PathOperation.difference,
-        Path()..addRect(bounds),
-        spot.path,
-      ),
-      _paintChildWithFilter,
-    );
-
-    // Steady-covered state: the spot hasn't grown yet — nothing inside
-    // the spoiler path is revealed.
-    if (spot.radius <= 0.01) return;
-
-    context.pushClipPath(true, offset, bounds, spot.path, (
-      innerContext,
-      innerOffset,
-    ) {
-      // ShaderMaskLayer is the layer-tree equivalent of the
-      // saveLayer + dstIn gradient paint — composited correctly even
-      // when the child interior pushes filter layers of its own.
-      innerContext.pushLayer(
-        ShaderMaskLayer(
-          shader: ui.Gradient.radial(
-            spot.center,
-            spot.radius,
-            const [
-              Color(0xFFFFFFFF),
-              Color(0xFFFFFFFF),
-              Color(0x00FFFFFF),
-              Color(0x00FFFFFF),
-            ],
-            const [0.0, 0.7, 0.95, 1.0],
-          ),
-          maskRect: innerOffset & size,
-          blendMode: BlendMode.dstIn,
-        ),
-        _paintChildWithFilter,
-        innerOffset,
-      );
-    });
-  }
-
   Path? _normalizeClipPath(Path? path) {
     if (path == null) return null;
     final metrics = path.computeMetrics();
@@ -525,7 +444,6 @@ class RenderSpoiler extends RenderProxyBox {
       _clipSourcePath = source;
       _clipSourceSize = size;
       _normalizedClipPath = _normalizeClipPath(source);
-      final normalized = _normalizedClipPath;
       // The hidden region comes straight from the controller — never
       // re-inverted here. `rect − (rect − hidden)` nests boolean ops and
       // inverts/corrupts on Impeller (particles visible everywhere

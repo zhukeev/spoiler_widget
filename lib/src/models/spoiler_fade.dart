@@ -173,7 +173,15 @@ class SpoilerFade {
     if (bounds == Rect.zero || _anim == null) return;
     final farthest = bounds.getFarthestPoint(_center);
     _maxRadius = (farthest - _center).distance;
-    _radius = _maxRadius * _anim!.value;
+    final v = _anim!.value;
+    // Reverse sweeps (reveals) use v²: at v ≈ 1 the circle edge sits
+    // outside the spoiler region entirely, so a linear shrink spends its
+    // first beat sweeping empty space — the reveal reads as a delayed
+    // start. v² drops the radius fastest exactly there, compressing the
+    // dead zone, and eases off as the edge converges on the fade center.
+    // Forward (covering) stays linear: its feedback is instant at any
+    // radius because specks pop in at the fade center itself.
+    _radius = _maxRadius * (isRevealing ? v * v : v);
     onGeometryChanged?.call();
   }
 

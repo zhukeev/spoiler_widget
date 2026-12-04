@@ -504,15 +504,6 @@ class ParticleVisual {
   final Color color;
 }
 
-/// Alpha profile of the revealed spotlight shared by the dust preset:
-/// fully revealed inside 70% of the radius, feathered to zero by 95%.
-/// Matches the reference's mask gradient stops [0, 0.7, 0.95, 1.0].
-double _spotAlpha(double t) {
-  if (t <= 0.7) return 1.0;
-  if (t >= 0.95) return 0.0;
-  return (0.95 - t) / 0.25;
-}
-
 /// Piecewise-linear alpha pulse over normalized particle age, matching
 /// CAEmitterCell's `valueOverLife` keys [0,0,1,0,-1] at
 /// [0, .25, .5, .75, 1] — brightness swells mid-life and dies at the end.

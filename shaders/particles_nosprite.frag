@@ -13,7 +13,7 @@ uniform float uDensity;  // specks per px^2 (dust ~0.35)
 uniform float uSize;     // speck diameter in px
 uniform float uSpeed;    // max drift speed px/s
 
-// Revealed-spot uniforms — for the dust preset uFadeCenter/uFadeRadius
+// Hidden-circle uniforms — for the dust preset uFadeCenter/uFadeRadius
 // describe the expanding spotlight (tap-first reveal), not the covered
 // circle used by the other particle shaders.
 uniform vec2 uFadeCenter;
@@ -179,15 +179,15 @@ void main() {
                 }
             }
 
-            // alpha = per-speck jitter + life pulse, feathered out inside
-            // the revealed spot
+            // alpha = per-speck jitter + life pulse — specks live inside the
+            // hidden circle and feather out across its edge
             float jitter = 0.7 + 0.3 * hash2(cellID + uSeed + 555.5).x;
             float alphaLife = clamp(
                 jitter * max(dustLifePulse(progress), 0.0), 0.0, 1.0);
             if (fading) {
                 float t = length(particlePosPx - fadeCenterLocal) /
                     uFadeRadius;
-                alphaLife *= 1.0 - spotAlpha(t);
+                alphaLife *= step(t, 1.0);
             }
             if (alphaLife <= 0.0001) {
                 continue;

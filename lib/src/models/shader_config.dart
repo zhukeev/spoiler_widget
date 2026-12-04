@@ -129,7 +129,7 @@ class ShaderConfig {
   /// Uniforms for the bundled particle shaders (`particles.frag` /
   /// `particles_nosprite.frag`). Density is specks-per-px², speed is
   /// px/s, and the fade uniforms carry the *revealed spot* (the drawer
-  /// passes `spotRadius` as `fadeRadius`).
+  /// passes the hidden-circle sweep radius as `fadeRadius`).
   ///
   /// The trailing attractor/ripple floats are placeholders — the callback
   /// can't see per-frame state, so `ShaderSpoilerDrawer` patches them in
