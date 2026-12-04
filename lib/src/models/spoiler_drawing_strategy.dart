@@ -339,7 +339,16 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
     } else {
       patched[attractorBase] = attractor.center.dx;
       patched[attractorBase + 1] = attractor.center.dy;
-      patched[attractorBase + 2] = 1.0;
+      // Ramp the pull with sweep progress: full strength from the tap
+      // frame teleports every speck straight into the revealed spot —
+      // where the mask hides them — collapsing the field in one frame
+      // instead of animating. The shader is stateless, so the progress
+      // ramp lives here: strength grows as the spot expands.
+      final maxR = context.spoilerBounds.longestSide;
+      final progress = maxR > 0
+          ? (context.spotRadius / (maxR * 1.5)).clamp(0.0, 1.0)
+          : 0.0;
+      patched[attractorBase + 2] = progress;
       patched[attractorBase + 3] = attractor.radius;
     }
     final rippleBase = patched.length - 12;

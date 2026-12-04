@@ -57,9 +57,9 @@ float dustLifePulse(float progress) {
 // [0, 0.7, 0.95, 1.0]: fully revealed inside 70% of the radius,
 // feathered to zero by 95%.
 float spotAlpha(float t) {
-    if (t <= 0.7) return 1.0;
-    if (t >= 0.95) return 0.0;
-    return (0.95 - t) / 0.25;
+    if (t <= 0.3) return 1.0;
+    if (t >= 1.0) return 0.0;
+    return (1.0 - t) / 0.7;
 }
 
 // Folds a drift coordinate into [-range, range] with a triangle wave —

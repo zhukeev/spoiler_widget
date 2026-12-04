@@ -276,7 +276,12 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
           child: child,
         );
 
-        if (widget.config.enableGestureReveal) {
+        // The Listener is only needed for tap-reveal, which requires a mask.
+        // Without a mask, toggle() is a no-op, so the Listener would only add
+        // an extra hit-test layer that can interfere with the field receiving
+        // focus (notably on macOS desktop — taps never reach the TextField,
+        // so no keyboard appears and typing produces the decline beep).
+        if (widget.config.enableGestureReveal && mask.isNotEmpty) {
           return Listener(
             behavior: HitTestBehavior.translucent,
             onPointerDown: _onPointerDown,

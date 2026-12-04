@@ -395,12 +395,15 @@ void main() {
   });
 
   testWidgets(
-    'SpoilerTextFieldWrapper adds gesture listener only when enabled',
+    'SpoilerTextFieldWrapper adds gesture listener only when enabled and masked',
     (tester) async {
       final controller = SpoilerEditingController(text: 'secret');
       addTearDown(controller.dispose);
 
-      Widget buildWrapper({required bool enableGestureReveal}) {
+      Widget buildWrapper({
+        required bool enableGestureReveal,
+        required bool hasMask,
+      }) {
         return MaterialApp(
           home: Scaffold(
             body: SpoilerTextFieldWrapper(
@@ -426,11 +429,25 @@ void main() {
         matching: find.byType(Listener),
       );
 
-      await tester.pumpWidget(buildWrapper(enableGestureReveal: false));
+      // No gesture reveal → no listener.
+      await tester.pumpWidget(
+        buildWrapper(enableGestureReveal: false, hasMask: false),
+      );
       await tester.pump();
       expect(listener, findsNothing);
 
-      await tester.pumpWidget(buildWrapper(enableGestureReveal: true));
+      // Gesture reveal but no mask → no listener (toggle is a no-op).
+      await tester.pumpWidget(
+        buildWrapper(enableGestureReveal: true, hasMask: false),
+      );
+      await tester.pump();
+      expect(listener, findsNothing);
+
+      // Gesture reveal with a mask → listener present.
+      controller.mask = controller.mask.add(const TextRange(start: 0, end: 6));
+      await tester.pumpWidget(
+        buildWrapper(enableGestureReveal: true, hasMask: true),
+      );
       await tester.pump();
       expect(listener, findsOneWidget);
     },
