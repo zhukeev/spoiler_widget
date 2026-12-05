@@ -24,9 +24,9 @@ A Flutter package to create spoiler animations similar to the one used in Telegr
 
 - **Spoiler Animation**: Blur effect to hide content until tapped or hidden
 
-- **Wave Effects**: Optional wave/ripple expansions with `SpoilerSpotsController`
+- **Ripple Shockwaves**: Tap and ambient ripple waves displace the particle field (dust model)
 
-- **Particle System**: Configure particle density (0–1 coverage), size, speed, color, and shape paths/presets.
+- **Particle System**: Configure particle density, size, drift speed, color, lifetime, ripples, and shape paths/presets.
 
 - **Fade Animation**: Smooth circular reveal/cover transitions
 
@@ -83,7 +83,7 @@ SpoilerOverlay(
 
 ```
 
-For text-only content, use `SpoilerTextWrapper` (preferred over deprecated `SpoilerText`):
+For text-only content, use `SpoilerTextWrapper`:
 
 ```dart
 SpoilerTextWrapper(
@@ -147,18 +147,18 @@ SpoilerTextFieldWrapper(
 );
 ```
 
-### 2. Wave Animations (SpoilerSpotsController)
+### 2. Widget Spoilers with blur
 
-For **dynamic "wave"** effects:
+Use `SpoilerOverlay` to hide any widget — images, cards, whole sections —
+behind the particle field with an optional backdrop blur:
 
 ```dart
-class WaveDemo extends StatelessWidget {
+class BlurDemo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SpoilerOverlay(
-      config: WidgetSpoilerConfig( 
+      config: WidgetSpoilerConfig(
         isEnabled: true,
-        maxActiveWaves: 3,
         fadeConfig: const FadeConfig(padding: 10.0, edgeThickness: 20.0),
         enableGestureReveal: true,
         imageFilter: ImageFilter.blur(sigmaX: 30, sigmaY: 20),
@@ -170,8 +170,11 @@ class WaveDemo extends StatelessWidget {
     );
   }
 }
-
 ```
+
+Tap-initiated reveals fire a ripple shockwave through the particle field,
+and gentle ambient ripples keep the covered field alive — tune them with
+the `ripple*` fields of `ParticleConfig`.
 
 ### 3. Custom Path Masking
 
@@ -185,7 +188,7 @@ SpoilerTextWrapper(
     enableGestureReveal: true,
     particleConfig: const ParticleConfig(
       density: 0.1,
-      speed: 0.2,
+      maxDriftSpeed: 12.0,
       color: Colors.white,
       maxParticleSize: 1.0,
     ),
@@ -220,36 +223,28 @@ Table showing common config parameters for both TextSpoilerConfig and WidgetSpoi
 |------------------|----------------------|--------------------------------------------------------------|
 | `isEnabled`      | bool                 | Whether the spoiler starts enabled (hidden).                 |
 | `enableGestureReveal` | bool            | Whether tap should toggle visibility.                        |
-| `particleConfig` | ParticleConfig        | Particle system parameters (density, speed, color, size, shape). |
-| `fadeConfig`     | FadeConfig?           | Fade parameters (`padding`, `edgeThickness`).                |
+| `particleConfig` | ParticleConfig        | Particle system parameters (density, drift, color, size, shape, ripples). |
+| `fadeConfig`     | FadeConfig?           | Fade parameters (`padding`, `edgeThickness`, `duration`).      |
 | `shaderConfig`   | ShaderConfig?         | Custom fragment shader configuration for particles.          |
 | `maskConfig`     | SpoilerMask?          | Optional mask to apply using a `Path`.                       |
 | `onSpoilerVisibilityChanged` | ValueChanged<bool>? | Callback fired when spoiler becomes visible/hidden. |
-
-##### Legacy fields (deprecated)
-
-These fields are kept for backward compatibility; prefer `particleConfig` and `fadeConfig`.
-
-- `enableFadeAnimation`
-- `fadeRadius` (maps to `FadeConfig.padding`)
-- `fadeEdgeThickness`
-- `particleDensity`
-- `particleSpeed`
-- `particleColor`
-- `maxParticleSize`
 
 #### ParticleConfig
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `density` | double | Area coverage percentage in the range 0..1 (0 = 0%, 1 = 100%). Values are clamped. |
-| `speed` | double | Particle speed (px/frame). |
+| `density` | double | Specks per logical pixel² of spoiler area (default 0.07). |
+| `maxDriftSpeed` | double | Upper bound of the drift speed in px/s — each speck draws its speed uniformly from [0, maxDriftSpeed] at spawn. |
 | `color` | Color | Base particle color. |
-| `maxParticleSize` | double | Particle diameter in pixels. |
+| `maxParticleSize` | double | Speck diameter in logical pixels. |
+| `lifetime` | double | Speck lifetime in seconds. |
 | `shapePreset` | ParticlePathPreset? | Built-in shapes or `ParticlePathPreset.custom(...)` for your own path. |
-| `enableWaves` | bool | Enables ripple waves that push particles. |
-| `maxWaveRadius` | double | Wave radius limit in pixels. |
-| `maxWaveCount` | int | Maximum number of simultaneous waves. |
+| `rippleSpeed` | double | Ripple shockwave ring expansion speed in px/s. |
+| `rippleWidth` | double | Ripple band half-width in px. |
+| `rippleStrength` | double | Ripple displacement strength multiplier. |
+| `rippleInterval` | double | Mean seconds between ambient ripples; 0 disables them. |
+| `rippleCount` | int | Shockwaves launched per ambient ripple round. |
+| `maxConcurrentRipples` | int | Cap on simultaneous ripple shockwaves. |
 
 #### TextSpoilerConfig
 
@@ -265,35 +260,38 @@ These fields are kept for backward compatibility; prefer `particleConfig` and `f
 
 | Field            | Type         | Description                                  |
 |-----------------|-------------|----------------------------------------------|
-| `imageFilter`   | ImageFilter    | Blur filter used to hide the child (required). |
-| `maxActiveWaves` | int         | Max concurrent waves for wave-based effects. |
+| `imageFilter`   | ImageFilter    | Blur filter applied to the covered child (required). |
 
 #### FAQ
 
-1) How can I animate the blur or wave concurrency?
-Adjust the properties in your configuration object at runtime. For instance, set a new imageFilter or call methods on the wave controller to dynamically tune the effect.
+1) How can I change the effect at runtime?
+Pass a new configuration object — the widgets diff it and call
+`updateConfiguration` internally. Particle-field changes respawn the
+field; `isEnabled` flips animate through the circular transition.
 
-2) Can I skip the wave logic?
-Yes—by default, you get a basic spoiler with fade. Waves only run when `ParticleConfig.enableWaves` is true and the widget uses `SpoilerSpotsController` (the default for `SpoilerOverlay` without a `shaderConfig`).
+2) Can I disable the ripple shockwaves?
+Yes — set `ParticleConfig.rippleInterval` to 0 to stop the ambient
+ripples and `maxConcurrentRipples` to 0 to disable ripples entirely
+(tap ripples included).
 
 3) Does this work on the web?
 Yes! It’s entirely in Flutter/Dart. Just ensure you handle any platform quirks with gesture input.
 
 #### Programmatic control
 
-`SpoilerController` and `SpoilerSpotsController` are exported, so you can drive a spoiler imperatively if you build on the lower-level widgets:
+`SpoilerController` is exported, so you can drive a spoiler imperatively if you build on the lower-level widgets:
 
 ```dart
-final controller = SpoilerSpotsController(vsync: this);
+final controller = SpoilerController(vsync: this);
 
 controller.initializeParticles(path, config);
-controller.enable();   // show the spoiler
-controller.disable();  // hide it
+controller.enable();   // cover with the circular transition
+controller.disable();  // reveal
 controller.toggle(offset); // toggle at a fade center
 controller.updateConfiguration(newConfig);
 ```
 
-`SpoilerOverlay` picks `SpoilerSpotsController` automatically when no `shaderConfig` is set (enabling wave animations) and `SpoilerController` otherwise. `renderBackend` reports whether particles render via `ParticleRenderBackend.shader`, `.atlas`, or `.vector`.
+`renderBackend` reports whether particles render via `ParticleRenderBackend.shader`, `.atlas`, `.vertices`, or `.vector`.
 
 ### Dual Rendering Modes
 
@@ -348,7 +346,7 @@ SpoilerTextWrapper(
     enableGestureReveal: true,
     particleConfig: const ParticleConfig(
       density: 0.15,
-      speed: 0.25,
+      maxDriftSpeed: 15.0,
       color: Colors.white,
       maxParticleSize: 1.0,
       shapePreset: ParticlePathPreset.star,

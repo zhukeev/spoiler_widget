@@ -73,9 +73,8 @@ class SpoilerDrawerHost {
   /// The active particle rendering backend (shader, atlas, or vector).
   ParticleRenderBackend get backend => _backend;
 
-  /// Number of particles currently managed by the drawer.
-  ///
-  /// Returns 0 when a procedural shader backend is active.
+  /// The drawer's particle list — empty for the procedural shader
+  /// backend, which owns no CPU-side particles.
   List<Particle> get particles => _drawer.particles;
 
   bool get atlasUnavailable => _atlasUnavailable;
@@ -103,19 +102,7 @@ class SpoilerDrawerHost {
       config.particleConfig,
     ).isEligible;
 
-    // Shader added/removed/changed — allow re-init, fall back to a
-    // particle drawer while a (new) shader loads.
-    // Shape mode gates the shader by capability: the sprite variant
-    // renders silhouettes through its texture channel (pure texture
-    // alpha, no grain), but the nosprite variant and foreign shaders
-    // can't — treat those paths as absent so a CPU drawer takes over
-    // (any live shader drawer swaps out through the path-change logic).
-    final shaderPath = config.shaderConfig?.customShaderPath;
-    final nextShaderPath =
-        config.particleConfig.shapePreset != null &&
-            !ShaderSpoilerDrawer.isSpriteShaderPath(shaderPath)
-        ? null
-        : shaderPath;
+    final nextShaderPath = _effectiveShaderPath;
     if (_lastShaderPath != nextShaderPath) {
       _shaderInitAttempted = false;
       if (_drawer is ShaderSpoilerDrawer || nextShaderPath == null) {
@@ -158,13 +145,21 @@ class SpoilerDrawerHost {
     }
   }
 
-  /// Starts loading a configured custom shader (once per path change).
-  void initShaderIfNeeded() {
+  /// The configured shader path, or null when shape mode disqualifies
+  /// it: only the sprite variant can render silhouettes (its texture
+  /// channel carries pure alpha), so with a shape preset active a
+  /// nosprite/foreign shader is treated as absent and a CPU drawer
+  /// takes over.
+  String? get _effectiveShaderPath {
     final configured = _config.shaderConfig?.customShaderPath;
-    final path =
-        _shapeMode && !ShaderSpoilerDrawer.isSpriteShaderPath(configured)
+    return _shapeMode && !ShaderSpoilerDrawer.isSpriteShaderPath(configured)
         ? null
         : configured;
+  }
+
+  /// Starts loading a configured custom shader (once per path change).
+  void initShaderIfNeeded() {
+    final path = _effectiveShaderPath;
     if (path == null || _shaderInitAttempted) return;
     _shaderInitAttempted = true;
     _loadShader(path);
@@ -176,9 +171,9 @@ class SpoilerDrawerHost {
       if (_isDisposed) return;
       _replaceDrawer(shaderDrawer, disposeCurrent: true);
       onBackendChanged?.call();
-      debugPrint('SpoilerController: Switched to ShaderSpoilerDrawer');
+      debugSpoilerLogger('SpoilerController: Switched to ShaderSpoilerDrawer');
     } catch (e) {
-      debugPrint('SpoilerController: Failed to load shader: $e');
+      debugSpoilerLogger('SpoilerController: Failed to load shader: $e');
       // Fallback/stay on Atlas
     }
   }

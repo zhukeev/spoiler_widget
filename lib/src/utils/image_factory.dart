@@ -163,8 +163,7 @@ class CircleImageFactory {
   }
 }
 
-/// Factory for the grainy speckle sprite used by
-/// [ParticlePreset.dust].
+/// Factory for the grainy speckle sprite of the dust field.
 ///
 /// Produces a [grainSizeFor]² per-texel noise texture — random alpha
 /// per texel approximates the reference speckle noise sprite. Unlike

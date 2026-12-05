@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:spoiler_widget/src/extension/rect_x.dart';
 
@@ -42,7 +44,19 @@ class SpoilerFade {
 
   /// The spoiler region the circle sweeps — synced by the owner before
   /// [initIfNeeded], [kick] and [setCenter].
-  Rect bounds = Rect.zero;
+  Rect get bounds => _bounds;
+  set bounds(Rect next) {
+    if (next == _bounds) return;
+    _bounds = next;
+    // Geometry growth must rescale the circle even while idle: the radius
+    // otherwise only recomputes on animation ticks, so rects extending the
+    // bounds after a completed cover sweep end up outside the frozen
+    // circle's reach — hidden neither by the child clip nor covered by
+    // particles (the mask reads as a bare black gap).
+    _updateRadius();
+  }
+
+  Rect _bounds = Rect.zero;
 
   /// A reveal was requested while geometry was still empty (e.g. an
   /// [SpoilerController.enable] before the render object delivered rects).
@@ -126,7 +140,11 @@ class SpoilerFade {
     if (_center == Offset.zero) {
       setCenter(bounds.center);
     }
-    _ctrl!.forward(from: isRevealing ? null : 0.0).whenCompleteOrCancel(() {
+    // Reverse sweeps map the radius by v² while forward is linear — a
+    // bounce-back must resume forward at v², not v, or the circle radius
+    // jumps at the direction flip (up to 2x at mid-sweep).
+    final v = _ctrl!.value;
+    _ctrl!.forward(from: isRevealing ? v * v : 0.0).whenCompleteOrCancel(() {
       // Sweep finished (or was cancelled by a fade-out) — listeners that
       // read isTransitioning/isFading need to re-evaluate their state.
       if (!_disposed) onTransitionSettled?.call();
@@ -143,11 +161,16 @@ class SpoilerFade {
     final ctrl = _ctrl;
     if (ctrl == null) return false;
     final generation = _generation;
-    ctrl.reverse().whenCompleteOrCancel(() {
-      // If enable() ran before the reverse completed, it bumped the
-      // generation — the stale completion must not stop the spoiler.
-      if (generation == _generation) onFadeOutFinished?.call();
-    });
+    // Flipping mid-cover must start the reverse at sqrt(v): forward radius
+    // is maxR*v, reverse radius is maxR*v² — continuity requires v²=v.
+    final flippingForward = ctrl.status == AnimationStatus.forward;
+    ctrl
+        .reverse(from: flippingForward ? math.sqrt(ctrl.value) : null)
+        .whenCompleteOrCancel(() {
+          // If enable() ran before the reverse completed, it bumped the
+          // generation — the stale completion must not stop the spoiler.
+          if (generation == _generation) onFadeOutFinished?.call();
+        });
     return true;
   }
 

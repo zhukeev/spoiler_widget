@@ -95,7 +95,7 @@ void main() {
         isFading: true,
         fadeRadius: 1000,
         fadeCenter: const Offset(170, 250),
-        spotRadius: 1000,
+        revealProgress: 1.0,
         spoilerBounds: bounds,
         spoilerRects: const [bounds],
         config: config,

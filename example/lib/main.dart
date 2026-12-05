@@ -1,9 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_driver/driver_extension.dart';
-import 'pages/bank_page.dart';
-import 'pages/clip_test_page.dart';
-import 'pages/clip_bakeoff_page.dart';
-import 'pages/spoiler_dust_page.dart';
 import 'pages/spoiler_debug_page.dart';
 import 'pages/spoiler_overlay_page.dart';
 import 'pages/spoiler_text_field_page.dart';
@@ -59,9 +55,6 @@ class _DemoListPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final demos = <_DemoEntry>[
-      _DemoEntry('Bank', () => const BankPage()),
-      _DemoEntry('ClipTest', () => const ClipTestPage()),
-      _DemoEntry('Bakeoff', () => const ClipBakeoffPage()),
       _DemoEntry('SpoilerText', () => const SpoilerTextPage()),
       _DemoEntry('SpoilerTextField', () => const SpoilerTextFieldPage()),
       _DemoEntry('SpoilerTextWrapper', () => const SpoilerTextWrapperPage()),
@@ -70,7 +63,6 @@ class _DemoListPage extends StatelessWidget {
         'SpoilerOverlay Full',
         () => const SpoilerOverlayPage(fullPage: true),
       ),
-      _DemoEntry('Dust', () => const SpoilerDustPage()),
       _DemoEntry('Debug Playground', () => const SpoilerDebugPage()),
       _DemoEntry('Performance Benchmark', () => const SpoilerBenchmarkPage()),
     ];

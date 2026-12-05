@@ -10,7 +10,7 @@ class FadeConfig {
   final double edgeThickness;
 
   /// Fade sweep duration. When null the controller default applies
-  /// (300 ms, or ~550 ms for [ParticlePreset.dust]).
+  /// (300 ms, or ~550 ms for the dust preset).
   final Duration? duration;
 
   const FadeConfig({

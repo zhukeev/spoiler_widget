@@ -165,28 +165,19 @@ class SpoilerController extends ChangeNotifier {
   /// The bounding rectangle for the spoiler region.
   Rect get spoilerBounds => _spoilerBounds;
 
-  Rect get _splashRect =>
-      Rect.fromCircle(center: _fade.center, radius: _fade.radius);
-
-  /// True when the active config uses [ParticlePreset.dust].
-
   /// Base fade sweep duration — [FadeConfig.duration] wins; the dust
   /// preset defaults to ~550ms (The spot animation), everything
   /// else keeps the historical 300ms.
   Duration get _baseFadeDuration =>
       _config.fadeConfig?.duration ?? const Duration(milliseconds: 550);
 
-  /// Overshoot factor for the revealed spot. The reveal gradient needs
-  /// the spot to grow past the farthest corner so edge pixels reach full
-  /// alpha before the sweep ends — the reference's spot scale overshoots the
-  /// bounds the same way.
-  static const double _spotOvershoot = 1.5;
-
-  /// Revealed-spot radius for the dust preset: grows 0 → overshot max
-  /// during a reverse sweep and shrinks back during cover.
-  double get _spotRadius {
-    final spot = _fade.maxRadius - _fade.radius;
-    return spot <= 0 ? 0.0 : spot * _spotOvershoot;
+  /// Sweep completion in [0, 1]: 0 while fully covered, 1 when the
+  /// hidden circle has shrunk back to the tap point. Drives the shader
+  /// attractor's strength ramp — nothing geometric reads it.
+  double get _revealProgress {
+    final maxR = _fade.maxRadius;
+    if (maxR <= 0) return 0.0;
+    return ((maxR - _fade.radius) / maxR).clamp(0.0, 1.0);
   }
 
   /// Tap position that armed the current reveal — set only by [toggle],
@@ -262,47 +253,43 @@ class SpoilerController extends ChangeNotifier {
     _cachedHiddenRegion = null;
   }
 
-  /// A path that clips the child to the spoiler region — intersected with
-  /// the circular fade area when the radius is non-zero. The returned
-  /// [Path] is a snapshot (copy) since [_spoilerPath] mutates in place.
+  /// The still-hidden region: spoiler ∩ coverCircle — a single-level
+  /// intersect of primitive inputs. Never build it as a difference of
+  /// a difference: nested boolean outputs corrupt composited clip layers
+  /// on Impeller (the investigation in AGENTS.md). [covered] substitutes
+  /// the full bounds for the radius≈0 steady state, where the circle
+  /// hasn't run yet but everything is hidden.
+  Path _hiddenRegion({required bool covered}) {
+    final coverRegion = covered
+        ? (Path()..addRect(spoilerBounds))
+        : (Path()..addOval(
+            Rect.fromCircle(center: _fade.center, radius: _fade.radius),
+          ));
+    return Path.combine(PathOperation.intersect, coverRegion, _spoilerPath);
+  }
+
+  /// Effect-region clip for the overlay pipeline — the area where
+  /// particles + blur may draw, which IS the hidden region. Radius ≈ 0
+  /// outside a transition is the initial covered state (fade hasn't run
+  /// yet) — fall back to full coverage; mid-cover the small radius
+  /// correctly means a small hidden circle.
   Path createClipPath(Size size) {
     _syncClipKey(size);
     final cached = _cachedChildClipPath;
     if (cached != null) return cached;
 
-    final fade = _config.fadeConfig;
-    if (fade != null) {
-      // Overlay path: the clip gates where the *effect* (particles +
-      // blur) draws. 1.0.25 semantics — the effect region IS the hidden
-      // region: spoiler ∩ coverCircle, single-level intersect of
-      // primitive inputs (the rewrite used spoiler − circle(spotRadius)
-      // with spotRadius = maxRadius − fadeRadius — a second radial front
-      // moving opposite to the fade sweep, the "two circles" bug).
+    if (_config.fadeConfig != null) {
+      final covered =
+          _fade.radius <= 0.01 && !_fade.isTransitioning && _isEnabled;
+      final effect = _hiddenRegion(covered: covered);
       // An empty result must not become "no clip" — the render object
       // maps empty paths to null (unclipped), which would flash the
       // effect fullscreen.
-      final radius = _fade.radius;
-      final covered = radius <= 0.01 && !_fade.isTransitioning && _isEnabled;
-      final coverRegion = covered
-          ? (Path()..addRect(spoilerBounds))
-          : (Path()
-              ..addOval(Rect.fromCircle(center: _fade.center, radius: radius)));
-      final effect = Path.combine(
-        PathOperation.intersect,
-        coverRegion,
-        _spoilerPath,
-      );
       return _cachedChildClipPath = effect.computeMetrics().isEmpty
           ? (Path()..addRect(const Rect.fromLTWH(0, 0, 0.01, 0.01)))
           : effect;
     }
-    return _cachedChildClipPath = (fade == null || _fade.radius == 0)
-        ? (Path()..addPath(_spoilerPath, Offset.zero))
-        : Path.combine(
-            PathOperation.intersect,
-            _spoilerPath,
-            Path()..addOval(_splashRect),
-          );
+    return _cachedChildClipPath = Path()..addPath(_spoilerPath, Offset.zero);
   }
 
   Path createSplashPathMaskClipper(Size size) {
@@ -316,51 +303,22 @@ class SpoilerController extends ChangeNotifier {
     final cached = _cachedMaskClipPath;
     if (cached != null) return cached;
 
-    if (_config.fadeConfig != null) {
-      // The 1.0.25 construction (the fully-working reference): hidden =
-      // spoiler ∩ coverCircle — a single-level intersect of primitive
-      // inputs — and the child clip is one difference against it. Never
-      // a difference OF a difference: nested boolean outputs corrupt
-      // composited ClipPathLayers on this rasterizer (the investigation
-      // in AGENTS.md). `_fade.radius` grows 0→max while covering and
-      // shrinks max→0 while revealing — the circle IS the still-hidden
-      // region, so the clip edge itself is the reveal front.
-      final radius = _fade.radius;
-      // Radius ≈ 0 outside a transition = the initial covered state
-      // (fade hasn't run yet) — fall back to full coverage. Mid-cover
-      // the small radius correctly means a small hidden circle.
-      final covered = radius <= 0.01 && !_fade.isTransitioning;
-      final coverRegion = covered
-          ? (Path()..addRect(spoilerBounds))
-          : (Path()
-              ..addOval(Rect.fromCircle(center: _fade.center, radius: radius)));
-      final hidden = Path.combine(
-        PathOperation.intersect,
-        coverRegion,
-        _spoilerPath,
-      );
-      _cachedHiddenRegion = hidden;
-      return _cachedMaskClipPath = Path.combine(
-        PathOperation.difference,
-        Path()..addRect(Offset.zero & size),
-        hidden,
-      );
-    }
-
-    final clippedSpoilerPath = Path.combine(
-      PathOperation.intersect,
-      // If the fade radius is 0 or the fade animation is disabled, we clip to the entire spoiler region.
-      _splashRect == Rect.zero || _config.fadeConfig == null
-          ? (Path()..addRect(spoilerBounds))
-          : (Path()..addOval(_splashRect)),
-      _spoilerPath,
-    );
-
-    _cachedHiddenRegion = clippedSpoilerPath;
+    // `_fade.radius` grows 0→max while covering and shrinks max→0
+    // while revealing — the circle IS the still-hidden region, so the
+    // clip edge itself is the reveal front. The child clip is one
+    // single-level difference against it.
+    // No fade config hides the whole region permanently; a fade config
+    // at radius ≈ 0 outside a transition is the initial covered state
+    // (mid-cover the small radius correctly means a small hidden circle).
+    final covered =
+        _config.fadeConfig == null ||
+        (_fade.radius <= 0.01 && !_fade.isTransitioning);
+    final hidden = _hiddenRegion(covered: covered);
+    _cachedHiddenRegion = hidden;
     return _cachedMaskClipPath = Path.combine(
       PathOperation.difference,
       Path()..addRect(Offset.zero & size),
-      clippedSpoilerPath,
+      hidden,
     );
   }
 
@@ -678,51 +636,46 @@ class SpoilerController extends ChangeNotifier {
       0.0,
       0.1,
     );
-    if (true) {
-      for (var i = _ripples.length - 1; i >= 0; i--) {
-        final (center, age) = _ripples[i];
-        if (age > _rippleLifetime) {
-          _ripples.removeAt(i);
-        } else {
-          _ripples[i] = (center, age + dt);
+    for (var i = _ripples.length - 1; i >= 0; i--) {
+      final (center, age) = _ripples[i];
+      if (age > _rippleLifetime) {
+        _ripples.removeAt(i);
+      } else {
+        _ripples[i] = (center, age + dt);
+      }
+    }
+    // Ambient ripples keep the covered field alive — gentle random
+    // shockwaves while fully covered, up to the concurrency cap.
+    final interval = _config.particleConfig.rippleInterval;
+    if (_isEnabled &&
+        !_fade.isRevealing &&
+        _spoilerBounds != Rect.zero &&
+        interval > 0.0) {
+      // First tick randomizes the countdown per controller instance —
+      // otherwise every spoiler on screen fires synchronized ripples.
+      if (_nextAmbientRippleIn < 0.0) {
+        _nextAmbientRippleIn = interval * (0.2 + _random.nextDouble());
+      }
+      _nextAmbientRippleIn -= dt;
+      if (_nextAmbientRippleIn <= 0.0) {
+        _nextAmbientRippleIn = interval * (0.6 + _random.nextDouble() * 0.8);
+        // Each round scatters its spawns across randomized delays —
+        // scattered arrivals instead of a lockstep burst.
+        final count = _config.particleConfig.rippleCount;
+        for (var i = 0; i < count; i++) {
+          _pendingRippleSpawns.add(_random.nextDouble() * interval);
         }
       }
-      // Ambient ripples keep the covered field alive — gentle random
-      // shockwaves while fully covered, up to the concurrency cap.
-      final interval = _config.particleConfig.rippleInterval;
-      if (_isEnabled &&
-          !_fade.isRevealing &&
-          _spoilerBounds != Rect.zero &&
-          interval > 0.0) {
-        // First tick randomizes the countdown per controller instance —
-        // otherwise every spoiler on screen fires synchronized ripples.
-        if (_nextAmbientRippleIn < 0.0) {
-          _nextAmbientRippleIn = interval * (0.2 + _random.nextDouble());
-        }
-        _nextAmbientRippleIn -= dt;
-        if (_nextAmbientRippleIn <= 0.0) {
-          _nextAmbientRippleIn = interval * (0.6 + _random.nextDouble() * 0.8);
-          // 1.x maxWaveCount port: schedule this round's spawns with
-          // randomized delays spread across it — scattered arrivals
-          // instead of a lockstep burst.
-          final count = _config.particleConfig.rippleCount;
-          for (var i = 0; i < count; i++) {
-            _pendingRippleSpawns.add(_random.nextDouble() * interval);
-          }
-        }
-        for (var i = _pendingRippleSpawns.length - 1; i >= 0; i--) {
-          _pendingRippleSpawns[i] -= dt;
-          if (_pendingRippleSpawns[i] <= 0.0) {
-            _pendingRippleSpawns.removeAt(i);
-            _spawnRipple(
-              Offset(
-                _spoilerBounds.left +
-                    _random.nextDouble() * _spoilerBounds.width,
-                _spoilerBounds.top +
-                    _random.nextDouble() * _spoilerBounds.height,
-              ),
-            );
-          }
+      for (var i = _pendingRippleSpawns.length - 1; i >= 0; i--) {
+        _pendingRippleSpawns[i] -= dt;
+        if (_pendingRippleSpawns[i] <= 0.0) {
+          _pendingRippleSpawns.removeAt(i);
+          _spawnRipple(
+            Offset(
+              _spoilerBounds.left + _random.nextDouble() * _spoilerBounds.width,
+              _spoilerBounds.top + _random.nextDouble() * _spoilerBounds.height,
+            ),
+          );
         }
       }
     }
@@ -806,7 +759,7 @@ class SpoilerController extends ChangeNotifier {
       spoilerBounds: _spoilerBounds,
       spoilerRects: _spoilerRects,
       config: _config,
-      spotRadius: _spotRadius,
+      revealProgress: _revealProgress,
       attractor: _activeAttractor,
       ripples: _activeRipples,
     );
