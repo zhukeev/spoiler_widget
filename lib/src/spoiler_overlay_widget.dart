@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:spoiler_widget/src/models/spoiler_spots_controller.dart';
 import 'package:spoiler_widget/src/models/spoiler_controller.dart';
 import 'package:spoiler_widget/src/models/widget_spoiler_config.dart';
 import 'package:spoiler_widget/src/widgets/spoiler_render_object.dart';
@@ -31,10 +30,7 @@ class _SpoilerOverlayState extends State<SpoilerOverlay>
   @override
   void initState() {
     super.initState();
-    // Always the wave-capable controller — SpoilerSpotsController gates
-    // wave scheduling on shaderConfig internally, so a config change
-    // can't leave a stale controller type behind.
-    _spoilerController = SpoilerSpotsController(vsync: this);
+    _spoilerController = SpoilerController(vsync: this);
   }
 
   void _initializeSpoilerBounds(Size size) {

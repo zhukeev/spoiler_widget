@@ -1,5 +1,3 @@
-// ignore_for_file: deprecated_member_use_from_same_package
-
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
@@ -11,57 +9,21 @@ import 'package:spoiler_widget/src/models/widget_spoiler_config.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('SpoilerConfig legacy fields map to particle and fade configs', () {
-    final config = SpoilerConfig(
-      particleDensity: 0.25,
-      particleSpeed: 0.4,
-      particleColor: Colors.red,
-      maxParticleSize: 2.0,
-      enableFadeAnimation: true,
-      fadeRadius: 8.0,
-      fadeEdgeThickness: 5.0,
-      isEnabled: true,
-      enableGestureReveal: false,
-    );
+  test('SpoilerConfig defaults resolve particle and fade configs', () {
+    final config = SpoilerConfig(isEnabled: true, enableGestureReveal: false);
 
-    expect(config.particleConfig.density, 0.25);
-    expect(config.particleConfig.speed, 0.4);
-    expect(config.particleConfig.color, Colors.red);
-    expect(config.particleConfig.maxParticleSize, 2.0);
+    expect(config.particleConfig, ParticleConfig.defaultConfig());
     expect(config.fadeConfig, isNotNull);
-    expect(config.fadeConfig!.padding, 8.0);
-    expect(config.fadeConfig!.edgeThickness, 5.0);
   });
 
-  test('SpoilerConfig copyWith legacy overrides keep other values', () {
-    final config = SpoilerConfig(
-      particleDensity: 0.25,
-      particleSpeed: 0.4,
-      particleColor: Colors.red,
-      maxParticleSize: 2.0,
-      enableFadeAnimation: true,
-      fadeRadius: 8.0,
-      fadeEdgeThickness: 5.0,
-      isEnabled: true,
-      enableGestureReveal: false,
-    );
+  test('SpoilerConfig copyWith replaces particle config', () {
+    final config = SpoilerConfig(isEnabled: true, enableGestureReveal: false);
 
-    final next = config.copyWith(particleDensity: 0.5);
+    const replacement = ParticleConfig(density: 0.5);
+    final next = config.copyWith(particleConfig: replacement);
 
-    expect(next.particleConfig.density, 0.5);
-    expect(next.particleConfig.speed, 0.4);
-    expect(next.particleConfig.color, Colors.red);
-    expect(next.particleConfig.maxParticleSize, 2.0);
-  });
-
-  test('SpoilerConfig disables fade when enableFadeAnimation is false', () {
-    final config = SpoilerConfig(
-      enableFadeAnimation: false,
-      isEnabled: true,
-      enableGestureReveal: true,
-    );
-
-    expect(config.fadeConfig, isNull);
+    expect(next.particleConfig, replacement);
+    expect(next.isEnabled, config.isEnabled);
   });
 
   test('TextSpoilerConfig copyWith updates text fields', () {
@@ -77,7 +39,6 @@ void main() {
       enableGestureReveal: true,
       particleConfig: const ParticleConfig(
         density: 0.1,
-        speed: 0.2,
         color: Colors.green,
         maxParticleSize: 1.0,
       ),
@@ -96,18 +57,64 @@ void main() {
     expect(next.fadeConfig, base.fadeConfig);
   });
 
-  test('WidgetSpoilerConfig copyWith updates image filter and wave count', () {
+  test('TextSpoilerConfig defaults to dense text particles', () {
+    final config = TextSpoilerConfig(
+      isEnabled: true,
+      enableGestureReveal: true,
+    );
+
+    expect(config.particleConfig.density, 0.3);
+    expect(config.particleConfig.color, Colors.white70);
+  });
+
+  test('WidgetSpoilerConfig copyWith updates image filter', () {
     final config = WidgetSpoilerConfig(
       imageFilter: ImageFilter.blur(sigmaX: 1.0, sigmaY: 2.0),
-      maxActiveWaves: 4,
     );
 
     final next = config.copyWith(
       imageFilter: ImageFilter.blur(sigmaX: 3.0, sigmaY: 4.0),
-      maxActiveWaves: 2,
     );
 
-    expect(next.maxActiveWaves, 2);
     expect(identical(next.imageFilter, config.imageFilter), isFalse);
+  });
+  fadeClearingTests();
+}
+
+// Sentinel copyWith semantics — appended regression coverage
+void fadeClearingTests() {
+  group('fade clearing', () {
+    test('copyWith can clear fadeConfig with explicit null', () {
+      final config = SpoilerConfig.defaultConfig();
+      expect(config.fadeConfig, isNotNull);
+
+      final cleared = config.copyWith(fadeConfig: null);
+      expect(cleared.fadeConfig, isNull);
+
+      // omitting keeps the current value
+      final kept = config.copyWith(isEnabled: false);
+      expect(kept.fadeConfig, isNotNull);
+    });
+
+    test('widget config copyWith clears fadeConfig too', () {
+      final config = WidgetSpoilerConfig.defaultConfig();
+      expect(config.copyWith(fadeConfig: null).fadeConfig, isNull);
+      expect(config.copyWith().fadeConfig, isNotNull);
+    });
+
+    test('constructor default is non-null but explicit null wins', () {
+      expect(
+        SpoilerConfig(isEnabled: true, enableGestureReveal: false).fadeConfig,
+        isNotNull,
+      );
+      expect(
+        SpoilerConfig(
+          isEnabled: true,
+          enableGestureReveal: false,
+          fadeConfig: null,
+        ).fadeConfig,
+        isNull,
+      );
+    });
   });
 }

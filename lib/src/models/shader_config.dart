@@ -88,8 +88,8 @@ class ShaderConfig {
           : config.particleConfig.density,
       // 7. uSize
       config.particleConfig.maxParticleSize,
-      // 8. uSpeed
-      config.particleConfig.speed,
+      // 8. uSpeed — unused by the cover shaders; kept for contract shape
+      0.0,
       // 9. uFadeCenter
       fadeOffset.dx,
       fadeOffset.dy,
@@ -101,38 +101,6 @@ class ShaderConfig {
       scaleEdgeThickness
           ? (config.fadeConfig?.edgeThickness ?? 1.0) * 10.0
           : (config.fadeConfig?.edgeThickness ?? 1.0),
-    ];
-  }
-
-  static List<double> _particleUniforms(
-    Rect rect,
-    double time,
-    double seed,
-    Offset fadeOffset,
-    bool isFading,
-    double fadeRadius,
-    SpoilerConfig config,
-  ) {
-    return [
-      ..._coreUniforms(rect, time, seed, config),
-      ..._tailUniforms(
-        fadeOffset,
-        isFading,
-        fadeRadius,
-        config,
-        scaleEdgeThickness: false,
-        clampDensity: true,
-      ),
-      // 13. uEnableWaves
-      config.particleConfig.enableWaves ? 1.0 : 0.0,
-      // 14. uMaxWaveRadius
-      config.particleConfig.maxWaveRadius,
-      // 15. uMaxWaveCount
-      config.particleConfig.maxWaveCount.toDouble(),
-      // 16. uShapeArea
-      config.particleConfig.areaFactor,
-      // 17. uUseSprite
-      config.particleConfig.shapePreset?.path != null ? 1.0 : 0.0,
     ];
   }
 
@@ -155,6 +123,63 @@ class ShaderConfig {
         scaleEdgeThickness: true,
         clampDensity: false,
       ),
+    ];
+  }
+
+  /// Uniforms for the bundled particle shaders (`particles.frag` /
+  /// `particles_nosprite.frag`). Density is specks-per-px², speed is
+  /// px/s, and the fade uniforms carry the *revealed spot* (the drawer
+  /// passes the hidden-circle sweep radius as `fadeRadius`).
+  ///
+  /// The trailing attractor/ripple floats are placeholders — the callback
+  /// can't see per-frame state, so `ShaderSpoilerDrawer` patches them in
+  /// place before upload.
+  static List<double> _particleUniforms(
+    Rect rect,
+    double time,
+    double seed,
+    Offset fadeOffset,
+    bool isFading,
+    double fadeRadius,
+    SpoilerConfig config,
+  ) {
+    final particleConfig = config.particleConfig;
+    return [
+      ..._coreUniforms(rect, time, seed, config),
+      // uDensity — specks per px²
+      particleConfig.density,
+      // uSize — speck diameter px
+      particleConfig.maxParticleSize,
+      // uSpeed — max drift px/s
+      particleConfig.maxDriftSpeed,
+      // uFadeCenter — revealed-spot center
+      fadeOffset.dx,
+      fadeOffset.dy,
+      // uFadeRadius — revealed-spot radius
+      fadeRadius,
+      // uIsFading
+      isFading ? 1.0 : 0.0,
+      // uEdgeThickness
+      config.fadeConfig?.edgeThickness ?? 1.0,
+      // uLifetime — speck lifetime seconds
+      particleConfig.lifetime,
+      // uUseSprite — 1 for the sampler variant, 0 for nosprite
+      config.shaderConfig?.customShaderPath?.split('/').last == 'particles.frag'
+          ? 1.0
+          : 0.0,
+      // uAttractor — patched per frame by ShaderSpoilerDrawer
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      // uRippleSpeed / uRippleWidth / uRippleStrength — static config
+      particleConfig.rippleSpeed,
+      particleConfig.rippleWidth,
+      particleConfig.rippleStrength,
+      // uRipple0..2 — per-slot state patched per frame (3 slots × 4)
+      0.0, 0.0, 0.0, 0.0,
+      0.0, 0.0, 0.0, 0.0,
+      0.0, 0.0, 0.0, 0.0,
     ];
   }
 

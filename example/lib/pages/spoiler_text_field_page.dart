@@ -29,17 +29,47 @@ class _SpoilerTextFieldPageState extends State<SpoilerTextFieldPage> {
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: SpoilerTextFieldWrapper(
-            config: SpoilerConfig(isEnabled: true, enableGestureReveal: true),
-            controller: _controller,
-            builder: (context, contextMenuBuilder) => TextFormField(
-              controller: _controller,
-              contextMenuBuilder: contextMenuBuilder,
-              focusNode: _focusNode,
-              cursorColor: Colors.deepPurple,
-              maxLines: 3,
-              style: const TextStyle(fontSize: 32, color: Colors.white),
-            ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Plain TextField:',
+                style: TextStyle(fontSize: 14, color: Colors.white70),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                autofocus: true,
+                cursorColor: Colors.deepPurple,
+                maxLines: 3,
+                style: const TextStyle(fontSize: 32, color: Colors.white),
+                decoration: const InputDecoration(
+                  hintText: 'regular field — type here',
+                  hintStyle: TextStyle(color: Colors.white30),
+                ),
+              ),
+              const SizedBox(height: 24),
+              const Text(
+                'SpoilerTextFieldWrapper:',
+                style: TextStyle(fontSize: 14, color: Colors.white70),
+              ),
+              const SizedBox(height: 8),
+              SpoilerTextFieldWrapper(
+                config: SpoilerConfig(
+                  isEnabled: true,
+                  enableGestureReveal: true,
+                  particleConfig: const ParticleConfig(maxDriftSpeed: 0.2),
+                ),
+                controller: _controller,
+                builder: (context, contextMenuBuilder) => TextFormField(
+                  controller: _controller,
+                  contextMenuBuilder: contextMenuBuilder,
+                  focusNode: _focusNode,
+                  cursorColor: Colors.deepPurple,
+                  maxLines: 3,
+                  style: const TextStyle(fontSize: 32, color: Colors.white),
+                ),
+              ),
+            ],
           ),
         ),
       ),

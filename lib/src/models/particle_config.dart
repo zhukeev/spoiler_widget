@@ -1,92 +1,102 @@
 part of 'spoiler_configs.dart';
 
-final Expando<double> _pathAreaCache = Expando<double>('particleShapeArea');
-
-double _estimatePathAreaFactor(Path path, {int samples = 48}) {
-  final cached = _pathAreaCache[path];
-  if (cached != null) return cached;
-
-  final bounds = path.getBounds();
-  if (bounds.isEmpty) {
-    _pathAreaCache[path] = 0.0;
-    return 0.0;
-  }
-
-  final maxDim = math.max(bounds.width, bounds.height);
-  if (maxDim <= 0.0) {
-    _pathAreaCache[path] = 0.0;
-    return 0.0;
-  }
-
-  final squareLeft = bounds.center.dx - maxDim * 0.5;
-  final squareTop = bounds.center.dy - maxDim * 0.5;
-  int inside = 0;
-  final total = samples * samples;
-  for (int y = 0; y < samples; y++) {
-    final fy = (y + 0.5) / samples;
-    for (int x = 0; x < samples; x++) {
-      final fx = (x + 0.5) / samples;
-      final dx = squareLeft + fx * maxDim;
-      final dy = squareTop + fy * maxDim;
-      if (path.contains(Offset(dx, dy))) {
-        inside++;
-      }
-    }
-  }
-
-  final fillFraction = inside / total;
-  final areaFactor = fillFraction * (4.0 / math.pi);
-  _pathAreaCache[path] = areaFactor;
-  return areaFactor;
-}
-
+/// Configuration for the spoiler particle field.
+///
+/// Particles are ballistic specks on fixed headings with a persistent-
+/// brightness lifecycle, a tap attractor, radial ripple shockwaves and
+/// an expanding spotlight reveal.
 @immutable
 class ParticleConfig {
-  /// Fraction of area covered by particles (0..1 => 0%..100%).
+  /// Specks emitted per logical pixel² of spoiler area.
   final double density;
-  final double speed;
+
   final Color color;
+
+  /// Speck diameter in logical pixels.
   final double maxParticleSize;
+
+  /// Upper bound of the drift speed in px/s — each speck draws its speed
+  /// uniformly from [0, maxDriftSpeed] at spawn and keeps it for life.
+  final double maxDriftSpeed;
+
+  /// Speck lifetime in seconds — specks hold full brightness for most of
+  /// it and fade out over the final quarter.
+  final double lifetime;
+
+  /// Ripple shockwave ring expansion speed in pt/s.
+  final double rippleSpeed;
+
+  /// Ripple band half-width in pt — specks within this distance of the
+  /// ring front are displaced/flashed.
+  final double rippleWidth;
+
+  /// Ripple strength multiplier — scales the outward displacement
+  /// (shader) and velocity kick (CPU). 1.0 is the default look.
+  final double rippleStrength;
+
+  /// Mean seconds between ambient ripples; randomized ±40%. 0 disables
+  /// ambient ripples (tap ripples still fire).
+  final double rippleInterval;
+
+  /// Shockwaves launched per ambient ripple round — the dust model's
+  /// port of the 1.x `maxWaveCount`. Each round (every [rippleInterval]
+  /// seconds on average) schedules this many spawns with randomized
+  /// delays spread across the round, so waves arrive scattered rather
+  /// than in lockstep. 1 is the single-ripple default; higher values
+  /// thicken wave activity linearly. Spawns still respect
+  /// [maxConcurrentRipples] when their delay elapses.
+  final int rippleCount;
+
+  /// Cap on simultaneous ripple shockwaves — the dust model's equivalent
+  /// of the 1.x wave count. Ambient ripples keep firing on their interval
+  /// but a spawn is skipped while the cap is saturated; tap ripples count
+  /// too, so 0 disables ripples entirely. CPU backends evaluate every
+  /// ripple; the shader has three uniform slots, so values above 3 render
+  /// only the oldest three on that backend.
+  final int maxConcurrentRipples;
+
+  /// Particle silhouette. Null keeps the dust default — the irregular
+  /// speckle mote every backend approximates. Setting a preset (circle,
+  /// star, snowflake or a custom path) routes rendering to shape-capable
+  /// backends: atlas rasterizes the path into its sprite, vector draws it
+  /// directly; the vertices and shader backends can't represent vector
+  /// shapes and are never selected while a preset is active.
+  ///
+  /// Shapes only read at larger [maxParticleSize] — at the dust-scale
+  /// default (~1.6px) every silhouette is a dot.
   final ParticlePathPreset? shapePreset;
-  final bool enableWaves;
-  final double maxWaveRadius;
-  final int maxWaveCount;
 
   const ParticleConfig({
-    required this.density,
-    required this.speed,
-    required this.color,
-    required this.maxParticleSize,
+    this.density = 0.07,
+    this.color = Colors.white,
+    this.maxParticleSize = 1.6,
+    this.maxDriftSpeed = 10.0,
+    this.lifetime = 1.0,
+    this.rippleSpeed = 320.0,
+    this.rippleWidth = 14.0,
+    this.rippleStrength = 1.0,
+    this.rippleInterval = 2.5,
+    this.rippleCount = 1,
+    this.maxConcurrentRipples = 3,
     this.shapePreset,
-    this.enableWaves = false,
-    this.maxWaveRadius = 0.0,
-    this.maxWaveCount = 3,
   });
 
-  factory ParticleConfig.defaultConfig() => ParticleConfig(
-    density: 0.1,
-    speed: 0.2,
-    color: Colors.white,
-    maxParticleSize: 1.0,
-    shapePreset: ParticlePathPreset.circle,
-  );
-
-  double get areaFactor {
-    if (shapePreset == null) return 1.0;
-    final presetArea = shapePreset!.areaFactor;
-    return presetArea ?? _estimatePathAreaFactor(shapePreset!.path);
-  }
+  factory ParticleConfig.defaultConfig() => const ParticleConfig();
 
   @override
   int get hashCode => Object.hash(
     density,
-    speed,
     color,
     maxParticleSize,
+    maxDriftSpeed,
+    lifetime,
+    rippleSpeed,
+    rippleWidth,
+    rippleStrength,
+    rippleInterval,
+    rippleCount,
+    maxConcurrentRipples,
     shapePreset,
-    enableWaves,
-    maxWaveRadius,
-    maxWaveCount,
   );
 
   @override
@@ -94,11 +104,15 @@ class ParticleConfig {
       identical(this, other) ||
       other is ParticleConfig &&
           density == other.density &&
-          speed == other.speed &&
           color == other.color &&
           maxParticleSize == other.maxParticleSize &&
-          shapePreset == other.shapePreset &&
-          enableWaves == other.enableWaves &&
-          maxWaveRadius == other.maxWaveRadius &&
-          maxWaveCount == other.maxWaveCount;
+          maxDriftSpeed == other.maxDriftSpeed &&
+          lifetime == other.lifetime &&
+          rippleSpeed == other.rippleSpeed &&
+          rippleWidth == other.rippleWidth &&
+          rippleStrength == other.rippleStrength &&
+          rippleInterval == other.rippleInterval &&
+          rippleCount == other.rippleCount &&
+          maxConcurrentRipples == other.maxConcurrentRipples &&
+          shapePreset == other.shapePreset;
 }

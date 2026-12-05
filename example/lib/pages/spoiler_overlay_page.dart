@@ -20,12 +20,8 @@ class _SpoilerOverlayPageState extends State<SpoilerOverlayPage> {
         enableGestureReveal: true,
         particleConfig: const ParticleConfig(
           density: .1,
-          speed: 0.25,
           color: Colors.white,
           maxParticleSize: 1.0,
-          enableWaves: true,
-          maxWaveRadius: 100.0,
-          maxWaveCount: 5,
         ),
         shaderConfig: shaders ? ShaderConfig.particles() : null,
       );

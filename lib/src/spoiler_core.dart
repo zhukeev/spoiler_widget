@@ -29,6 +29,7 @@ Widget buildSpoilerCore({
       }
     },
     onClipPath: controller.createSplashPathMaskClipper,
+    onParticleClipPath: controller.particleClipPathFor,
     onInit: (rects) {
       final path = Path();
       for (final rect in rects) {
