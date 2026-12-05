@@ -44,7 +44,19 @@ class SpoilerFade {
 
   /// The spoiler region the circle sweeps — synced by the owner before
   /// [initIfNeeded], [kick] and [setCenter].
-  Rect bounds = Rect.zero;
+  Rect get bounds => _bounds;
+  set bounds(Rect next) {
+    if (next == _bounds) return;
+    _bounds = next;
+    // Geometry growth must rescale the circle even while idle: the radius
+    // otherwise only recomputes on animation ticks, so rects extending the
+    // bounds after a completed cover sweep end up outside the frozen
+    // circle's reach — hidden neither by the child clip nor covered by
+    // particles (the mask reads as a bare black gap).
+    _updateRadius();
+  }
+
+  Rect _bounds = Rect.zero;
 
   /// A reveal was requested while geometry was still empty (e.g. an
   /// [SpoilerController.enable] before the render object delivered rects).
