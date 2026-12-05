@@ -71,7 +71,10 @@ class _SpoilerDebugPageState extends State<SpoilerDebugPage> {
   }
 
   ParticleConfig get _particleConfig => ParticleConfig(
-    color: Colors.white,
+    // Dollar-bill green for the $ preset — sells the glyph at a glance.
+    color: _shape == ParticlePathPreset.dollar
+        ? const Color(0xFF85BB65)
+        : Colors.white,
     density: _effectiveDensity,
     maxParticleSize: _shapeMode
         ? _maxParticleSize.clamp(4.0, 12.0)
