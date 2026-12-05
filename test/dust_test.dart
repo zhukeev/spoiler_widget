@@ -174,7 +174,7 @@ void main() {
       fadeConfig: const FadeConfig(padding: 3.0, edgeThickness: 20.0),
     );
 
-    testWidgets('tap reveal exposes a growing spotlight', (tester) async {
+    testWidgets('tap reveal shrinks the hidden circle', (tester) async {
       final controller = SpoilerController(vsync: const TestVSync());
       addTearDown(controller.dispose);
       controller.initializeParticles(
@@ -182,23 +182,28 @@ void main() {
         dustConfig(),
       );
       await tester.pump();
-
-      // Covered steady state: the spotlight exists but has zero radius.
       expect(controller.isEnabled, isTrue);
-      final covered = controller.revealSpotFor(const Size(200, 100));
-      expect(covered, isNotNull);
-      expect(covered!.radius, 0.0);
 
-      // Tap to reveal — mid-sweep the spotlight must be non-null and grow.
+      double hiddenArea() {
+        final hidden = controller.particleClipPathFor(const Size(200, 100));
+        if (hidden == null) return 0.0;
+        final b = hidden.getBounds();
+        return b.width * b.height;
+      }
+
+      // Tap to reveal — the hidden circle starts near full coverage and
+      // shrinks toward the tap point as the reverse sweep progresses.
       expect(controller.toggle(const Offset(50, 50)), isTrue);
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 120));
+      await tester.pump(const Duration(milliseconds: 60));
 
       expect(controller.isRevealing, isTrue);
-      final spot = controller.revealSpotFor(const Size(200, 100));
-      expect(spot, isNotNull);
-      expect(spot!.radius, greaterThan(0));
-      expect(spot.path.getBounds().isEmpty, isFalse);
+      final early = hiddenArea();
+      expect(early, greaterThan(0));
+
+      await tester.pump(const Duration(milliseconds: 200));
+      final later = hiddenArea();
+      expect(later, lessThan(early));
 
       // Mask clipper stays non-empty through the transition.
       expect(
@@ -208,6 +213,10 @@ void main() {
             .isNotEmpty,
         isTrue,
       );
+
+      // Let the reveal finish — a still-running particle/fade animation
+      // outlives the test body and trips the transient-callback check.
+      await tester.pump(const Duration(seconds: 1));
     });
   });
 }

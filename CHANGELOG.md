@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* **Fixes — render corruption (macOS/Impeller):**
+  * Fixed masked-region corruption during reveal/cover transitions — surround text randomly vanishing or inverting, particles rendering everywhere except the hidden circle, and `native peer has been collected` exception spam. Root cause: clip paths built as *nested* boolean operations (`difference(rect, difference(spoiler, spot))`) corrupt composited clip layers on Impeller. All clip construction now uses the single-level 1.0.25 geometry: `difference(rect, intersect(spoiler, coverCircle))`, with particles clipped to the hidden region directly — never re-inverted.
+  * Fixed the "two circles" transition artifact: the overlay effect clip used inverted rewrite-era radius semantics (`maxRadius − fadeRadius`) — a second radial front moving opposite to the fade sweep. Text clip, particle alpha, and effect clip now all follow the one hidden-circle radius.
+  * Shader backends hard-cull particles at exactly the fade radius — the old soft feather dissolved particles deep inside the blur-disc edge, reading as a smaller smoother circle inside the sharper flutter-side one.
+  * Tapping mid-transition to reverse direction no longer pops the circle radius (the reveal sweep's v² radius mapping is now continuity-preserving in both directions).
+  * Reveal sweeps no longer read as a delayed start: at the shrink's beginning the circle edge sits entirely outside the spoiler region, so a linear radius spent its first beat sweeping empty space — the radius now falls fastest exactly there.
 * **Breaking:**
   * `textRanges` (on `SpoilerRenderObjectWidget`, and `TextSpoilerConfig.textSelection` through it) now indexes a single document space — the concatenation of every text fragment's plain text, editables and paragraphs interleaved in tree order. Previously it indexed the editable-concatenation and the paragraph-concatenation *simultaneously*, so a mixed subtree got both interpretations at once.
 * **New:**
@@ -18,6 +24,8 @@
   * Editable mask leading-edge padding now follows `textDirection` (right edge in RTL) instead of always padding the left.
   * Mask rects now follow text scrolled or animated inside the spoiler subtree — scroll-offset listeners cover inner viewports (not just editable scroll), and a per-paint transform watch recollects rects on any fragment movement without a layout pass.
 * **Internal:**
+  * `SpoilerContext.spotRadius` renamed to `revealProgress` — a [0, 1] sweep-completion scalar, not a geometric radius (it only ramps the shader attractor's strength; the 1.5× overshoot factor canceled itself in the sole consumer).
+  * Removed dead machinery: the two-pass soft-reveal paint path, `_splashRect`, shader-side `spotAlpha`, and rewrite-era reveal-spot plumbing.
   * Text-boundary logic consolidated into `TextLayoutClient` impls (`text`, `renderObject`, `normalizeBox`) + `SpoilerTextMap` (tree-ordered fragments → the document space).
   * Removed dead `SpoilerTextPainter`/`computeSpoilerTextLayout` (unused since `SpoilerText` was removed) and the `editablePaintOffset`/`normalizeEditableRect` free functions.
 

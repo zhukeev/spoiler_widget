@@ -127,7 +127,7 @@ class ParticlePathPreset {
     return path;
   }
 
-  /// Irregular grainy blob used by [ParticlePreset.dust] on the
+  /// Irregular grainy blob of the Telegram-style dust field —
   /// vector backend — an uneven 8-point outline approximating the reference's
   /// noise-texture speckle silhouette.
   static final ParticlePathPreset speckle = ParticlePathPreset(

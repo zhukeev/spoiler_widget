@@ -13,9 +13,8 @@ uniform float uDensity;  // specks per px^2 (dust ~0.35)
 uniform float uSize;     // speck diameter in px
 uniform float uSpeed;    // max drift speed px/s
 
-// Hidden-circle uniforms — for the dust preset uFadeCenter/uFadeRadius
-// describe the expanding spotlight (tap-first reveal), not the covered
-// circle used by the other particle shaders.
+// Hidden-circle uniforms — the same center/radius driving the child
+// clip, so the particle field and the mask share one circular front.
 uniform vec2 uFadeCenter;
 uniform float uFadeRadius;
 uniform float uIsFading;
@@ -45,22 +44,10 @@ vec2 hash2(vec2 p) {
     return fract((p3.xx + p3.yz) * p3.zy);
 }
 
-// CAEmitterCell valueOverLife keys [0,0,1,0,-1] at life-fraction
-// [0, .25, .5, .75, 1] — brightness swells mid-life and dies at the end.
+// Specks are born bright, hold for the first 75% of life, then fade
+// linearly to zero over the final quarter.
 float dustLifePulse(float progress) {
-    // CAEmitter "additive" valueOverLife [0,0,1,0,-1] on base alpha 1.0:
-    // persistent brightness for the first 75% of life, then a linear
-    // fade-out over the final quarter.
     return clamp((1.0 - progress) / 0.25, 0.0, 1.0);
-}
-
-// Revealed-spot coverage profile — matches the mask gradient stops
-// [0, 0.7, 0.95, 1.0]: fully revealed inside 70% of the radius,
-// feathered to zero by 95%.
-float spotAlpha(float t) {
-    if (t <= 0.3) return 1.0;
-    if (t >= 1.0) return 0.0;
-    return (1.0 - t) / 0.7;
 }
 
 // Folds a drift coordinate into [-range, range] with a triangle wave —
@@ -180,8 +167,9 @@ void main() {
                 }
             }
 
-            // alpha = per-speck jitter + life pulse — specks live inside the
-            // hidden circle and feather out across its edge
+            // alpha = per-speck jitter + life pulse — specks live inside
+            // the hidden circle, hard-culled at its edge (same boundary
+            // as the clip — a soft feather reads as a second circle)
             float jitter = 0.7 + 0.3 * hash2(cellID + uSeed + 555.5).x;
             float alphaLife = clamp(
                 jitter * max(dustLifePulse(progress), 0.0), 0.0, 1.0);

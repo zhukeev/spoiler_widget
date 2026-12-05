@@ -72,6 +72,13 @@ clip repros as exoneration.
 
 ## Architecture invariants
 
+- Reverse fade sweeps map the radius by v² (dead-zone compression —
+  see `SpoilerFade._updateRadius`); forward is linear. Direction flips
+  MUST rescale the animation value for continuity (forward-from-v²,
+  reverse-from-√v in `kick`/`reverse`) or the circle radius pops up to
+  2× at the flip.
+
+
 - Implementation lives under `lib/src/`; `lib/spoiler_widget.dart` is the
   only barrel. Keep new internals in `src/` and export only the intended
   public API.

@@ -416,14 +416,6 @@ class RenderSpoiler extends RenderProxyBox {
     }
   }
 
-  /// Two-pass child paint for the dust preset's soft spotlight reveal.
-  ///
-  /// (a) The surround — child pixels outside the spoiler path — always
-  /// stays visible. (b) The spoiler region paints into a layer masked by
-  /// a radial gradient ([dstIn]): fully revealed inside 70% of the spot
-  /// radius, feathered to zero by 95% — matching the reference's spot mask
-  /// gradient stops [0, 0.7, 0.95, 1.0]. The outer [clipPath] clip still
-  /// bounds everything to the mask clipper's hard edge.
   Path? _normalizeClipPath(Path? path) {
     if (path == null) return null;
     final metrics = path.computeMetrics();
