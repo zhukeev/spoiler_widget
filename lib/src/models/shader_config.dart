@@ -128,8 +128,8 @@ class ShaderConfig {
 
   /// Uniforms for the bundled particle shaders (`particles.frag` /
   /// `particles_nosprite.frag`). Density is specks-per-px², speed is
-  /// px/s, and the fade uniforms carry the *revealed spot* (the drawer
-  /// passes the hidden-circle sweep radius as `fadeRadius`).
+  /// px/s, and the fade uniforms carry the hidden-circle sweep — the
+  /// same center/radius driving the child clip.
   ///
   /// The trailing attractor/ripple floats are placeholders — the callback
   /// can't see per-frame state, so `ShaderSpoilerDrawer` patches them in
@@ -152,10 +152,10 @@ class ShaderConfig {
       particleConfig.maxParticleSize,
       // uSpeed — max drift px/s
       particleConfig.maxDriftSpeed,
-      // uFadeCenter — revealed-spot center
+      // uFadeCenter — hidden-circle center
       fadeOffset.dx,
       fadeOffset.dy,
-      // uFadeRadius — revealed-spot radius
+      // uFadeRadius — hidden-circle radius
       fadeRadius,
       // uIsFading
       isFading ? 1.0 : 0.0,

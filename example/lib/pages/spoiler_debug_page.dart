@@ -58,9 +58,24 @@ class _SpoilerDebugPageState extends State<SpoilerDebugPage> {
 
   bool get _shapeMode => _shape != null;
 
+  // Shape specks are clamped to 4-12px — at the dust density they spawn
+  // several particles per speck-width and overlap into a noise wall where
+  // no glyph can read. Normalizing density by the squared size ratio
+  // keeps the coverage fraction constant, so shapes stay individually
+  // readable at any size.
+  double get _effectiveDensity {
+    if (!_shapeMode) return _density;
+    final size = _maxParticleSize.clamp(4.0, 12.0);
+    const dustReference = 1.6;
+    return _density * (dustReference * dustReference) / (size * size);
+  }
+
   ParticleConfig get _particleConfig => ParticleConfig(
-    color: Colors.white,
-    density: _density,
+    // Dollar-bill green for the $ preset — sells the glyph at a glance.
+    color: _shape == ParticlePathPreset.dollar
+        ? const Color(0xFF85BB65)
+        : Colors.white,
+    density: _effectiveDensity,
     maxParticleSize: _shapeMode
         ? _maxParticleSize.clamp(4.0, 12.0)
         : _maxParticleSize,
@@ -297,6 +312,11 @@ class _SpoilerDebugPageState extends State<SpoilerDebugPage> {
               4 => ParticlePathPreset.dollar,
               _ => null,
             };
+            // Entering shape mode at dust sizes renders glyphs too small
+            // to read — jump the slider to a legible default once.
+            if (_shapeMode && _maxParticleSize < 6.0) {
+              _maxParticleSize = 8.0;
+            }
             if (_shapeMode &&
                 (_backend == ParticleRenderBackend.vertices ||
                     _backend == ParticleRenderBackend.shader)) {

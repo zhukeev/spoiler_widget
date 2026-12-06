@@ -17,7 +17,7 @@ class SpoilerContext {
     required this.spoilerBounds,
     required this.spoilerRects,
     required this.config,
-    this.spotRadius = 0.0,
+    this.revealProgress = 0.0,
     this.attractor,
     this.ripples = const [],
   });
@@ -29,12 +29,12 @@ class SpoilerContext {
   final List<Rect> spoilerRects;
   final SpoilerConfig config;
 
-  /// Radius of the revealed "spot" for [ParticlePreset.dust] —
-  /// grows from 0 at [fadeCenter] to the farthest-corner distance as the
-  /// reverse sweep uncovers the region. Unused by other presets.
-  final double spotRadius;
+  /// Reveal-sweep completion in [0, 1] for the dust preset —
+  /// ramps the shader attractor's pull strength. Not a geometric radius:
+  /// nothing reads it as one since the hidden-circle clip construction.
+  final double revealProgress;
 
-  /// Active radial attractor for [ParticlePreset.dust] during a
+  /// Active radial attractor for the dust preset during a
   /// tap-initiated reveal — null otherwise.
   final ParticleAttractor? attractor;
 
@@ -54,7 +54,7 @@ class SpoilerContext {
       other.fadeRadius == fadeRadius &&
       other.fadeCenter == fadeCenter &&
       other.spoilerBounds == spoilerBounds &&
-      other.spotRadius == spotRadius &&
+      other.revealProgress == revealProgress &&
       other.attractor == attractor &&
       _ripplesEqual(other.ripples, ripples) &&
       identical(other.spoilerRects, spoilerRects) &&
@@ -66,7 +66,7 @@ class SpoilerContext {
     fadeRadius,
     fadeCenter,
     spoilerBounds,
-    spotRadius,
+    revealProgress,
     attractor,
     Object.hashAll(ripples),
     identityHashCode(spoilerRects),
@@ -83,13 +83,6 @@ bool _ripplesEqual(List<(Offset, double)> a, List<(Offset, double)> b) {
   return true;
 }
 
-/// Backend strategies for particle rendering:
-/// - [shader]: Uses a custom GLSL fragment shader (e.g., 'particles.frag')
-///   to generate particle effects procedurally.
-/// - [atlas]: Uses a pre-rendered sprite atlas (array of circle images) for
-///   efficient batch rendering.
-/// - [vector]: Renders particles as individual vector shapes (paths) without
-///   using a sprite atlas.
 /// Particle rasterization backends, cheapest to most expensive per frame:
 ///
 /// - [shader]: cost is independent of particle count — a fixed 3x3 cell
@@ -211,8 +204,8 @@ abstract class SpoilerDrawer {
   List<Particle> get particles;
 
   /// Advances particle state by [dt] seconds; [attractor] is the active
-  /// radial attractor and [ripple] the active shockwave for presets that
-  /// support them (dust).
+  /// radial attractor and [ripples] the active shockwaves for presets
+  /// that support them (dust).
   void update(
     double dt, {
     ParticleAttractor? attractor,
@@ -233,36 +226,22 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
   CircleImage? _sprite;
   ParticleConfig? _spriteConfig;
 
-  static const String _particlesShaderPath =
-      'packages/spoiler_widget/shaders/particles.frag';
-
-  static bool _isParticleShaderPath(String? path) {
-    if (path == null) return false;
-    if (path == _particlesShaderPath) return true;
-    // Only a shader that keeps the bundled filename declares the sprite
-    // sampler — a loose endsWith also matched names like my_particles.frag
-    // and would inject an unwanted uniform.
-    return path.split('/').last == 'particles.frag';
-  }
-
-  /// The bundled dust shader declares the sprite sampler only in its
-  /// non-`nosprite` variant.
-  static bool _isDustShaderPath(String? path) =>
+  /// The sprite-sampler variant by filename — the sampler is declared
+  /// only in non-`nosprite` dust shaders. Matched by filename so a
+  /// user-supplied modified copy keeps working; a loose endsWith would
+  /// also match names like my_particles.frag and inject an unwanted
+  /// sampler.
+  static bool isSpriteShaderPath(String? path) =>
       path != null && path.split('/').last == 'particles.frag';
 
   /// Either bundled dust variant — both declare the trailing
-  /// `uAttractor` block that [_paramsForShader] patches per frame.
+  /// `uAttractor`/`uRipple` blocks that [_paramsForShader] patches per
+  /// frame.
   static bool _isDustShaderFamily(String? path) {
     if (path == null) return false;
     final name = path.split('/').last;
     return name == 'particles.frag' || name == 'particles_nosprite.frag';
   }
-
-  /// Whether the shader at [path] binds the particle sprite texture —
-  /// the `particles.frag`/`dust.frag` sprite variants. `*_nosprite`
-  /// variants and foreign shaders return false.
-  static bool isSpriteShaderPath(String? path) =>
-      _isParticleShaderPath(path) || _isDustShaderPath(path);
 
   CircleImage _ensureSprite(SpoilerConfig config) {
     final particleConfig = config.particleConfig;
@@ -358,11 +337,7 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
       // where the mask hides them — collapsing the field in one frame
       // instead of animating. The shader is stateless, so the progress
       // ramp lives here: strength grows as the spot expands.
-      final maxR = context.spoilerBounds.longestSide;
-      final progress = maxR > 0
-          ? (context.spotRadius / (maxR * 1.5)).clamp(0.0, 1.0)
-          : 0.0;
-      patched[attractorBase + 2] = progress;
+      patched[attractorBase + 2] = context.revealProgress;
       patched[attractorBase + 3] = attractor.radius;
     }
     final rippleBase = patched.length - 12;
@@ -504,15 +479,9 @@ class ParticleVisual {
   final Color color;
 }
 
-/// Piecewise-linear alpha pulse over normalized particle age, matching
-/// CAEmitterCell's `valueOverLife` keys [0,0,1,0,-1] at
-/// [0, .25, .5, .75, 1] — brightness swells mid-life and dies at the end.
-/// Negative values clamp to invisible; only the (0.25, 0.75) window shows.
+/// Alpha pulse over normalized particle age: specks are born bright,
+/// hold for the first 75% of life, then fade linearly to zero.
 double _dustLifePulse(double progress) {
-  // CAEmitter "additive" valueOverLife [0,0,1,0,-1] on a base alpha of 1.0:
-  // persistent brightness for the first 75% of life, then a linear fade-out
-  // over the final quarter. Specks do not blink in/out — they are born
-  // bright, hold, and fade at end of life.
   return ((1.0 - progress) / 0.25).clamp(0.0, 1.0);
 }
 
@@ -550,8 +519,8 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
   /// and tank the frame budget. 20k 1px discs already reads as solid grain.
   static const int _maxParticlesPerPath = 20000;
 
-  /// Dust specks fade out well before `life` reaches 0 (the pulse bottoms
-  /// at -1 around progress 0.9+) — respawn slightly earlier.
+  /// Dust specks are invisible in the last quarter of life — respawn
+  /// slightly before `life` reaches 0 instead of burning invisible ticks.
   static const double _dustRespawnThreshold = 0.02;
 
   double _maxParticleSize = 1.0;
@@ -602,9 +571,8 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
     for (final path in paths) {
       final rect = path.getBounds();
       final screenArea = rect.width * rect.height;
-      // dust emits a fixed rate per unit area (~0.35 specks/px²
-      // at steady state) rather than a coverage fraction — count scales
-      // with masked area directly.
+      // dust emits a fixed rate per unit area rather than a coverage
+      // fraction — count scales with masked area directly.
       // Shapes cover less area than a same-diameter circle (star 42%,
       // snowflake 24%) — compensate the count so visual coverage matches
       // the dust default. Only explicit presets compensate; the null
@@ -781,7 +749,7 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
   }
 
   /// Dust visual: constant speck size, alpha = per-particle jitter +
-  /// life-cycle pulse, softly masked out inside the revealed spot.
+  /// life-cycle pulse, hard-culled outside the hidden circle.
   ParticleVisual? _buildDustVisual(
     Particle particle,
     SpoilerContext context, {
@@ -813,18 +781,20 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
 
     // Ripple flash — specks inside a shockwave band flare brighter.
     var rippleBoost = 0.0;
-    final particleOffset = Offset(particle.dx, particle.dy);
-    final rippleWidth = context.config.particleConfig.rippleWidth;
-    final rippleSpeed = context.config.particleConfig.rippleSpeed;
-    for (final (rc, age) in context.ripples) {
-      final dist = (particleOffset - rc).distance;
-      final band = (dist - age * rippleSpeed).abs();
-      if (band < rippleWidth) {
-        final boost =
-            (1.0 - band / rippleWidth) *
-            (1.0 - age / 1.4).clamp(0.0, 1.0) *
-            0.2;
-        if (boost > rippleBoost) rippleBoost = boost;
+    if (context.ripples.isNotEmpty) {
+      final rippleWidth = context.config.particleConfig.rippleWidth;
+      final rippleSpeed = context.config.particleConfig.rippleSpeed;
+      for (final (rc, age) in context.ripples) {
+        final dx = particle.dx - rc.dx;
+        final dy = particle.dy - rc.dy;
+        final band = (sqrt(dx * dx + dy * dy) - age * rippleSpeed).abs();
+        if (band < rippleWidth) {
+          final boost =
+              (1.0 - band / rippleWidth) *
+              (1.0 - age / 1.4).clamp(0.0, 1.0) *
+              0.2;
+          if (boost > rippleBoost) rippleBoost = boost;
+        }
       }
     }
 
@@ -1150,8 +1120,9 @@ class VerticesSpoilerDrawer extends ParticleSpoilerDrawer {
       final rimArgb = centerArgb & 0x00FFFFFF;
       final cx = particle.dx;
       final cy = particle.dy;
-      final cosR = cos(_ringJitter(particle.id, 97) * 2 * pi);
-      final sinR = sin(_ringJitter(particle.id, 97) * 2 * pi);
+      final spin = _ringJitter(particle.id, 97) * 2 * pi;
+      final cosR = cos(spin);
+      final sinR = sin(spin);
 
       for (var s = 0; s < _sides; s++) {
         var p1x = _ring[s].dx;
