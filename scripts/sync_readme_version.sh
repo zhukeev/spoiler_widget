@@ -28,5 +28,5 @@ if [[ "${1:-}" == "--check" ]]; then
 fi
 
 if [[ "$readme_version" != "$version" ]]; then
-  perl -0pi -e 's/(spoiler_widget:\\s*\\^)[0-9.]+/$1'"$version"'/g' "$readme"
+  perl -0pi -e 's/(spoiler_widget:\\s*\\^)[0-9.]+/\${1}'"$version"'/g' "$readme"
 fi
