@@ -15,6 +15,8 @@
   * `SpoilerRangeSet.segments` — enumerates `(range, masked)` runs over a region, with `extraCuts` for forced split points.
   * `SpoilerRangeSet.applyToTextSpan` — applies the mask to any `TextSpan` tree (masked-style pieces, or `maskGlyph` swapping), the same contract `SpoilerEditingController.buildTextSpan` uses — for `Text.rich`/`RichText` outside a field.
   * `TextSpoilerConfig.excludeSemantics` — drops the subtree from the semantics tree for fully-masked regions (the visual mask alone doesn't hide text from screen readers).
+  * `SpoilerEditingController.maskedSemanticsLabel` (default `'hidden'`) — masked segments announce the label to screen readers instead of the real text via `TextSpan.semanticsLabel`. Set to `null` to pass the segment text through, or any string (including `''` for silence) to customize.
+  * `semanticsLabel` on `SpoilerTextWrapper` and `SpoilerOverlay` — when set, replaces the wrapped subtree's semantics (`Semantics(label:, excludeSemantics: true)`), so screen readers announce the label instead of the masked content's real text (visual masks don't affect semantics). `''` silences the subtree.
 * **Changed:**
   * Whitespace skipping now segments at engine `getWordBoundary` instead of a `\S+` regex — same word+trailing-punctuation grouping for Latin text, plus correct word breaks for scripts without spaces (Thai, Lao). Punctuation may split into its own mask run where it didn't before.
 * **Fixes:**

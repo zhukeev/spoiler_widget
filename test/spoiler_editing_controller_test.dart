@@ -87,8 +87,10 @@ void main() {
       expect(seg1.style?.color, Colors.transparent);
       expect(seg2.style?.color, isNull);
 
-      // Reassembled plain text is unchanged — layout metrics identical.
-      expect(span.toPlainText(), 'one two three');
+      // Reassembled layout text is unchanged — metrics identical. The
+      // default label path substitutes 'hidden' for the announcement.
+      expect(span.toPlainText(includeSemanticsLabels: false), 'one two three');
+      expect(span.toPlainText(), 'one hidden three');
     });
 
     testWidgets('empty mask delegates to base buildTextSpan', (tester) async {
@@ -191,6 +193,59 @@ void main() {
       expect(children[0].style?.color, Colors.transparent);
       expect(children[1].text, 'lo');
       expect(children[1].style, isNull);
+    });
+
+    testWidgets('masked segments announce semanticsLabel, revealed do not', (
+      tester,
+    ) async {
+      final c = SpoilerEditingController(text: 'one two three')
+        ..mask = SpoilerRangeSet([const TextRange(start: 4, end: 7)]);
+      addTearDown(c.dispose);
+
+      await tester.pumpWidget(harness(c));
+      final span = c.buildTextSpan(
+        context: capturedContext!,
+        style: const TextStyle(fontSize: 20),
+        withComposing: false,
+      );
+
+      final children = span.children!.cast<TextSpan>();
+      expect(children[1].semanticsLabel, 'hidden');
+      expect(children[0].semanticsLabel, isNull);
+      expect(children[2].semanticsLabel, isNull);
+      // The real text is untouched — only the announcement is replaced.
+      expect(children[1].text, 'two');
+    });
+
+    testWidgets('maskedSemanticsLabel is overridable and nullable', (
+      tester,
+    ) async {
+      final c = SpoilerEditingController(
+        text: 'one two',
+        maskedSemanticsLabel: 'spoiler',
+      )..mask = SpoilerRangeSet([const TextRange(start: 4, end: 7)]);
+      addTearDown(c.dispose);
+      final passthrough = SpoilerEditingController(
+        text: 'one two',
+        maskedSemanticsLabel: null,
+      )..mask = SpoilerRangeSet([const TextRange(start: 4, end: 7)]);
+      addTearDown(passthrough.dispose);
+
+      await tester.pumpWidget(harness(c));
+      final span = c.buildTextSpan(
+        context: capturedContext!,
+        style: const TextStyle(fontSize: 20),
+        withComposing: false,
+      );
+      expect(span.children!.cast<TextSpan>()[1].semanticsLabel, 'spoiler');
+
+      final bare = passthrough.buildTextSpan(
+        context: capturedContext!,
+        style: const TextStyle(fontSize: 20),
+        withComposing: false,
+      );
+      // null opts out — the segment's text reaches semantics as-is.
+      expect(bare.children!.cast<TextSpan>()[1].semanticsLabel, isNull);
     });
   });
 }
