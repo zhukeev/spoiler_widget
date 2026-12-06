@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.2
+## 2.0.0
 
 * **Fixes — render corruption (macOS/Impeller):**
   * Masked-region corruption during transitions (vanishing/inverting surround text, inverted particle region, `native peer` spam) — clip paths are no longer built from nested boolean ops, which corrupt composited clip layers on Impeller.

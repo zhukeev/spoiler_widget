@@ -44,7 +44,7 @@ In your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  spoiler_widget: ^1.1.2
+  spoiler_widget: ^2.0.0
 ```
 
 Then run:
