@@ -478,6 +478,13 @@ class SpoilerController extends ChangeNotifier {
   bool _hasRuntimeToggle = false;
 
   /// True while the fade animation is running backwards (revealing).
+  /// A point inside the spoiler mask (the first masked region's center),
+  /// or null when nothing is masked — a reliable hit target for a11y
+  /// reveal actions that call [toggle] without a real pointer position.
+  /// ([spoilerBounds.center] can fall in the gap between disjoint regions.)
+  Offset? get revealAnchor =>
+      _spoilerRects.isEmpty ? null : _spoilerRects.first.center;
+
   bool get isRevealing => _fade.isRevealing;
 
   /// True while the mask is mid-transition — a fade is animating or a
