@@ -1,6 +1,5 @@
 import 'dart:ui';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spoiler_widget/src/models/spoiler_configs.dart';
 import 'package:spoiler_widget/src/models/spoiler_controller.dart';

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+// ignore: depend_on_referenced_packages — driver extension is a dev-only debug hook
 import 'package:flutter_driver/driver_extension.dart';
 import 'pages/spoiler_debug_page.dart';
 import 'pages/spoiler_overlay_page.dart';
@@ -44,7 +45,7 @@ class _MainAppState extends State<MainApp> {
       // auto-runs there). Read as String: bool.fromEnvironment only accepts
       // the literal 'true', so the common `=1` flag would silently boot the
       // demo list instead.
-      home: _benchAuto ? const SpoilerBenchmarkPage() : _DemoListPage(),
+      home: _benchAuto ? SpoilerBenchmarkPage() : _DemoListPage(),
     );
   }
 }
@@ -64,7 +65,7 @@ class _DemoListPage extends StatelessWidget {
         () => const SpoilerOverlayPage(fullPage: true),
       ),
       _DemoEntry('Debug Playground', () => const SpoilerDebugPage()),
-      _DemoEntry('Performance Benchmark', () => const SpoilerBenchmarkPage()),
+      _DemoEntry('Performance Benchmark', () => SpoilerBenchmarkPage()),
     ];
 
     return Scaffold(
