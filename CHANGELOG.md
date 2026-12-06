@@ -1,12 +1,13 @@
 # Changelog
 
-## Unreleased
+## 1.1.2
 
 * **Fixes — render corruption (macOS/Impeller):**
   * Masked-region corruption during transitions (vanishing/inverting surround text, inverted particle region, `native peer` spam) — clip paths are no longer built from nested boolean ops, which corrupt composited clip layers on Impeller.
   * "Two circles" transition artifact — effect clip, particle alpha, and text clip now follow the same hidden-circle radius.
   * Shader particle edge matches the blur/clip edge exactly instead of feathering inside it.
   * Tapping mid-transition no longer pops the circle radius; reveals no longer read as a delayed start.
+  * Masking a word that extends the text bounds (typing a new word, then marking it) no longer leaves it as a bare black mask: the cover circle now rescales when the spoiler bounds grow instead of staying frozen at the completed sweep's radius.
 * **Breaking:**
   * `textRanges` (on `SpoilerRenderObjectWidget`, and `TextSpoilerConfig.textSelection` through it) now indexes a single document space — the concatenation of every text fragment's plain text, editables and paragraphs interleaved in tree order. Previously it indexed the editable-concatenation and the paragraph-concatenation *simultaneously*, so a mixed subtree got both interpretations at once.
 * **New:**
