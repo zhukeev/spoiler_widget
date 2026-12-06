@@ -1,21 +1,33 @@
 # Changelog
 
-## Unreleased
+## 2.0.0
 
+* **Fixes — render corruption (macOS/Impeller):**
+  * Masked-region corruption during transitions (vanishing/inverting surround text, inverted particle region, `native peer` spam) — clip paths are no longer built from nested boolean ops, which corrupt composited clip layers on Impeller.
+  * "Two circles" transition artifact — effect clip, particle alpha, and text clip now follow the same hidden-circle radius.
+  * Shader particle edge matches the blur/clip edge exactly instead of feathering inside it.
+  * Tapping mid-transition no longer pops the circle radius; reveals no longer read as a delayed start.
+  * Masking a word that extends the text bounds (typing a new word, then marking it) no longer leaves it as a bare black mask: the cover circle now rescales when the spoiler bounds grow instead of staying frozen at the completed sweep's radius.
 * **Breaking:**
   * `textRanges` (on `SpoilerRenderObjectWidget`, and `TextSpoilerConfig.textSelection` through it) now indexes a single document space — the concatenation of every text fragment's plain text, editables and paragraphs interleaved in tree order. Previously it indexed the editable-concatenation and the paragraph-concatenation *simultaneously*, so a mixed subtree got both interpretations at once.
 * **New:**
   * `SpoilerRangeSet.adjustForDelta` — the same range-shift math as `adjustForEdit`, driven by a platform `TextEditingDelta` (for `DeltaTextInputClient` consumers; `EditableText` itself remains a plain `TextInputClient`).
   * `SpoilerRangeSet.segments` — enumerates `(range, masked)` runs over a region, with `extraCuts` for forced split points.
   * `SpoilerRangeSet.applyToTextSpan` — applies the mask to any `TextSpan` tree (masked-style pieces, or `maskGlyph` swapping), the same contract `SpoilerEditingController.buildTextSpan` uses — for `Text.rich`/`RichText` outside a field.
+  * `TextSpoilerConfig.excludeSemantics` — drops the subtree from the semantics tree for fully-masked regions (the visual mask alone doesn't hide text from screen readers).
   * `SpoilerEditingController.maskedSemanticsLabel` (default `'hidden'`) — masked segments announce the label to screen readers instead of the real text via `TextSpan.semanticsLabel`. Set to `null` to pass the segment text through, or any string (including `''` for silence) to customize.
   * `semanticsLabel` on `SpoilerTextWrapper` and `SpoilerOverlay` — when set, replaces the wrapped subtree's semantics (`Semantics(label:, excludeSemantics: true)`), so screen readers announce the label instead of the masked content's real text (visual masks don't affect semantics). `''` silences the subtree.
+* **Changed:**
+  * Whitespace skipping now segments at engine `getWordBoundary` instead of a `\S+` regex — same word+trailing-punctuation grouping for Latin text, plus correct word breaks for scripts without spaces (Thai, Lao). Punctuation may split into its own mask run where it didn't before.
 * **Fixes:**
   * Paragraph masks no longer misalign on `TextSpan`s carrying `semanticsLabel` — the editable path's semantics-label exclusion is now shared.
   * Field masks can no longer leak onto `RenderParagraph`s inside a `SpoilerTextFieldWrapper` — the wrapper always keys masks per-editable (`editableMasks`) instead of indexing the document space.
   * Scrolled fields no longer get a phantom paint-offset shift: `RenderEditable.getBoxesForSelection`/`getLocalRectForCaret` already include `_paintOffset`, so the old compensation cancelled out — only honest line-height normalization remains.
-  * Docs correction: `maskGlyph` hides the real characters from rendering and screen readers, but select-all/copy still yields the real text — copy comes from `TextEditingValue`, not the rendered span.
+  * Editable mask leading-edge padding now follows `textDirection` (right edge in RTL) instead of always padding the left.
+  * Mask rects now follow text scrolled or animated inside the spoiler subtree — scroll-offset listeners cover inner viewports (not just editable scroll), and a per-paint transform watch recollects rects on any fragment movement without a layout pass.
 * **Internal:**
+  * `SpoilerContext.spotRadius` renamed to `revealProgress` — a [0, 1] sweep-completion scalar.
+  * Removed dead machinery: the two-pass soft-reveal paint path, `_splashRect`, shader-side `spotAlpha`.
   * Text-boundary logic consolidated into `TextLayoutClient` impls (`text`, `renderObject`, `normalizeBox`) + `SpoilerTextMap` (tree-ordered fragments → the document space).
   * Removed dead `SpoilerTextPainter`/`computeSpoilerTextLayout` (unused since `SpoilerText` was removed) and the `editablePaintOffset`/`normalizeEditableRect` free functions.
 

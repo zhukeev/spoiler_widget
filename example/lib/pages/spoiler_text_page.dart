@@ -21,7 +21,7 @@ class SpoilerTextPage extends StatelessWidget {
                 maxParticleSize: 1,
                 color: Colors.white,
                 density: .2,
-                speed: .2,
+                maxDriftSpeed: 0.2,
               ),
               fadeConfig: const FadeConfig(padding: 10, edgeThickness: 20),
             ),

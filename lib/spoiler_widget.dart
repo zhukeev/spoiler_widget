@@ -10,6 +10,5 @@ export 'package:spoiler_widget/src/models/text_spoiler_configs.dart';
 export 'package:spoiler_widget/src/models/spoiler_controller.dart';
 export 'package:spoiler_widget/src/models/spoiler_range_set.dart';
 export 'package:spoiler_widget/src/spoiler_editing_controller.dart';
-export 'package:spoiler_widget/src/models/spoiler_spots_controller.dart';
 export 'package:spoiler_widget/src/models/spoiler_drawing_strategy.dart'
     show ParticleRenderBackend;

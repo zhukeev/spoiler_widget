@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:spoiler_widget/src/extension/rect_x.dart';
 
@@ -34,6 +36,7 @@ class SpoilerFade {
 
   Offset _center = Offset.zero;
   double _radius = 0;
+  double _maxRadius = 0;
 
   /// Whether the active config requests a fade — synced on every init by
   /// [initIfNeeded].
@@ -41,7 +44,19 @@ class SpoilerFade {
 
   /// The spoiler region the circle sweeps — synced by the owner before
   /// [initIfNeeded], [kick] and [setCenter].
-  Rect bounds = Rect.zero;
+  Rect get bounds => _bounds;
+  set bounds(Rect next) {
+    if (next == _bounds) return;
+    _bounds = next;
+    // Geometry growth must rescale the circle even while idle: the radius
+    // otherwise only recomputes on animation ticks, so rects extending the
+    // bounds after a completed cover sweep end up outside the frozen
+    // circle's reach — hidden neither by the child clip nor covered by
+    // particles (the mask reads as a bare black gap).
+    _updateRadius();
+  }
+
+  Rect _bounds = Rect.zero;
 
   /// A reveal was requested while geometry was still empty (e.g. an
   /// [SpoilerController.enable] before the render object delivered rects).
@@ -60,6 +75,11 @@ class SpoilerFade {
 
   /// The circle's current radius — scaled by the animation value.
   double get radius => _radius;
+
+  /// The unscaled farthest-corner distance for the current center —
+  /// `maxRadius - radius` is the revealed-spot radius during a reverse
+  /// sweep (dust).
+  double get maxRadius => _maxRadius;
 
   /// Whether the fade animation is currently running.
   bool get isAnimating => _ctrl?.isAnimating ?? false;
@@ -81,16 +101,30 @@ class SpoilerFade {
   /// Syncs [enabled] and lazily creates the animation controller.
   /// [startsEnabled] seeds the value so an already-on spoiler doesn't
   /// need a sweep (and an armed [kick] sweeps from 0→full).
-  void initIfNeeded({required bool fadeEnabled, required bool startsEnabled}) {
+  /// [duration] is the base sweep duration — per-transition overrides
+  /// (e.g. the dust preset's position-dependent reveal) go through
+  /// [setDuration].
+  void initIfNeeded({
+    required bool fadeEnabled,
+    required bool startsEnabled,
+    Duration duration = const Duration(milliseconds: 300),
+  }) {
     enabled = fadeEnabled;
     if (!fadeEnabled || _ctrl != null) return;
     _ctrl = AnimationController(
       value: startsEnabled ? 1 : 0,
-      duration: const Duration(milliseconds: 300),
+      duration: duration,
       vsync: _vsync,
     );
     _anim = Tween<double>(begin: 0, end: 1).animate(_ctrl!)
       ..addListener(_updateRadius);
+  }
+
+  /// Overrides the sweep duration — call before [kick]/[reverse] when a
+  /// transition needs non-default timing (dust reveal duration depends on
+  /// the tap position).
+  void setDuration(Duration duration) {
+    _ctrl?.duration = duration;
   }
 
   /// Arms a reveal — [kick] starts the sweep once bounds exist. Called on
@@ -106,7 +140,11 @@ class SpoilerFade {
     if (_center == Offset.zero) {
       setCenter(bounds.center);
     }
-    _ctrl!.forward(from: isRevealing ? null : 0.0).whenCompleteOrCancel(() {
+    // Reverse sweeps map the radius by v² while forward is linear — a
+    // bounce-back must resume forward at v², not v, or the circle radius
+    // jumps at the direction flip (up to 2x at mid-sweep).
+    final v = _ctrl!.value;
+    _ctrl!.forward(from: isRevealing ? v * v : 0.0).whenCompleteOrCancel(() {
       // Sweep finished (or was cancelled by a fade-out) — listeners that
       // read isTransitioning/isFading need to re-evaluate their state.
       if (!_disposed) onTransitionSettled?.call();
@@ -123,11 +161,16 @@ class SpoilerFade {
     final ctrl = _ctrl;
     if (ctrl == null) return false;
     final generation = _generation;
-    ctrl.reverse().whenCompleteOrCancel(() {
-      // If enable() ran before the reverse completed, it bumped the
-      // generation — the stale completion must not stop the spoiler.
-      if (generation == _generation) onFadeOutFinished?.call();
-    });
+    // Flipping mid-cover must start the reverse at sqrt(v): forward radius
+    // is maxR*v, reverse radius is maxR*v² — continuity requires v²=v.
+    final flippingForward = ctrl.status == AnimationStatus.forward;
+    ctrl
+        .reverse(from: flippingForward ? math.sqrt(ctrl.value) : null)
+        .whenCompleteOrCancel(() {
+          // If enable() ran before the reverse completed, it bumped the
+          // generation — the stale completion must not stop the spoiler.
+          if (generation == _generation) onFadeOutFinished?.call();
+        });
     return true;
   }
 
@@ -152,7 +195,16 @@ class SpoilerFade {
   void _updateRadius() {
     if (bounds == Rect.zero || _anim == null) return;
     final farthest = bounds.getFarthestPoint(_center);
-    _radius = (farthest - _center).distance * _anim!.value;
+    _maxRadius = (farthest - _center).distance;
+    final v = _anim!.value;
+    // Reverse sweeps (reveals) use v²: at v ≈ 1 the circle edge sits
+    // outside the spoiler region entirely, so a linear shrink spends its
+    // first beat sweeping empty space — the reveal reads as a delayed
+    // start. v² drops the radius fastest exactly there, compressing the
+    // dead zone, and eases off as the edge converges on the fade center.
+    // Forward (covering) stays linear: its feedback is instant at any
+    // radius because specks pop in at the fade center itself.
+    _radius = _maxRadius * (isRevealing ? v * v : v);
     onGeometryChanged?.call();
   }
 

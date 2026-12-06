@@ -22,7 +22,62 @@ await tester.pump();                             // ticker starts
 await tester.pump(const Duration(milliseconds: 500)); // actually advances
 ```
 
+## Rendering corruption investigation — SOLVED (Dec 2026)
+
+**Root cause found**: the dust fade's clip path used a NESTED boolean
+construction — `difference(rect, difference(spoilerPath, spotOval))` —
+a boolean op consuming another boolean op's output. On Impeller this
+corrupts composited `ClipPathLayer`s (inverted rendering, vanishing
+surround text, `native peer has been collected` spam every frame).
+Single-level ops on primitive inputs are fine; nesting is what breaks.
+
+**The fix — the 1.0.25 construction** (user-verified fully working in
+the published 1.0.25 — see commit `76702d7`):
+
+- hidden region = `intersect(spoilerPath, coverCircle)` — single-level,
+  primitive inputs only. `_fade.radius` IS the hidden circle radius:
+  grows 0→max while covering, shrinks max→0 while revealing.
+- child clip = `difference(widgetRect, hidden)` — one single-level op.
+- The clip edge itself is the reveal front — no transparent-span
+  tricks needed for the reveal (spans may still be transparent in the
+  steady covered state, harmlessly — the clip hides them anyway).
+- Radius ≈ 0 + not transitioning = initial covered state → fall back to
+  `spoilerBounds` rect for full coverage. Mid-cover small radius must
+  NOT fall back (that's how the cover circle grows from nothing).
+
+**The two-circles finale**: after the clip fix, a second radial front
+remained — `createClipPath` (overlay pipeline) still used the rewrite's
+inverted `spoiler − circle(spotRadius)` where `spotRadius = maxRadius −
+fadeRadius`, plus the per-particle alpha used the same inverted spot.
+All three surfaces must follow ONE radius — `_fade.radius` = the hidden
+circle: (1) child/mask clip, (2) per-particle alpha in
+`buildParticleVisual` (inside-circle visible), (3) overlay effect clip.
+The particle pass clips to the hidden region DIRECTLY via
+`particleClipPathFor` — never derive it as `rect − (rect − hidden)` in
+the render object; that's the same nested-boolean corruption (it
+inverted the particle field: hole at the tap point).
+
+**Dead ends — never retry**: evenOdd fill-type clips (Impeller ignores
+evenOdd in clips entirely — proven with the ClipTest matrix page);
+nonZero fill-type forcing on nested combine outputs; particle-system
+exoneration experiments (particles were never the cause — verified with
+a live kill switch); the cover-fill architecture (opaque fill instead
+of clip — user rejected the look, and it never rendered correctly).
+
+**Key evidence trail**: ClipTest/Bakeoff pages in example/ reproduce
+clip behaviors but CANNOT reproduce the corruption even with nested
+differences + real TextFields — the corruption needs the full pipeline
+(composited layers + live editable + animation). Don't trust isolated
+clip repros as exoneration.
+
 ## Architecture invariants
+
+- Reverse fade sweeps map the radius by v² (dead-zone compression —
+  see `SpoilerFade._updateRadius`); forward is linear. Direction flips
+  MUST rescale the animation value for continuity (forward-from-v²,
+  reverse-from-√v in `kick`/`reverse`) or the circle radius pops up to
+  2× at the flip.
+
 
 - Implementation lives under `lib/src/`; `lib/spoiler_widget.dart` is the
   only barrel. Keep new internals in `src/` and export only the intended
@@ -56,9 +111,71 @@ await tester.pump(const Duration(milliseconds: 500)); // actually advances
 - Text-boundary logic lives in `TextLayoutClient` impls
   (`utils/text_layout_client.dart`): each source owns `text`
   (semantics-label-free plain text), `renderObject`, and `normalizeBox`
-  (editables re-height to `preferredLineHeight` + 2px left pad;
+  (editables re-height to `preferredLineHeight` + 2px leading-edge pad;
   paragraphs keep tight glyph boxes). `getBoxesForSelection` already
   includes the scroll `_paintOffset` — don't re-add compensation.
+- Rect invalidation is two-layered: scroll `ViewportOffset` listeners
+  (editables + viewports found by `SpoilerTextMap`) force `paint()` when
+  composited children scroll without repainting, and `_sourcesMoved`
+  compares each source's `getTransformTo` per paint to catch ANY
+  movement without a layout pass (animations, non-scroll shifts).
+- Whitespace skipping uses engine `getWordBoundary`, not regex — word
+  boundaries segment scripts without spaces (Thai, Lao) and split
+  punctuation into its own runs.
 - Multiple `SpoilerEditingController`s may `attachSpoiler` the same
   `SpoilerController` (multi-field wrappers) — shared enable/reveal state
   re-derives `isRevealed` on every attached controller.
+
+## OPEN ISSUE — inverse clip corruption (handoff, 2026-12-04)
+
+Symptom: during tap reveal/unreveal transitions, unmasked text vanishes
+and masked text shows plain (inverted rendering). Repro: SpoilerTextField
+demo, rapid tap-reveal cycles. Video evidence captured.
+
+Proven facts (matrix test page `example/lib/pages/clip_test_page.dart`):
+- Impeller/macOS does NOT honor evenOdd fillType in clips — additive
+  evenOdd donuts rasterize as union (no hole).
+- Single-level boolean combine ops (difference/reverseDifference/
+  intersect) DO rasterize correctly for simple rects, layer + canvas.
+- BUT the spoiler pipeline's complex nested multi-contour differences
+  mis-rasterize regardless — forcing nonZero on combine outputs did
+  NOT fix it (verified live).
+
+Dead ends (do not retry): boolean difference nesting, evenOdd additive
+composition, nonZero-forced combine outputs.
+
+REQUIRED FIX (user-directed, not yet implemented): eliminate inverse
+clipping entirely. (1) No inverse child clip — masked spans are already
+transparent; suppress cursor/selection decorations inside masked rects
+by simple rect checks. (2) Reveal transition uses forward-only clips
+inside the spoiler region. (3) Particles clip to the spoiler path
+directly (forward clip of simple rects, zero path ops). Everything must
+stay inside the known spoiler rects.
+
+Also in flight: example ClipTest page (matrix repro, keep for
+verification), Bank page + driver text-entry emulation fix in
+example/main.dart (SPOILER_TEXT_EMU dart-define) — unrelated to the
+clip bug, keep. Pre-existing failing test: dust_test 'tap reveal
+exposes a growing spotlight' (ticker leak, fails on base commit too).
+
+UPDATE (same day, later): implemented the architectural fix —
+createSplashPathMaskClipper (dust) is now a CONSTANT single-level
+surround (rect − spoiler, nonZero); the reveal paints in a separate
+forward-only pass (_paintRevealSpotPass) clipped inside the spoiler
+region, outside the inverse clip. No nested ops remain in the dust
+path. UNVERIFIED — test tap-reveal cycles first; if broken, check
+_paintRevealSpotPass wiring in spoiler_render_object.dart paint().
+Remaining: classic non-dust clipper still uses nested ops; particle
+clip still derived by inversion (canvas-level, lower risk);
+_paintChildWithRevealSpot is now dead code pending cleanup.
+
+UPDATE 2: the restructure made it WORSE (user-verified) — both files
+reverted to committed state (git checkout). All clip-path experiments
+are now UNDONE; repo is at the original buggy-but-baseline behavior.
+Next session must redesign from scratch: likely the two-pass structure
+itself is flawed — pass 2 relies on spot.path being the spoiler region
+and pass 1 inverse-clipping the SAME child paint — layer interaction
+unproven. Consider instead: paint masked text as particles-only region
+and never inverse-clip the child at all (accept instant span reveal);
+user cares about correctness over gradualness. Verify each step with
+the ClipTest matrix page + driver screenshots, not assumptions.

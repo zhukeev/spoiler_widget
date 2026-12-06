@@ -9,15 +9,24 @@ class FadeConfig {
   /// Thickness of the fade edge band.
   final double edgeThickness;
 
-  const FadeConfig({required this.padding, required this.edgeThickness});
+  /// Fade sweep duration. When null the controller default applies
+  /// (300 ms, or ~550 ms for the dust preset).
+  final Duration? duration;
+
+  const FadeConfig({
+    required this.padding,
+    required this.edgeThickness,
+    this.duration,
+  });
 
   @override
-  int get hashCode => Object.hash(padding, edgeThickness);
+  int get hashCode => Object.hash(padding, edgeThickness, duration);
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is FadeConfig &&
           padding == other.padding &&
-          edgeThickness == other.edgeThickness;
+          edgeThickness == other.edgeThickness &&
+          duration == other.duration;
 }

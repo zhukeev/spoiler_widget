@@ -15,7 +15,6 @@ void main() {
       onSpoilerVisibilityChanged: (value) => lastVisibility = value,
       particleConfig: const ParticleConfig(
         density: 0.0,
-        speed: 0.0,
         color: Colors.white,
         maxParticleSize: 1.0,
       ),
@@ -58,7 +57,6 @@ void main() {
       onSpoilerVisibilityChanged: (value) => lastVisibility = value,
       particleConfig: const ParticleConfig(
         density: 0.0,
-        speed: 0.0,
         color: Colors.white,
         maxParticleSize: 1.0,
       ),
@@ -91,13 +89,41 @@ void main() {
     );
   });
 
+  testWidgets('SpoilerTextWrapper excludes semantics when configured', (
+    tester,
+  ) async {
+    final config = TextSpoilerConfig(excludeSemantics: true);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SpoilerTextWrapper(
+              config: config,
+              child: const Text('secret'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(
+      find.descendant(
+        of: find.byType(SpoilerTextWrapper),
+        matching: find.byType(ExcludeSemantics),
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('semanticsLabel replaces subtree announcement', (tester) async {
     final config = TextSpoilerConfig(
       isEnabled: true,
       enableGestureReveal: true,
       particleConfig: const ParticleConfig(
         density: 0.0,
-        speed: 0.0,
+        maxDriftSpeed: 0.0,
         color: Colors.white,
         maxParticleSize: 1.0,
       ),

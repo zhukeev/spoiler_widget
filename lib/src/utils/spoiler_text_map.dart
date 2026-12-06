@@ -47,6 +47,23 @@ class SpoilerTextMap {
         ));
         documentEnd += length;
       }
+
+      // Any scrollable inside the subtree moves fragments without a
+      // layout pass — its offset must invalidate the rect cache.
+      if (node is RenderViewportBase) {
+        offsets.add(node.offset);
+      } else if (node is RenderAbstractViewport) {
+        // _RenderSingleChildViewport (SingleChildScrollView) is a private
+        // class implementing RenderAbstractViewport; its `offset` getter
+        // is public, so reach it dynamically.
+        try {
+          final dynamic viewport = node;
+          final offset = viewport.offset;
+          if (offset is ViewportOffset) offsets.add(offset);
+        } catch (_) {
+          // Viewport without an accessible offset — skipped.
+        }
+      }
       node.visitChildren(visit);
     }
 
@@ -63,8 +80,8 @@ class SpoilerTextMap {
   /// `editableSources[i]` using that editable's local offsets.
   final List<RenderEditableLayoutClient> editableSources;
 
-  /// The [ViewportOffset] of every editable — scrolling editables
-  /// invalidate the rect cache.
+  /// The [ViewportOffset] of every editable and scrollable viewport in
+  /// the subtree — scrolling invalidates the rect cache without layout.
   final Set<ViewportOffset> viewportOffsets;
 
   /// Total document length in UTF-16 code units.

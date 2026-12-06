@@ -66,7 +66,6 @@ class SpoilerEditingController extends TextEditingController {
   /// from the real glyphs (the metrics contract relaxes to length-only).
   /// Still combines with [maskedStyle] — e.g. default transparent color
   /// renders invisible glyphs, while a visible style draws the blocks.
-  /// [maskedSemanticsLabel] takes precedence for announcement when set.
   final String? maskGlyph;
 
   SpoilerRangeSet _mask;
@@ -105,13 +104,15 @@ class SpoilerEditingController extends TextEditingController {
 
   void _onSpoilerChanged() {
     final spoiler = _spoiler;
-    // Fail closed: while the spoiler is missing or not yet initialized we
-    // can't know whether the mask is covered, so masked spans stay hidden
-    // (prevents a one-frame text flash on startup for seeded masks).
+    // Mid-transition the circle clip owns visibility — hiding glyphs then
+    // would make them vanish before the cover reaches them (the clip already
+    // keeps uncovered regions particle-free). The covered steady state is
+    // hidden because isEnabled is true; fail-closed startup comes from the
+    // controller defaulting to enabled, not from particle presence — the
+    // first enable spawns particles only after geometry arrives, so gating
+    // on initialization would hide spans through the whole first sweep.
     isRevealed =
-        spoiler != null &&
-        spoiler.isInitialized &&
-        (!spoiler.isEnabled || spoiler.isTransitioning);
+        spoiler != null && (!spoiler.isEnabled || spoiler.isTransitioning);
   }
 
   @override

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:spoiler_widget/src/extension/path_x.dart';
 import 'package:spoiler_widget/src/models/drawer_host.dart';
@@ -21,7 +23,6 @@ export 'package:spoiler_widget/src/models/drawer_host.dart'
 /// enabled/runtime-toggle policy, spoiler geometry, clip caches and the
 /// per-frame particle tick.
 ///
-/// This class does *not* handle wave animations (see [SpoilerSpotsController] for that).
 ///
 /// USAGE:
 ///  - Instantiate with a [TickerProvider], which is typically your State object.
@@ -44,7 +45,11 @@ class SpoilerController extends ChangeNotifier {
   late final SpoilerDrawerHost _drawerHost;
 
   /// Whether the spoiler is currently enabled (shown) or not.
-  bool _isEnabled = false;
+  // Defaults true (fail closed): before the first initializeParticles
+  // applies the config, attached editing controllers treat the mask as
+  // covered — a config that enables the spoiler must never flash secret
+  // text in the pre-init window. A disabled config flips it on first init.
+  bool _isEnabled = true;
 
   // ---------------------------
   // Particle Animation
@@ -123,17 +128,23 @@ class SpoilerController extends ChangeNotifier {
   ParticleRenderBackend get debugParticleRenderBackend => renderBackend;
 
   @visibleForTesting
+  List<Particle> get debugParticles => _drawerHost.particles;
+
+  @visibleForTesting
   bool get debugAtlasUnavailable => _drawerHost.atlasUnavailable;
 
   @visibleForTesting
   bool get debugAtlasDisabledByPolicy => _drawerHost.atlasDisabledByPolicy;
 
-  /// Particle list exposed for consumers like [SpoilerSpotsController].
+  @visibleForTesting
+  int get debugRippleCount => _ripples.length;
+
+  /// Particle list exposed for consumer drawing/testing.
   @protected
   List<Particle> get particles => _drawerHost.particles;
 
   /// The [TickerProvider] passed to the constructor, exposed for subclasses
-  /// that run their own animations (e.g. [SpoilerSpotsController] waves).
+  /// that run their own animations.
   @protected
   TickerProvider get tickerProvider => _tickerProvider;
 
@@ -154,15 +165,54 @@ class SpoilerController extends ChangeNotifier {
   /// The bounding rectangle for the spoiler region.
   Rect get spoilerBounds => _spoilerBounds;
 
-  /// A point inside the spoiler mask (the first masked region's center),
-  /// or null when nothing is masked — a reliable hit target for a11y
-  /// reveal actions that call [toggle] without a real pointer position.
-  /// ([spoilerBounds.center] can fall in the gap between disjoint regions.)
-  Offset? get revealAnchor =>
-      _spoilerRects.isEmpty ? null : _spoilerRects.first.center;
+  /// Base fade sweep duration — [FadeConfig.duration] wins; the dust
+  /// preset defaults to ~550ms (The spot animation), everything
+  /// else keeps the historical 300ms.
+  Duration get _baseFadeDuration =>
+      _config.fadeConfig?.duration ?? const Duration(milliseconds: 550);
 
-  Rect get _splashRect =>
-      Rect.fromCircle(center: _fade.center, radius: _fade.radius);
+  /// Sweep completion in [0, 1]: 0 while fully covered, 1 when the
+  /// hidden circle has shrunk back to the tap point. Drives the shader
+  /// attractor's strength ramp — nothing geometric reads it.
+  double get _revealProgress {
+    final maxR = _fade.maxRadius;
+    if (maxR <= 0) return 0.0;
+    return ((maxR - _fade.radius) / maxR).clamp(0.0, 1.0);
+  }
+
+  /// Tap position that armed the current reveal — set only by [toggle],
+  /// so programmatic [disable] calls reveal without the particle
+  /// attractor (matching the reference implementation, where only taps attract).
+  Offset? _attractorPoint;
+
+  /// Duration override consumed by the next [disable] — the dust preset
+  /// computes a position-dependent reveal duration in [toggle].
+  Duration? _pendingTransitionDuration;
+
+  /// Active dust ripple shockwaves as (center, ageSeconds). Concurrency
+  /// is capped by `ParticleConfig.maxConcurrentRipples` — the shader has
+  /// one uniform slot per ripple (three total), so caps above three only
+  /// affect the CPU backends.
+  final List<(Offset, double)> _ripples = [];
+
+  /// Countdown to the next ambient ripple — dust fields fire gentle
+  /// random ripples every few seconds while covered, so the effect is
+  /// visible without tapping.
+  double _nextAmbientRippleIn = -1.0; // randomized on first tick
+
+  /// Countdowns for scheduled-but-not-yet-fired ripple spawns — the
+  /// rippleCount port: each ambient round scatters this many launches
+  /// across randomized delays instead of firing one immediately.
+  final List<double> _pendingRippleSpawns = [];
+
+  /// Randomness for ambient ripple placement. Seeded in debug builds so
+  /// golden tests stay deterministic.
+  final math.Random _random = math.Random(
+    ParticleSpoilerDrawer.debugRandomSeed,
+  );
+
+  /// Ripple lifetime in seconds — ring radius = age × speed.
+  static const double _rippleLifetime = 1.4;
 
   /// The key both clip caches are built under: the structural epoch
   /// ([_clipEpoch] — spoiler path, enabled state) plus fade geometry and
@@ -177,6 +227,13 @@ class SpoilerController extends ChangeNotifier {
   /// [createSplashPathMaskClipper]. Both reset by [_syncClipKey].
   Path? _cachedChildClipPath;
   Path? _cachedMaskClipPath;
+
+  /// The hidden region itself — cached alongside the mask clip so the
+  /// particle pass can clip to it DIRECTLY. Deriving it in the render
+  /// object as `rect − (rect − hidden)` nests boolean ops, and nested
+  /// boolean output corrupts clip rasterization on Impeller (the
+  /// particles inverted: visible everywhere except the hidden circle).
+  Path? _cachedHiddenRegion;
 
   /// Refreshes the cache key; a changed key drops both cached paths so a
   /// stale hit can't paint the previous frame's circle.
@@ -193,24 +250,46 @@ class SpoilerController extends ChangeNotifier {
     _clipKeySize = size;
     _cachedChildClipPath = null;
     _cachedMaskClipPath = null;
+    _cachedHiddenRegion = null;
   }
 
-  /// A path that clips the child to the spoiler region — intersected with
-  /// the circular fade area when the radius is non-zero. The returned
-  /// [Path] is a snapshot (copy) since [_spoilerPath] mutates in place.
+  /// The still-hidden region: spoiler ∩ coverCircle — a single-level
+  /// intersect of primitive inputs. Never build it as a difference of
+  /// a difference: nested boolean outputs corrupt composited clip layers
+  /// on Impeller (the investigation in AGENTS.md). [covered] substitutes
+  /// the full bounds for the radius≈0 steady state, where the circle
+  /// hasn't run yet but everything is hidden.
+  Path _hiddenRegion({required bool covered}) {
+    final coverRegion = covered
+        ? (Path()..addRect(spoilerBounds))
+        : (Path()..addOval(
+            Rect.fromCircle(center: _fade.center, radius: _fade.radius),
+          ));
+    return Path.combine(PathOperation.intersect, coverRegion, _spoilerPath);
+  }
+
+  /// Effect-region clip for the overlay pipeline — the area where
+  /// particles + blur may draw, which IS the hidden region. Radius ≈ 0
+  /// outside a transition is the initial covered state (fade hasn't run
+  /// yet) — fall back to full coverage; mid-cover the small radius
+  /// correctly means a small hidden circle.
   Path createClipPath(Size size) {
     _syncClipKey(size);
     final cached = _cachedChildClipPath;
     if (cached != null) return cached;
 
-    final fade = _config.fadeConfig;
-    return _cachedChildClipPath = (fade == null || _fade.radius == 0)
-        ? (Path()..addPath(_spoilerPath, Offset.zero))
-        : Path.combine(
-            PathOperation.intersect,
-            _spoilerPath,
-            Path()..addOval(_splashRect),
-          );
+    if (_config.fadeConfig != null) {
+      final covered =
+          _fade.radius <= 0.01 && !_fade.isTransitioning && _isEnabled;
+      final effect = _hiddenRegion(covered: covered);
+      // An empty result must not become "no clip" — the render object
+      // maps empty paths to null (unclipped), which would flash the
+      // effect fullscreen.
+      return _cachedChildClipPath = effect.computeMetrics().isEmpty
+          ? (Path()..addRect(const Rect.fromLTWH(0, 0, 0.01, 0.01)))
+          : effect;
+    }
+    return _cachedChildClipPath = Path()..addPath(_spoilerPath, Offset.zero);
   }
 
   Path createSplashPathMaskClipper(Size size) {
@@ -224,20 +303,35 @@ class SpoilerController extends ChangeNotifier {
     final cached = _cachedMaskClipPath;
     if (cached != null) return cached;
 
-    final clippedSpoilerPath = Path.combine(
-      PathOperation.intersect,
-      // If the fade radius is 0 or the fade animation is disabled, we clip to the entire spoiler region.
-      _splashRect == Rect.zero || _config.fadeConfig == null
-          ? (Path()..addRect(spoilerBounds))
-          : (Path()..addOval(_splashRect)),
-      _spoilerPath,
-    );
-
+    // `_fade.radius` grows 0→max while covering and shrinks max→0
+    // while revealing — the circle IS the still-hidden region, so the
+    // clip edge itself is the reveal front. The child clip is one
+    // single-level difference against it.
+    // No fade config hides the whole region permanently; a fade config
+    // at radius ≈ 0 outside a transition is the initial covered state
+    // (mid-cover the small radius correctly means a small hidden circle).
+    final covered =
+        _config.fadeConfig == null ||
+        (_fade.radius <= 0.01 && !_fade.isTransitioning);
+    final hidden = _hiddenRegion(covered: covered);
+    _cachedHiddenRegion = hidden;
     return _cachedMaskClipPath = Path.combine(
       PathOperation.difference,
       Path()..addRect(Offset.zero & size),
-      clippedSpoilerPath,
+      hidden,
     );
+  }
+
+  /// The hidden region for the particle pass — the exact area the child
+  /// clip cuts away, computed with the same single-level construction.
+  /// Null when the spoiler is off or uninitialized (nothing hidden).
+  Path? particleClipPathFor(Size size) {
+    if (!isInitialized || !_isEnabled) return null;
+    // Populates the caches under the current key when stale.
+    createSplashPathMaskClipper(size);
+    final hidden = _cachedHiddenRegion;
+    if (hidden == null) return null;
+    return Path()..addPath(hidden, Offset.zero);
   }
 
   // ---------------------------------------------------------------------------
@@ -339,6 +433,7 @@ class SpoilerController extends ChangeNotifier {
     _fade.initIfNeeded(
       fadeEnabled: config.fadeConfig != null,
       startsEnabled: _isEnabled,
+      duration: _baseFadeDuration,
     );
     _fade.kick();
 
@@ -383,6 +478,13 @@ class SpoilerController extends ChangeNotifier {
   bool _hasRuntimeToggle = false;
 
   /// True while the fade animation is running backwards (revealing).
+  /// A point inside the spoiler mask (the first masked region's center),
+  /// or null when nothing is masked — a reliable hit target for a11y
+  /// reveal actions that call [toggle] without a real pointer position.
+  /// ([spoilerBounds.center] can fall in the gap between disjoint regions.)
+  Offset? get revealAnchor =>
+      _spoilerRects.isEmpty ? null : _spoilerRects.first.center;
+
   bool get isRevealing => _fade.isRevealing;
 
   /// True while the mask is mid-transition — a fade is animating or a
@@ -404,9 +506,11 @@ class SpoilerController extends ChangeNotifier {
       return;
     }
     _isEnabled = true;
+    _attractorPoint = null;
     _invalidateClipCaches();
     _startParticleAnimationIfNeeded();
     if (_config.fadeConfig != null) {
+      _fade.setDuration(_baseFadeDuration);
       _fade.arm();
       _fade.kick();
     }
@@ -417,6 +521,11 @@ class SpoilerController extends ChangeNotifier {
   void disable() {
     _fade.invalidatePending();
     _hasRuntimeToggle = true;
+    // Duration must be set before reverse() — changing it mid-flight does
+    // not affect the running simulation. The dust preset's tap-position
+    // duration applies only to tap-initiated reveals.
+    _fade.setDuration(_pendingTransitionDuration ?? _baseFadeDuration);
+    _pendingTransitionDuration = null;
     // A missing fade controller means the fade never initialized — stop
     // immediately rather than waiting on a reverse that can't run.
     if (_config.fadeConfig == null || !_fade.reverse()) {
@@ -443,9 +552,50 @@ class SpoilerController extends ChangeNotifier {
     // Flip the *destination*, not the flag: while a reveal fade-out is
     // mid-flight (_isEnabled is still true) a tap should bounce the circle
     // back toward masked, not re-run disable().
-    _onEnabledChanged(_fade.isRevealing || !_isEnabled);
+    final revealing = _isEnabled && !_fade.isRevealing;
+    if (revealing) {
+      // Tap-initiated reveals get the particle attractor, a ripple
+      // shockwave from the tap point, and the position-dependent
+      // duration — programmatic enable()/disable() keep the plain fade,
+      // matching the reference behavior.
+      _attractorPoint = fadeOffset;
+      _spawnRipple(fadeOffset);
+      _pendingTransitionDuration = _dustRevealDuration();
+    } else {
+      _attractorPoint = null;
+      _pendingTransitionDuration = null;
+    }
+    _onEnabledChanged(!revealing);
 
     return true;
+  }
+
+  /// The spot animation runs `0.55 + durationAddition` seconds,
+  /// where `durationAddition = -maxFactor * 0.2` (doubled for tall
+  /// regions) and `maxFactor = max(|xF|, |yF|)` with
+  /// `xF = (tapX / width - 0.5) * 2`. Taps near the center sweep the
+  /// farthest, so they get the longest duration.
+  Duration _dustRevealDuration() {
+    final bounds = _spoilerBounds;
+    final base = _baseFadeDuration;
+    // An explicit duration is an exact override: the position-dependent
+    // scaling below is reference-parity behavior for the *default* sweep,
+    // and silently shrinking a user-chosen duration by up to 400ms makes
+    // edge taps read as instant on large regions.
+    if (_config.fadeConfig?.duration != null) return base;
+    if (bounds == Rect.zero || bounds.width <= 0 || bounds.height <= 0) {
+      return base;
+    }
+    final center = _fade.center;
+    final xF = ((center.dx - bounds.left) / bounds.width - 0.5) * 2;
+    final yF = ((center.dy - bounds.top) / bounds.height - 0.5) * 2;
+    final maxFactor = math.max(xF.abs(), yF.abs());
+    final isTall = bounds.height > bounds.width;
+    final ms =
+        base.inMilliseconds - (maxFactor * 200 * (isTall ? 2 : 1)).round();
+    // The floor keeps the sweep perceptible: at 80ms the whole reveal
+    // compresses into ~5 frames and reads as an instant disappearance.
+    return Duration(milliseconds: ms.clamp(220, base.inMilliseconds));
   }
 
   void setFadeCenter(Offset fadeCenter) {
@@ -493,7 +643,84 @@ class SpoilerController extends ChangeNotifier {
       0.0,
       0.1,
     );
-    _drawerHost.update(dt);
+    for (var i = _ripples.length - 1; i >= 0; i--) {
+      final (center, age) = _ripples[i];
+      if (age > _rippleLifetime) {
+        _ripples.removeAt(i);
+      } else {
+        _ripples[i] = (center, age + dt);
+      }
+    }
+    // Ambient ripples keep the covered field alive — gentle random
+    // shockwaves while fully covered, up to the concurrency cap.
+    final interval = _config.particleConfig.rippleInterval;
+    if (_isEnabled &&
+        !_fade.isRevealing &&
+        _spoilerBounds != Rect.zero &&
+        interval > 0.0) {
+      // First tick randomizes the countdown per controller instance —
+      // otherwise every spoiler on screen fires synchronized ripples.
+      if (_nextAmbientRippleIn < 0.0) {
+        _nextAmbientRippleIn = interval * (0.2 + _random.nextDouble());
+      }
+      _nextAmbientRippleIn -= dt;
+      if (_nextAmbientRippleIn <= 0.0) {
+        _nextAmbientRippleIn = interval * (0.6 + _random.nextDouble() * 0.8);
+        // Each round scatters its spawns across randomized delays —
+        // scattered arrivals instead of a lockstep burst.
+        final count = _config.particleConfig.rippleCount;
+        for (var i = 0; i < count; i++) {
+          _pendingRippleSpawns.add(_random.nextDouble() * interval);
+        }
+      }
+      for (var i = _pendingRippleSpawns.length - 1; i >= 0; i--) {
+        _pendingRippleSpawns[i] -= dt;
+        if (_pendingRippleSpawns[i] <= 0.0) {
+          _pendingRippleSpawns.removeAt(i);
+          _spawnRipple(
+            Offset(
+              _spoilerBounds.left + _random.nextDouble() * _spoilerBounds.width,
+              _spoilerBounds.top + _random.nextDouble() * _spoilerBounds.height,
+            ),
+          );
+        }
+      }
+    }
+    _drawerHost.update(
+      dt,
+      attractor: _activeAttractor,
+      ripples: _activeRipples,
+    );
+  }
+
+  /// Starts a ripple at [center] unless the concurrency cap is reached.
+  void _spawnRipple(Offset center) {
+    // The cap is user-configurable; the shader-slot constant stays as the
+    // documentation of what the shader backend can evaluate.
+    if (_ripples.length >= _config.particleConfig.maxConcurrentRipples) {
+      return;
+    }
+    _ripples.add((center, 0.0));
+  }
+
+  /// The live ripples — exposed so drawers can evaluate each ring
+  /// statelessly.
+  List<(Offset, double)> get _activeRipples => _ripples;
+
+  /// The live particle attractor — active only for tap-initiated dust
+  /// reveals, matching the reference where `simpleAttractor` engages on tap.
+  ParticleAttractor? get _activeAttractor {
+    if (!_fade.isRevealing ||
+        _attractorPoint == null ||
+        _spoilerBounds == Rect.zero) {
+      return null;
+    }
+    return ParticleAttractor(
+      center: _fade.center,
+      // The attractor radius is the view's max dimension.
+      radius: math.max(_spoilerBounds.width, _spoilerBounds.height),
+      stiffness: 4.0,
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -507,6 +734,7 @@ class SpoilerController extends ChangeNotifier {
     if (_isDisposed) return;
     _hasRuntimeToggle = true;
     _isEnabled = false;
+    _attractorPoint = null;
     _fade.reset();
     _particleCtrl.reset();
     // The controller value restarts at 0 on the next repeat(); without this
@@ -538,6 +766,9 @@ class SpoilerController extends ChangeNotifier {
       spoilerBounds: _spoilerBounds,
       spoilerRects: _spoilerRects,
       config: _config,
+      revealProgress: _revealProgress,
+      attractor: _activeAttractor,
+      ripples: _activeRipples,
     );
     if (context == _drawContext) {
       context = _drawContext!;

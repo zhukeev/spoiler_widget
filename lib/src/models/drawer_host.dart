@@ -73,16 +73,21 @@ class SpoilerDrawerHost {
   /// The active particle rendering backend (shader, atlas, or vector).
   ParticleRenderBackend get backend => _backend;
 
-  /// Number of particles currently managed by the drawer.
-  ///
-  /// Returns 0 when a procedural shader backend is active.
+  /// The drawer's particle list — empty for the procedural shader
+  /// backend, which owns no CPU-side particles.
   List<Particle> get particles => _drawer.particles;
 
   bool get atlasUnavailable => _atlasUnavailable;
   bool get atlasDisabledByPolicy => _atlasDisabledByPolicy;
 
   /// Per-frame particle mutation — forwards to the active drawer.
-  void update(double dt) => _drawer.update(dt);
+  /// [attractor] is the active radial attractor for presets that support
+  /// it (dust); ignored by other drawers.
+  void update(
+    double dt, {
+    ParticleAttractor? attractor,
+    List<(Offset, double)> ripples = const [],
+  }) => _drawer.update(dt, attractor: attractor, ripples: ripples);
 
   /// The geometry/config half of initialization: shader-path changes,
   /// backend (re)selection, and conditional particle respawn — skipped
@@ -97,9 +102,7 @@ class SpoilerDrawerHost {
       config.particleConfig,
     ).isEligible;
 
-    // Shader added/removed/changed — allow re-init, fall back to a
-    // particle drawer while a (new) shader loads.
-    final nextShaderPath = config.shaderConfig?.customShaderPath;
+    final nextShaderPath = _effectiveShaderPath;
     if (_lastShaderPath != nextShaderPath) {
       _shaderInitAttempted = false;
       if (_drawer is ShaderSpoilerDrawer || nextShaderPath == null) {
@@ -142,9 +145,21 @@ class SpoilerDrawerHost {
     }
   }
 
+  /// The configured shader path, or null when shape mode disqualifies
+  /// it: only the sprite variant can render silhouettes (its texture
+  /// channel carries pure alpha), so with a shape preset active a
+  /// nosprite/foreign shader is treated as absent and a CPU drawer
+  /// takes over.
+  String? get _effectiveShaderPath {
+    final configured = _config.shaderConfig?.customShaderPath;
+    return _shapeMode && !ShaderSpoilerDrawer.isSpriteShaderPath(configured)
+        ? null
+        : configured;
+  }
+
   /// Starts loading a configured custom shader (once per path change).
   void initShaderIfNeeded() {
-    final path = _config.shaderConfig?.customShaderPath;
+    final path = _effectiveShaderPath;
     if (path == null || _shaderInitAttempted) return;
     _shaderInitAttempted = true;
     _loadShader(path);
@@ -156,23 +171,29 @@ class SpoilerDrawerHost {
       if (_isDisposed) return;
       _replaceDrawer(shaderDrawer, disposeCurrent: true);
       onBackendChanged?.call();
-      debugPrint('SpoilerController: Switched to ShaderSpoilerDrawer');
+      debugSpoilerLogger('SpoilerController: Switched to ShaderSpoilerDrawer');
     } catch (e) {
-      debugPrint('SpoilerController: Failed to load shader: $e');
+      debugSpoilerLogger('SpoilerController: Failed to load shader: $e');
       // Fallback/stay on Atlas
     }
   }
+
+  /// Shape presets route rendering to shape-capable backends: the
+  /// vertices fans and the procedural shader can't represent vector
+  /// silhouettes, so both are ineligible while a preset is active.
+  bool get _shapeMode => _config.particleConfig.shapePreset != null;
 
   /// Which particle backend should be active: a forced debug selection
   /// wins over the policy, and a real atlas failure falls back to the
   /// same non-atlas backend as the policy.
   ParticleRenderBackend get _selectedBackend {
-    // Circle particles draw as soft octagon discs in one drawVertices call —
-    // measurably cheaper raster than per-particle drawCircle. Shape presets
-    // still need true per-particle vector paths.
-    final fallback = _config.particleConfig.shapePreset == null
-        ? ParticleRenderBackend.vertices
-        : ParticleRenderBackend.vector;
+    // Specks draw as soft octagon discs in one drawVertices call —
+    // measurably cheaper raster than per-particle vector paths. Shape
+    // presets can't be octagon fans — vector is the only correct
+    // non-atlas fallback while one is active.
+    final fallback = _shapeMode
+        ? ParticleRenderBackend.vector
+        : ParticleRenderBackend.vertices;
     if (_atlasUnavailable) return fallback;
     final forced = debugForcedParticleBackend;
     if (forced != null && forced != ParticleRenderBackend.shader) {

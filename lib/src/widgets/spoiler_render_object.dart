@@ -18,6 +18,7 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
     this.onPaint,
     this.onAfterPaint,
     this.onClipPath,
+    this.onParticleClipPath,
     this.onInit,
     this.imageFilter,
     this.textSelection,
@@ -30,6 +31,12 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
   final PaintCallback? onPaint;
   final PaintCallback? onAfterPaint;
   final Path Function(Size size)? onClipPath;
+
+  /// Supplies the hidden region DIRECTLY for the particle pass — the
+  /// render object must never derive it as `rect − (rect − hidden)`:
+  /// nested boolean output corrupts clip rasterization on Impeller.
+  final Path? Function(Size size)? onParticleClipPath;
+
   final ValueChanged<List<Rect>>? onInit;
   final ui.ImageFilter? imageFilter;
   final bool enableOverlay;
@@ -72,6 +79,7 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
       onPaint: onPaint,
       onAfterPaint: onAfterPaint,
       onClipPath: onClipPath,
+      onParticleClipPath: onParticleClipPath,
       onInit: onInit,
       imageFilter: imageFilter,
       enableOverlay: enableOverlay,
@@ -90,6 +98,7 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
       ..onPaint = onPaint
       ..onAfterPaint = onAfterPaint
       ..onClipPath = onClipPath
+      ..onParticleClipPath = onParticleClipPath
       ..onInit = onInit
       ..imageFilter = imageFilter
       ..textRanges = _resolvedTextRanges
@@ -114,6 +123,7 @@ class RenderSpoiler extends RenderProxyBox {
     PaintCallback? onPaint,
     PaintCallback? onAfterPaint,
     Path Function(Size size)? onClipPath,
+    Path? Function(Size size)? onParticleClipPath,
     ValueChanged<List<Rect>>? onInit,
     ui.ImageFilter? imageFilter,
     List<TextRange>? textRanges,
@@ -124,6 +134,7 @@ class RenderSpoiler extends RenderProxyBox {
   }) : _onPaint = onPaint,
        _onAfterPaint = onAfterPaint,
        _onClipPath = onClipPath,
+       _onParticleClipPath = onParticleClipPath,
        _onInit = onInit,
        _imageFilter = imageFilter,
        _textRanges = textRanges,
@@ -164,6 +175,14 @@ class RenderSpoiler extends RenderProxyBox {
     }
   }
 
+  Path? Function(Size size)? _onParticleClipPath;
+  set onParticleClipPath(Path? Function(Size size)? value) {
+    if (_onParticleClipPath != value) {
+      _onParticleClipPath = value;
+      markNeedsPaint();
+    }
+  }
+
   ValueChanged<List<Rect>>? _onInit;
   set onInit(ValueChanged<List<Rect>>? value) {
     if (_onInit != value) {
@@ -188,12 +207,6 @@ class RenderSpoiler extends RenderProxyBox {
       _rectsDirty = true;
       markNeedsPaint();
     }
-  }
-
-  set textSelection(TextSelection? value) {
-    textRanges = value == null
-        ? null
-        : <TextRange>[TextRange(start: value.start, end: value.end)];
   }
 
   /// Per-editable masks keyed by tree-order position — see
@@ -274,6 +287,7 @@ class RenderSpoiler extends RenderProxyBox {
 
     final shouldRecalculate =
         _rectsDirty ||
+        _sourcesMoved(map) ||
         !listEquals(_lastRanges, ranges) ||
         !listEquals(_lastEditableMasks, editableMasks) ||
         _cachedSelectionRects.isEmpty;
@@ -298,7 +312,7 @@ class RenderSpoiler extends RenderProxyBox {
           _onPaint == null &&
           _onAfterPaint == null &&
           _imageFilter == null) {
-        _syncEditableOffsets(visitedOffsets);
+        _syncScrollOffsets(visitedOffsets);
         return;
       }
 
@@ -306,14 +320,14 @@ class RenderSpoiler extends RenderProxyBox {
         context.pushClipPath(
           needsCompositing,
           offset,
-          paintBounds.shift(offset),
+          paintBounds,
           clipPath,
           _paintOverlayContent,
         );
       } else {
         _paintOverlayContent(context, offset);
       }
-      _syncEditableOffsets(visitedOffsets);
+      _syncScrollOffsets(visitedOffsets);
       return;
     }
 
@@ -335,23 +349,24 @@ class RenderSpoiler extends RenderProxyBox {
 
     paintParticlesIfAny(_onPaint);
 
+    // 1.0.25 architecture: the child is clipped to the SURROUND of the
+    // hidden region (single-level boolean construction in
+    // createSplashPathMaskClipper — see AGENTS.md) — the clip itself is
+    // the sole hiding mechanism and its moving edge IS the reveal.
     if (clipPath != null) {
-      context.pushClipPath(
-        needsCompositing,
-        offset,
-        paintBounds.shift(offset),
-        clipPath,
-        (c, o) {
-          _paintChildWithFilter(c, o);
-        },
-      );
+      context.pushClipPath(needsCompositing, offset, paintBounds, clipPath, (
+        c,
+        o,
+      ) {
+        _paintChildWithFilter(c, o);
+      });
     } else {
       _paintChildWithFilter(context, offset);
     }
 
     paintParticlesIfAny(_onAfterPaint);
 
-    _syncEditableOffsets(visitedOffsets);
+    _syncScrollOffsets(visitedOffsets);
   }
 
   void _paintOverlayContent(PaintingContext context, Offset offset) {
@@ -421,33 +436,64 @@ class RenderSpoiler extends RenderProxyBox {
       _clipSourcePath = source;
       _clipSourceSize = size;
       _normalizedClipPath = _normalizeClipPath(source);
-      final normalized = _normalizedClipPath;
-      _particleClipPath = normalized == null
-          ? null
-          : Path.combine(
-              PathOperation.difference,
-              Path()..addRect(Offset.zero & size),
-              normalized,
-            );
+      // The hidden region comes straight from the controller — never
+      // re-inverted here. `rect − (rect − hidden)` nests boolean ops and
+      // inverts/corrupts on Impeller (particles visible everywhere
+      // EXCEPT the hidden circle — the "hole at the tap point").
+      _particleClipPath = _onParticleClipPath?.call(size);
     }
     return _normalizedClipPath;
   }
 
-  void _syncEditableOffsets(Set<ViewportOffset> visited) {
+  /// Transforms change without layout when a fragment moves — scrolling
+  /// (whose offsets also force our paint via [_listenedOffsets]) or
+  /// animated movement inside the subtree. A moved source invalidates
+  /// cached rects even when nothing marked us dirty.
+  final Map<RenderObject, Matrix4> _lastTransforms = {};
+
+  bool _sourcesMoved(SpoilerTextMap map) {
+    var changed = false;
+    final seen = Set<RenderObject>.identity();
+    for (final (source, _) in map.sources) {
+      final renderObject = source.renderObject;
+      if (renderObject == null || !seen.add(renderObject)) continue;
+      final next = renderObject.getTransformTo(this);
+      final prev = _lastTransforms[renderObject];
+      if (prev == null || !_matrixEquals(prev, next)) {
+        _lastTransforms[renderObject] = next;
+        changed = true;
+      }
+    }
+    _lastTransforms.removeWhere((ro, _) => !seen.contains(ro));
+    return changed;
+  }
+
+  static bool _matrixEquals(Matrix4 a, Matrix4 b) {
+    for (var i = 0; i < 16; i++) {
+      if (a.storage[i] != b.storage[i]) return false;
+    }
+    return true;
+  }
+
+  void _syncScrollOffsets(Set<ViewportOffset> visited) {
     for (final offset in visited) {
       if (_listenedOffsets.add(offset)) {
-        offset.addListener(_onEditableOffsetChanged);
+        offset.addListener(_onScrollOffsetChanged);
       }
     }
 
     final stale = _listenedOffsets.difference(visited).toList(growable: false);
     for (final offset in stale) {
-      offset.removeListener(_onEditableOffsetChanged);
+      offset.removeListener(_onScrollOffsetChanged);
     }
     _listenedOffsets.removeAll(stale);
   }
 
-  void _onEditableOffsetChanged() {
+  /// Scroll offset changes don't necessarily reach our [paint] — a
+  /// repaint-boundary descendant's layer just translates without a new
+  /// paint pass — so offsets force a repaint, where [_sourcesMoved] then
+  /// detects the moved fragments and recollects rects.
+  void _onScrollOffsetChanged() {
     _rectsDirty = true;
     markNeedsPaint();
   }
@@ -457,7 +503,7 @@ class RenderSpoiler extends RenderProxyBox {
     _repaintListeningTo?.removeListener(markNeedsPaint);
     _repaintListeningTo = null;
     for (final offset in _listenedOffsets) {
-      offset.removeListener(_onEditableOffsetChanged);
+      offset.removeListener(_onScrollOffsetChanged);
     }
     _listenedOffsets.clear();
     _subtreeScanValid = false;

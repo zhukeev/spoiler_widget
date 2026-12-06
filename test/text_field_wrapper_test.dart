@@ -26,11 +26,10 @@ void main() {
           body: SpoilerTextFieldWrapper(
             config: SpoilerConfig(
               isEnabled: true,
+              fadeConfig: null,
               enableGestureReveal: true,
-              enableFadeAnimation: false,
               particleConfig: const ParticleConfig(
                 density: 0.0,
-                speed: 0.0,
                 color: Colors.white,
                 maxParticleSize: 1.0,
               ),
@@ -88,11 +87,10 @@ void main() {
           body: SpoilerTextFieldWrapper(
             config: SpoilerConfig(
               isEnabled: true,
+              fadeConfig: null,
               enableGestureReveal: false,
-              enableFadeAnimation: false,
               particleConfig: const ParticleConfig(
                 density: 0.0,
-                speed: 0.0,
                 color: Colors.white,
                 maxParticleSize: 1.0,
               ),
@@ -158,11 +156,10 @@ void main() {
           body: SpoilerTextFieldWrapper(
             config: SpoilerConfig(
               isEnabled: true,
+              fadeConfig: null,
               enableGestureReveal: false,
-              enableFadeAnimation: false,
               particleConfig: const ParticleConfig(
                 density: 0.0,
-                speed: 0.0,
                 color: Colors.white,
                 maxParticleSize: 1.0,
               ),
@@ -232,10 +229,8 @@ void main() {
     SpoilerConfig buildConfig() => SpoilerConfig(
       isEnabled: true,
       enableGestureReveal: false,
-      enableFadeAnimation: true,
       particleConfig: const ParticleConfig(
         density: 0.1,
-        speed: 0.0,
         color: Colors.white,
         maxParticleSize: 1.0,
       ),
@@ -275,7 +270,7 @@ void main() {
     // frame first so the duration pump actually advances the animation.
     Future<void> playAnimations() async {
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 800));
     }
 
     // Mask [0,6).
@@ -317,7 +312,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     expect(spoiler.isFading, isTrue);
 
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 800));
 
     expect(controller.mask.ranges, [const TextRange(start: 0, end: 6)]);
     expect(spoiler.isEnabled, isTrue);
@@ -341,11 +336,10 @@ void main() {
           body: SpoilerTextFieldWrapper(
             config: SpoilerConfig(
               isEnabled: true,
+              fadeConfig: null,
               enableGestureReveal: false,
-              enableFadeAnimation: false,
               particleConfig: const ParticleConfig(
                 density: 0.0,
-                speed: 0.0,
                 color: Colors.white,
                 maxParticleSize: 1.0,
               ),
@@ -401,22 +395,24 @@ void main() {
   });
 
   testWidgets(
-    'SpoilerTextFieldWrapper adds gesture listener only when enabled',
+    'SpoilerTextFieldWrapper adds gesture listener only when enabled and masked',
     (tester) async {
       final controller = SpoilerEditingController(text: 'secret');
       addTearDown(controller.dispose);
 
-      Widget buildWrapper({required bool enableGestureReveal}) {
+      Widget buildWrapper({
+        required bool enableGestureReveal,
+        required bool hasMask,
+      }) {
         return MaterialApp(
           home: Scaffold(
             body: SpoilerTextFieldWrapper(
               config: SpoilerConfig(
                 isEnabled: true,
+                fadeConfig: null,
                 enableGestureReveal: enableGestureReveal,
-                enableFadeAnimation: false,
                 particleConfig: const ParticleConfig(
                   density: 0.0,
-                  speed: 0.0,
                   color: Colors.white,
                   maxParticleSize: 1.0,
                 ),
@@ -433,11 +429,25 @@ void main() {
         matching: find.byType(Listener),
       );
 
-      await tester.pumpWidget(buildWrapper(enableGestureReveal: false));
+      // No gesture reveal → no listener.
+      await tester.pumpWidget(
+        buildWrapper(enableGestureReveal: false, hasMask: false),
+      );
       await tester.pump();
       expect(listener, findsNothing);
 
-      await tester.pumpWidget(buildWrapper(enableGestureReveal: true));
+      // Gesture reveal but no mask → no listener (toggle is a no-op).
+      await tester.pumpWidget(
+        buildWrapper(enableGestureReveal: true, hasMask: false),
+      );
+      await tester.pump();
+      expect(listener, findsNothing);
+
+      // Gesture reveal with a mask → listener present.
+      controller.mask = controller.mask.add(const TextRange(start: 0, end: 6));
+      await tester.pumpWidget(
+        buildWrapper(enableGestureReveal: true, hasMask: true),
+      );
       await tester.pump();
       expect(listener, findsOneWidget);
     },
@@ -457,11 +467,10 @@ void main() {
           body: SpoilerTextFieldWrapper(
             config: SpoilerConfig(
               isEnabled: true,
+              fadeConfig: null,
               enableGestureReveal: true,
-              enableFadeAnimation: false,
               particleConfig: const ParticleConfig(
                 density: 0.1,
-                speed: 0.0,
                 color: Colors.white,
                 maxParticleSize: 1.0,
               ),
@@ -541,10 +550,8 @@ void main() {
             config: SpoilerConfig(
               isEnabled: true,
               enableGestureReveal: true,
-              enableFadeAnimation: true,
               particleConfig: const ParticleConfig(
                 density: 0.1,
-                speed: 0.0,
                 color: Colors.white,
                 maxParticleSize: 1.0,
               ),
@@ -582,7 +589,7 @@ void main() {
     await tester.tap(find.text('Spoiler'));
     // Settle frame then duration pump so the reveal fade actually ticks.
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 800));
     expect(spoiler.isEnabled, isTrue);
     expect(spoiler.isFading, isFalse);
     expect(controller.isRevealed, isFalse);
@@ -607,7 +614,9 @@ void main() {
     expect(spoiler.isEnabled, isTrue);
     expect(spoiler.isFading, isTrue);
 
-    await tester.pump(const Duration(milliseconds: 300));
+    // Center-tap reveals run near the full 550ms base duration
+    // (position-dependent scaling shrinks only off-center taps).
+    await tester.pump(const Duration(milliseconds: 500));
     expect(spoiler.isEnabled, isFalse);
     expect(spoiler.isFading, isFalse);
     expect(controller.isRevealed, isTrue);
@@ -628,10 +637,8 @@ void main() {
             config: SpoilerConfig(
               isEnabled: true,
               enableGestureReveal: false,
-              enableFadeAnimation: true,
               particleConfig: const ParticleConfig(
                 density: 0.1,
-                speed: 0.0,
                 color: Colors.white,
                 maxParticleSize: 1.0,
               ),
@@ -673,7 +680,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Spoiler'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 800));
     expect(spoiler.isFading, isFalse);
     expect(controller.mask.ranges.length, 1);
 
@@ -709,10 +716,8 @@ void main() {
             config: SpoilerConfig(
               isEnabled: true,
               enableGestureReveal: true,
-              enableFadeAnimation: true,
               particleConfig: const ParticleConfig(
                 density: 0.1,
-                speed: 0.0,
                 color: Colors.white,
                 maxParticleSize: 1.0,
               ),
@@ -749,7 +754,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Spoiler'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 800));
     expect(spoiler.isEnabled, isTrue);
     expect(spoiler.isFading, isFalse);
 
@@ -770,7 +775,7 @@ void main() {
     expect(spoiler.isEnabled, isTrue);
     expect(spoiler.isRevealing, isFalse, reason: 'direction must flip upward');
 
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 800));
     expect(spoiler.isEnabled, isTrue);
     expect(spoiler.isFading, isFalse);
     expect(controller.isRevealed, isFalse);
@@ -796,11 +801,10 @@ void main() {
           body: SpoilerTextFieldWrapper(
             config: SpoilerConfig(
               isEnabled: true,
+              fadeConfig: null,
               enableGestureReveal: true,
-              enableFadeAnimation: false,
               particleConfig: const ParticleConfig(
                 density: 0.1,
-                speed: 0.0,
                 color: Colors.white,
                 maxParticleSize: 1.0,
               ),

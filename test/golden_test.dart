@@ -47,7 +47,6 @@ void main() {
                     enableGestureReveal: false,
                     particleConfig: const ParticleConfig(
                       density: 0.0,
-                      speed: 0.0,
                       color: Colors.white,
                       maxParticleSize: 1.0,
                     ),
@@ -124,10 +123,8 @@ void main() {
                     imageFilter: ImageFilter.blur(sigmaX: 6.0, sigmaY: 6.0),
                     isEnabled: false,
                     enableGestureReveal: false,
-                    enableFadeAnimation: false,
                     particleConfig: const ParticleConfig(
                       density: 0.0,
-                      speed: 0.0,
                       color: Colors.white,
                       maxParticleSize: 1.0,
                     ),
@@ -173,11 +170,9 @@ void main() {
                   config: TextSpoilerConfig(
                     isEnabled: true,
                     enableGestureReveal: false,
-                    enableFadeAnimation: false,
                     shaderConfig: _localParticleShader(),
                     particleConfig: const ParticleConfig(
                       density: 0.2,
-                      speed: 0.0,
                       color: Colors.white,
                       maxParticleSize: 1.5,
                     ),
@@ -230,11 +225,9 @@ void main() {
                     imageFilter: ImageFilter.blur(sigmaX: 6.0, sigmaY: 6.0),
                     isEnabled: true,
                     enableGestureReveal: false,
-                    enableFadeAnimation: false,
                     shaderConfig: _localParticleShader(),
                     particleConfig: const ParticleConfig(
                       density: 0.2,
-                      speed: 0.0,
                       color: Colors.white,
                       maxParticleSize: 1.5,
                     ),
@@ -280,7 +273,6 @@ void main() {
                 config: TextSpoilerConfig(
                   isEnabled: true,
                   enableGestureReveal: false,
-                  enableFadeAnimation: false,
                   shaderConfig: _localParticleShader(),
                   maskConfig: SpoilerMask(
                     maskPath: maskPath,
@@ -288,7 +280,6 @@ void main() {
                   ),
                   particleConfig: const ParticleConfig(
                     density: 0.2,
-                    speed: 0.0,
                     color: Colors.white,
                     maxParticleSize: 1.5,
                   ),
@@ -336,16 +327,11 @@ void main() {
                     imageFilter: ImageFilter.blur(sigmaX: 6.0, sigmaY: 6.0),
                     isEnabled: true,
                     enableGestureReveal: false,
-                    enableFadeAnimation: false,
                     shaderConfig: _localParticleShader(),
                     particleConfig: const ParticleConfig(
                       density: 0.22,
-                      speed: 0.25,
                       color: Colors.white,
                       maxParticleSize: 1.5,
-                      enableWaves: true,
-                      maxWaveRadius: 80.0,
-                      maxWaveCount: 3,
                     ),
                   ),
                   child: Container(

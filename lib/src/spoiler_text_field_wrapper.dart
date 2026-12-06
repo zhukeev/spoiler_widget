@@ -173,8 +173,22 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
     }
   }
 
+  /// Set when a spoiler toggle consumes a tap — the same tap also reaches
+  /// the field, which may react by showing its selection toolbar (the
+  /// tap-on-focused-field behavior). The wrapper interposes every toolbar
+  /// build, so the menu is vetoed for a short window: a reveal toggle must
+  /// not pop editing UI. Real menu gestures (long-press, handle taps)
+  /// outside the window are unaffected.
+  DateTime? _lastToggleConsumedAt;
+
   EditableTextContextMenuBuilder _buildContextMenu() {
     return (context, editableTextState) {
+      final consumedAt = _lastToggleConsumedAt;
+      if (consumedAt != null &&
+          DateTime.now().difference(consumedAt) <
+              const Duration(milliseconds: 500)) {
+        return const SizedBox.shrink();
+      }
       final items = editableTextState.contextMenuButtonItems.toList();
       items.addAll(
         widget.controller.spoilerMenuItems(
@@ -222,8 +236,8 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
     final isTap =
         event.timeStamp - _pressTime < kLongPressTimeout &&
         (event.localPosition - down).distance <= kTouchSlop;
-    if (isTap) {
-      widget.controller.toggle(down);
+    if (isTap && widget.controller.toggle(down)) {
+      _lastToggleConsumedAt = DateTime.now();
     }
   }
 
@@ -262,7 +276,12 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
           child: child,
         );
 
-        if (widget.config.enableGestureReveal) {
+        // The Listener is only needed for tap-reveal, which requires a mask.
+        // Without a mask, toggle() is a no-op, so the Listener would only add
+        // an extra hit-test layer that can interfere with the field receiving
+        // focus (notably on macOS desktop — taps never reach the TextField,
+        // so no keyboard appears and typing produces the decline beep).
+        if (widget.config.enableGestureReveal && mask.isNotEmpty) {
           return Listener(
             behavior: HitTestBehavior.translucent,
             onPointerDown: _onPointerDown,
