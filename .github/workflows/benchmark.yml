@@ -1,0 +1,56 @@
+name: Benchmark
+
+# Measures CPU-side frame cost per particle backend on the PR's base and
+# head, on the same runner, and compares them. Informational: the job is
+# allowed to fail without blocking the PR (shared runners are noisy).
+on:
+  pull_request:
+    paths:
+      - "lib/**"
+      - "shaders/**"
+      - "tool/benchmark/**"
+      - ".github/workflows/benchmark.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  cpu-frame-cost:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: Checkout head
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: head
+
+      - name: Checkout base
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: "3.32.8"
+          cache: true
+
+      # The base is measured with the head's benchmark, so both sides run
+      # the same workload.
+      - name: Benchmark base
+        working-directory: base
+        run: |
+          mkdir -p tool/benchmark
+          cp ../head/tool/benchmark/cpu_benchmark_test.dart tool/benchmark/
+          flutter pub get
+          flutter test tool/benchmark/cpu_benchmark_test.dart
+
+      - name: Benchmark head
+        working-directory: head
+        run: |
+          flutter pub get
+          flutter test tool/benchmark/cpu_benchmark_test.dart
+
+      - name: Compare
+        run: python3 head/tool/benchmark/compare.py base/build/benchmark.json head/build/benchmark.json --threshold 0.25
