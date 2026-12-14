@@ -403,5 +403,117 @@ void main() {
         lessThan(spoilerRect.width * spoilerRect.height / 2),
       );
     });
+
+    testWidgets('keeps discs and glints inside a text-line rect', (
+      tester,
+    ) async {
+      final logs = <String>[];
+      final previousLogger = debugSpoilerLogger;
+      debugSpoilerLogger = logs.add;
+      addTearDown(() => debugSpoilerLogger = previousLogger);
+
+      tester.view.devicePixelRatio = 1.0;
+      tester.view.physicalSize = const Size(400, 100);
+      addTearDown(tester.view.reset);
+
+      const background = Color(0xFF000000);
+      // one line of ~20px text, with the discs sized the way the docs
+      // recommend for it
+      const line = Rect.fromLTWH(40, 30, 320, 24);
+      const discSize = 5.0;
+
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: RepaintBoundary(
+            key: const ValueKey('line'),
+            child: ColoredBox(
+              color: background,
+              child: Stack(
+                children: [
+                  Positioned.fromRect(
+                    rect: line,
+                    child: SpoilerOverlay(
+                      config: WidgetSpoilerConfig(
+                        imageFilter: ui.ImageFilter.blur(sigmaX: 0, sigmaY: 0),
+                        isEnabled: true,
+                        enableGestureReveal: false,
+                        shaderConfig: ShaderConfig(
+                          customShaderPath: 'shaders/sequins.frag',
+                          onGetShaderUniforms:
+                              ShaderConfig.sequins().onGetShaderUniforms,
+                        ),
+                        particleConfig: const ParticleConfig.sequins(
+                          maxParticleSize: discSize,
+                          density: 0.45 / (discSize * discSize),
+                          maxDriftSpeed: 18.0,
+                        ),
+                      ),
+                      child: const ColoredBox(
+                        color: background,
+                        child: SizedBox.expand(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 200)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+
+      if (!logs.any((line) => line.contains('Switched to ShaderSpoiler'))) {
+        markTestSkipped('fragment shaders are unavailable on this host: $logs');
+        return;
+      }
+
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(const ValueKey('line')),
+      );
+      const width = 400;
+      final height = line.height.toInt();
+      // mean brightness of each pixel row of the line, over a few seconds
+      // of the fall
+      final rows = List<double>.filled(height, 0);
+      const frames = 12;
+      for (var frame = 0; frame < frames; frame++) {
+        for (var i = 0; i < 4; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        final ByteData pixels = (await tester.runAsync(() async {
+          final image = await boundary.toImage();
+          final data = await image.toByteData(
+            format: ui.ImageByteFormat.rawRgba,
+          );
+          image.dispose();
+          return data!;
+        }))!;
+        for (var y = 0; y < height; y++) {
+          var sum = 0;
+          for (var x = line.left.toInt(); x < line.right.toInt(); x++) {
+            sum += pixels.getUint8(((line.top.toInt() + y) * width + x) * 4);
+          }
+          rows[y] += sum / (line.width * 255 * frames);
+        }
+      }
+
+      final middle = (rows[height ~/ 2 - 1] + rows[height ~/ 2]) / 2;
+      // the line is not empty …
+      expect(middle, greaterThan(0.05), reason: 'no sequins in the line');
+      // … and the field dies out before the line box: a disc or glow cut
+      // by the box edge would draw the box
+      expect(rows[1], lessThan(middle * 0.07), reason: 'cut at the top edge');
+      expect(
+        rows[height - 2],
+        lessThan(middle * 0.07),
+        reason: 'cut at the bottom edge',
+      );
+    });
   });
 }

@@ -393,24 +393,38 @@ The shader reads `ParticleConfig` at a larger scale than dust —
 | `color` | white | The lit face. Shadowed faces are a translucent dark tone of it; glints whiten it. |
 | `rippleInterval` | 0 | Ambient ripples are off by default. Ripples tip and flash the discs they pass over; a tap reveal always sends one from the touch point. |
 
-It covers text as well — a text line only fits the small far layers, so it
-reads as glitter. Use a smaller size and a higher density there:
+It covers text as well. A text spoiler is drawn word by word, and inside a
+line box the shader keeps every disc and glint within the box — nothing is
+cut by its edges — so only the discs small enough for the line show, and it
+reads as glitter. Size the discs from the font: about a quarter of the font
+size, at the densest setting (`0.45 / maxParticleSize²`), with a slower fall:
 
 ```dart
+const fontSize = 18.0;
+const discSize = fontSize * 0.25;
+
 SpoilerTextWrapper(
   config: TextSpoilerConfig(
     enableGestureReveal: true,
     shaderConfig: ShaderConfig.sequins(),
     particleConfig: const ParticleConfig.sequins(
       color: Color(0xFFFFC94D),
-      maxParticleSize: 7,
-      density: 0.009,
+      maxParticleSize: discSize,
+      density: 0.45 / (discSize * discSize),
       maxDriftSpeed: 18,
     ),
   ),
-  child: const Text('Glitter over text'),
+  child: const Text(
+    'Glitter over text',
+    style: TextStyle(fontSize: fontSize),
+  ),
 );
 ```
+
+Always pass `ParticleConfig.sequins` along with the shader: the text
+default is dust-scale and would shrink the discs to pin-pricks. To cover a
+whole paragraph with one continuous field instead of word by word, wrap it
+in `SpoilerOverlay`.
 
 Notes:
 

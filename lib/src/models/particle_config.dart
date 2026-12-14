@@ -98,6 +98,10 @@ class ParticleConfig {
   ///   ([rippleInterval] 0) — the field is busy enough on its own; a tap
   ///   reveal still sends one from the touch point.
   ///
+  /// Over text, size the discs from the font: [maxParticleSize] about a
+  /// quarter of the font size and [density] near
+  /// `0.45 / maxParticleSize²`, where the field is at its densest.
+  ///
   /// [lifetime] and [shapePreset] do not apply: discs never respawn, and
   /// a shape preset would route rendering away from the shader.
   const ParticleConfig.sequins({

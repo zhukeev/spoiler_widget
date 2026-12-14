@@ -101,6 +101,10 @@ void main() {
         0.25, 0.7, max(uColor.r, max(uColor.g, uColor.b)));
     vec3 hot = mix(uColor, vec3(1.0), 0.65 * glintGain);
     float edgeBand = max(uEdgeThickness, 1.0);
+    // A large rect is a window onto a wider field: discs slide in past
+    // its edges. A text line is not — a disc or glow cut by the line box
+    // draws that box, so in tight rects everything stays inside it.
+    float tight = 1.0 - smoothstep(60.0, 160.0, minDim);
 
     // premultiplied accumulator, composited far to near
     vec4 acc = vec4(0.0);
@@ -171,12 +175,15 @@ void main() {
                 vec2 center = p - delta;
 
                 // discs soften toward the rect edge instead of being cut
+                // — in a tight rect they fade in only once fully inside
                 float edgeDist = min(
                     min(center.x, center.y),
                     min(rectSize.x - center.x, rectSize.y - center.y));
+                float inset = tight * (r + coc);
                 float span = min(max(r * 1.5 + 2.0, edgeBand),
-                    minDim * 0.25);
-                float edgeFade = smoothstep(0.0, span, edgeDist) * fit;
+                    minDim * mix(0.25, 0.12, tight));
+                float edgeFade =
+                    smoothstep(inset, inset + span, edgeDist) * fit;
                 if (edgeFade <= 0.0) {
                     continue;
                 }
@@ -265,23 +272,31 @@ void main() {
                     (0.45 * lit * sparkle + flash * glinty) * glintGain;
                 float haloI = ((0.2 + 0.35 * sparkle) * lit + 0.9 * flash) *
                     glinty * glintGain;
-                if (haloI > 0.01) {
+                // in a tight rect the glint shrinks to the room around
+                // its disc, so its glow never reaches the rect edge
+                float room = mix(
+                    1.0,
+                    clamp(edgeDist / (0.9 * r * glintReach), 0.0, 1.0),
+                    tight);
+                if (haloI > 0.01 && room > 0.02) {
+                    float rg = r * room;
                     vec2 ad = abs(delta);
-                    float len = r * (armReach - 1.6 * (1.0 - flash));
-                    float wid = max(0.12 * r, 0.5);
+                    float len = rg * (armReach - 1.6 * (1.0 - flash));
+                    float wid = max(0.12 * rg, 0.5);
                     vec2 arm = max(vec2(0.0), 1.0 - ad / len);
                     arm = arm * arm * arm;
                     vec2 thin = exp(-(ad.yx * ad.yx) / (wid * wid));
                     float star = arm.x * thin.x + arm.y * thin.y;
                     float glow = exp(
-                        -dot(delta, delta) / (r * r * (2.6 + 3.6 * sparkle)));
+                        -dot(delta, delta) /
+                            (rg * rg * (2.6 + 3.6 * sparkle)));
                     // fades out before the cull radius, so a partly
                     // glinting disc never shows the cull as a rim
                     float window = 1.0 - smoothstep(
-                        0.55, 1.0, length(delta) / (r * glintReach));
+                        0.55, 1.0, length(delta) / (rg * glintReach));
                     float g = min(
                         (starI * star + haloI * 0.8 * glow) *
-                            window * edgeFade,
+                            window * edgeFade * smoothstep(0.0, 0.3, room),
                         1.0);
                     acc = vec4(hot * g, g) + acc * (1.0 - g);
                 }

@@ -162,10 +162,15 @@ class _SpoilerSequinsPageState extends State<SpoilerSequinsPage> {
   }
 }
 
-/// The same shader over a line of text — only the far, small layers fit a
-/// text line, so it reads as glitter rather than as discs.
+/// The same shader over a line of text. Inside a line box the shader keeps
+/// every disc and glint within the box, so the discs are sized from the
+/// font — about a quarter of the font size, at the densest setting — and
+/// it reads as glitter rather than as discs.
 class _InlineText extends StatelessWidget {
   const _InlineText({required this.palette});
+
+  static const double _fontSize = 18;
+  static const double _discSize = _fontSize * 0.25;
 
   final _Palette palette;
 
@@ -185,14 +190,14 @@ class _InlineText extends StatelessWidget {
             shaderConfig: ShaderConfig.sequins(),
             particleConfig: ParticleConfig.sequins(
               color: palette.sequins,
-              maxParticleSize: 7,
-              density: 0.009,
+              maxParticleSize: _discSize,
+              density: 0.45 / (_discSize * _discSize),
               maxDriftSpeed: 18,
             ),
           ),
           child: Text(
             'Inline text hides under glitter too',
-            style: TextStyle(fontSize: 18, color: palette.ink),
+            style: TextStyle(fontSize: _fontSize, color: palette.ink),
           ),
         ),
       ),
