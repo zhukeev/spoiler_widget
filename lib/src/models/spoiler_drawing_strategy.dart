@@ -243,6 +243,15 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
     return name == 'particles.frag' || name == 'particles_nosprite.frag';
   }
 
+  /// The bundled sequin shader — it declares the trailing `uRipple`
+  /// block (no attractor) that [_paramsForShader] patches per frame.
+  static bool _isSequinShader(String? path) =>
+      path != null && path.split('/').last == 'sequins.frag';
+
+  /// Float count `ShaderConfig.sequins` emits — a shorter list is some
+  /// other layout and is left untouched.
+  static const int _sequinFloatCount = 34;
+
   CircleImage _ensureSprite(SpoilerConfig config) {
     final particleConfig = config.particleConfig;
     if (_sprite == null || _spriteConfig != particleConfig) {
@@ -295,14 +304,21 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
   /// Patches the dust attractor/ripple uniforms (`uAttractor`/`uRipple`
   /// — the last eight floats `_dustUniforms` emits as placeholders) with
   /// the live [SpoilerContext] state. Only applied for the bundled dust
-  /// shader family — other shaders must not receive rewritten floats.
-  List<double> _paramsForShader(
+  /// shader family and the sequin shader (ripples only) — other shaders
+  /// must not receive rewritten floats.
+  static List<double> _paramsForShader(
     List<double> params,
     SpoilerConfig config,
     SpoilerContext context,
   ) {
-    if (!_isDustShaderFamily(config.shaderConfig?.customShaderPath) ||
-        params.length < 40) {
+    final shaderPath = config.shaderConfig?.customShaderPath;
+    if (_isSequinShader(shaderPath)) {
+      if (params.length < _sequinFloatCount) return params;
+      final patched = List<double>.of(params);
+      _patchRipples(patched, context.ripples);
+      return patched;
+    }
+    if (!_isDustShaderFamily(shaderPath) || params.length < 40) {
       return params;
     }
     final patched = List<double>.of(params);
@@ -340,8 +356,28 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
       patched[attractorBase + 2] = context.revealProgress;
       patched[attractorBase + 3] = attractor.radius;
     }
+    _patchRipples(patched, context.ripples);
+    return patched;
+  }
+
+  /// Test hook over the per-frame uniform patch — the drawer itself only
+  /// exists once a fragment program has loaded, which host test
+  /// environments can't always provide.
+  @visibleForTesting
+  static List<double> debugParamsForShader(
+    List<double> params,
+    SpoilerConfig config,
+    SpoilerContext context,
+  ) => _paramsForShader(params, config, context);
+
+  /// Writes the live ripples into the three trailing `uRipple` slots
+  /// (xy = center, z = age seconds, w = active) — the last twelve floats
+  /// of both the dust and the sequin layouts.
+  static void _patchRipples(
+    List<double> patched,
+    List<(Offset, double)> ripples,
+  ) {
     final rippleBase = patched.length - 12;
-    final ripples = context.ripples;
     for (var slot = 0; slot < 3; slot++) {
       final base = rippleBase + slot * 4;
       if (slot < ripples.length) {
@@ -357,7 +393,6 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
         patched[base + 3] = 0.0;
       }
     }
-    return patched;
   }
 
   @override

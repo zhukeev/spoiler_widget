@@ -183,6 +183,52 @@ class ShaderConfig {
     ];
   }
 
+  /// Uniforms for the bundled sequin shader (`sequins.frag`): density is
+  /// discs-per-px² across all depth layers, size is the disc diameter at
+  /// the focal plane and speed the fall speed there in px/s. The fade
+  /// uniforms carry the hidden-circle sweep, like the particle shaders.
+  ///
+  /// The trailing ripple slots are placeholders — the callback can't see
+  /// per-frame state, so `ShaderSpoilerDrawer` patches them in place
+  /// before upload.
+  static List<double> _sequinUniforms(
+    Rect rect,
+    double time,
+    double seed,
+    Offset fadeOffset,
+    bool isFading,
+    double fadeRadius,
+    SpoilerConfig config,
+  ) {
+    final particleConfig = config.particleConfig;
+    return [
+      ..._coreUniforms(rect, time, seed, config),
+      // uDensity — discs per px², all depth layers together
+      particleConfig.density,
+      // uSize — disc diameter at the focal plane, px
+      particleConfig.maxParticleSize,
+      // uSpeed — fall speed at the focal plane, px/s
+      particleConfig.maxDriftSpeed,
+      // uFadeCenter — hidden-circle center
+      fadeOffset.dx,
+      fadeOffset.dy,
+      // uFadeRadius — hidden-circle radius
+      fadeRadius,
+      // uIsFading
+      isFading ? 1.0 : 0.0,
+      // uEdgeThickness
+      config.fadeConfig?.edgeThickness ?? 1.0,
+      // uRippleSpeed / uRippleWidth / uRippleStrength — static config
+      particleConfig.rippleSpeed,
+      particleConfig.rippleWidth,
+      particleConfig.rippleStrength,
+      // uRipple0..2 — per-slot state patched per frame (3 slots × 4)
+      0.0, 0.0, 0.0, 0.0,
+      0.0, 0.0, 0.0, 0.0,
+      0.0, 0.0, 0.0, 0.0,
+    ];
+  }
+
   /// Default particle shader with sprite support.
   ///
   /// [customShaderPath] overrides the bundled asset path — useful for a
@@ -205,6 +251,18 @@ class ShaderConfig {
             : 'packages/spoiler_widget/shaders/particles.frag'),
     usesSpriteSampler: usesSpriteSampler,
     onGetShaderUniforms: _particleUniforms,
+  );
+
+  /// 3D sequin field: flat discs tumbling through depth under one light —
+  /// lit faces, shadowed faces, four-point glints and out-of-focus bokeh.
+  ///
+  /// Fully procedural (no sampler), so the same asset runs in debug and
+  /// release on every platform. It reads [ParticleConfig] at a larger
+  /// scale than dust — pair it with [ParticleConfig.sequins], which
+  /// carries matching defaults.
+  factory ShaderConfig.sequins() => const ShaderConfig(
+    customShaderPath: 'packages/spoiler_widget/shaders/sequins.frag',
+    onGetShaderUniforms: _sequinUniforms,
   );
 
   /// Soft bokeh-style blur cover shader.

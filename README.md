@@ -28,6 +28,8 @@ A Flutter package to create spoiler animations similar to the one used in Telegr
 
 - **Particle System**: Configure particle density, size, drift speed, color, lifetime, ripples, and shape paths/presets.
 
+- **3D Sequins**: `ShaderConfig.sequins()` — a pseudo-3D field of tumbling discs with lit and shadowed faces, glints and bokeh, drawn by one procedural fragment shader.
+
 - **Fade Animation**: Smooth circular reveal/cover transitions
 
 - **Gesture Control**: Enable or disable gestures to users can tap toggle the spoiler.
@@ -356,6 +358,66 @@ SpoilerTextWrapper(
   child: const Text('GPU-driven particles!'),
 );
 ```
+
+### 5. 3D Sequins (sequins.frag)
+
+`ShaderConfig.sequins()` swaps the dust for a pseudo-3D sequin field: flat
+discs tumble through five depth layers under one light. A disc turned to the
+light shows the sequin color, a disc turned away shows a translucent shadow
+of it; small discs throw four-point glints, and the layers nearest the camera
+fall out of focus into soft bokeh.
+
+```dart
+SpoilerOverlay(
+  config: WidgetSpoilerConfig(
+    imageFilter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+    enableGestureReveal: true,
+    shaderConfig: ShaderConfig.sequins(),
+    particleConfig: const ParticleConfig.sequins(),
+  ),
+  child: const ColoredBox(
+    color: Color(0xFFE5100E),
+    child: SizedBox.expand(),
+  ),
+);
+```
+
+The shader reads `ParticleConfig` at a larger scale than dust —
+`ParticleConfig.sequins()` carries matching defaults:
+
+| Field | Default | Meaning for sequins |
+|-------|---------|---------------------|
+| `maxParticleSize` | 12 | Disc diameter at the focal plane in logical pixels. Nearer and farther discs scale from it. |
+| `density` | 0.0015 | Discs per logical pixel², all depth layers together. Saturates at about `0.47 / maxParticleSize²`, where discs would start to crowd each other. |
+| `maxDriftSpeed` | 40 | Fall speed at the focal plane in px/s. Nearer discs fall faster. |
+| `color` | white | The lit face. Shadowed faces are a translucent dark tone of it; glints whiten it. |
+| `rippleInterval` | 0 | Ambient ripples are off by default. Ripples tip and flash the discs they pass over; a tap reveal always sends one from the touch point. |
+
+It covers text as well — a text line only fits the small far layers, so it
+reads as glitter. Use a smaller size and a higher density there:
+
+```dart
+SpoilerTextWrapper(
+  config: TextSpoilerConfig(
+    enableGestureReveal: true,
+    shaderConfig: ShaderConfig.sequins(),
+    particleConfig: const ParticleConfig.sequins(
+      color: Color(0xFFFFC94D),
+      maxParticleSize: 7,
+      density: 0.009,
+      maxDriftSpeed: 18,
+    ),
+  ),
+  child: const Text('Glitter over text'),
+);
+```
+
+Notes:
+
+- Bright colors suit dark or saturated backdrops. On a light backdrop pick a dark `color` — the shader then drops its glints, which would only read as gray haze there.
+- The shader is fully procedural (no sampler): the same asset runs in debug and release builds, and its cost depends on the covered area, not on the number of discs.
+- `lifetime` and `shapePreset` do not apply — discs never respawn, and a shape preset routes rendering to the CPU backends.
+- If the fragment program cannot be loaded, the regular CPU particles are drawn with the same `ParticleConfig`.
 
 ### Contributing
 

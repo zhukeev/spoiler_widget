@@ -48,3 +48,4 @@ flutter:
     - shaders/glitch_stripes.frag
     - shaders/mosaic_censor.frag
     - shaders/liquid_spectrum.frag
+    - shaders/sequins.frag

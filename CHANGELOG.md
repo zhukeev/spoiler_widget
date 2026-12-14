@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+* **New:**
+  * `ShaderConfig.sequins()` — a pseudo-3D sequin field (`shaders/sequins.frag`): flat discs tumbling through five depth layers under one light, with lit and shadowed faces, four-point glints and out-of-focus bokeh. Fully procedural (no sampler), so the same asset runs in debug and release. Ripples tip and flash the discs they pass over instead of displacing them.
+  * `ParticleConfig.sequins()` — defaults at sequin scale: disc diameter at the focal plane, discs-per-px² across all layers, fall speed; ambient ripples off.
+  * Example: "Sequins (3D particles)" demo page.
+
 ## 2.0.0
 
 * **Fixes — render corruption (macOS/Impeller):**

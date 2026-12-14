@@ -1,0 +1,301 @@
+#version 460 core
+precision highp float;
+
+#include <flutter/runtime_effect.glsl>
+
+// Sequin field — a pseudo-3D particle cover. Flat two-faced discs tumble
+// through five depth layers under one directional light: the front face
+// reads as the lit color, the back as a translucent shadow, so a disc
+// flips between the two as it turns. Near layers fall out of focus into
+// bokeh discs, and small discs that catch the light head-on throw a
+// four-point glint. Fully procedural — no sampler, and the cost does not
+// depend on the disc count.
+
+uniform vec2 uResolution;
+uniform float uTime;
+uniform vec4 uRect;      // target rect we're rendering into
+uniform float uSeed;     // per-rect randomization seed
+uniform vec3 uColor;     // lit-face color
+uniform float uDensity;  // discs per px^2, summed over all depth layers
+uniform float uSize;     // disc diameter at the focal plane, px
+uniform float uSpeed;    // fall speed at the focal plane, px/s
+
+// Hidden-circle uniforms — the same center/radius driving the child clip.
+uniform vec2 uFadeCenter;
+uniform float uFadeRadius;
+uniform float uIsFading;
+uniform float uEdgeThickness;
+uniform float uRippleSpeed;
+uniform float uRippleWidth;
+uniform float uRippleStrength;
+// per-slot ripple state: xy = center, z = age seconds, w = active (0/1)
+uniform vec4 uRipple0;
+uniform vec4 uRipple1;
+uniform vec4 uRipple2;
+
+out vec4 fragColor;
+
+const float kTau = 6.28318530718;
+
+// Depth scale of the farthest layer and the growth per layer — layer 2
+// lands on the focal plane (scale ~1).
+const float kFarScale = 0.24;
+const float kLayerGrowth = 2.05;
+
+// sum over layers of exist / (scale * spread)^2 — converts uDensity into
+// the cell-to-disc ratio (see layerSpread / layerExist).
+const float kDensityNorm = 3.17;
+
+// Hash without sine (Dave Hoskins) — four stable values per cell.
+vec4 hash42(vec2 p) {
+    vec4 p4 = fract(vec4(p.xyxy) * vec4(0.1031, 0.1030, 0.0973, 0.1099));
+    p4 += dot(p4, p4.wzxy + 33.33);
+    return fract((p4.xxyz + p4.yzzw) * p4.zywx);
+}
+
+// Far layers would otherwise drown the field in pin-prick specks (the
+// cell grid scales with the disc size) — widen their grids.
+float layerSpread(int li) {
+    return li == 0 ? 2.2 : (li == 1 ? 1.45 : 1.0);
+}
+
+// Probability that a cell holds a disc.
+float layerExist(int li) {
+    return li == 0 ? 0.36 : (li == 1 ? 0.55 : (li == 2 ? 0.7 : (li == 3 ? 0.38 : 0.3)));
+}
+
+void main() {
+    vec2 fragCoord = FlutterFragCoord().xy;
+    vec2 p = fragCoord - uRect.xy;
+    vec2 rectSize = uRect.zw;
+
+    // hard clip — exactly like Canvas clipRect
+    if (p.x < 0.0 || p.y < 0.0 || p.x > rectSize.x || p.y > rectSize.y) {
+        fragColor = vec4(0.0);
+        return;
+    }
+
+    // Hidden-circle cut — the field lives inside the same circle as the
+    // clip, on the same pixel-exact edge.
+    if (uIsFading > 0.5 && uFadeRadius > 0.0001 &&
+        distance(fragCoord, uFadeCenter) > uFadeRadius) {
+        fragColor = vec4(0.0);
+        return;
+    }
+
+    float size = max(uSize, 1.0);
+    float minDim = max(min(rectSize.x, rectSize.y), 1.0);
+    float t = uTime;
+
+    // density -> cell edge in disc diameters. The floor keeps every
+    // disc's reach (glint arms included) inside the 3x3 cell search.
+    float ratio = clamp(
+        sqrt(kDensityNorm / max(uDensity, 0.000001)) / size, 2.6, 14.0);
+
+    vec3 light = normalize(vec3(-0.55, -0.65, 0.5));
+    vec3 shade = uColor * 0.1;
+    // Glints are light. A dark sequin color means a light backdrop, where
+    // a whitened glint would only read as gray haze — so they fade out
+    // with the color's brightness.
+    float glintGain = smoothstep(
+        0.25, 0.7, max(uColor.r, max(uColor.g, uColor.b)));
+    vec3 hot = mix(uColor, vec3(1.0), 0.65 * glintGain);
+    float edgeBand = max(uEdgeThickness, 1.0);
+
+    // premultiplied accumulator, composited far to near
+    vec4 acc = vec4(0.0);
+
+    for (int li = 0; li < 5; li++) {
+        float fl = float(li);
+        float s = kFarScale * pow(kLayerGrowth, fl);
+        float d = size * s;
+
+        // Layers whose discs can't fit the rect (text lines) drop out.
+        float fit = 1.0 - smoothstep(0.45, 0.9, d * 1.5 / minDim);
+        if (fit <= 0.0) {
+            continue;
+        }
+
+        float cell = d * ratio * layerSpread(li);
+        float exist = layerExist(li);
+        vec2 lseed = vec2(uSeed) + fl * vec2(37.17, 91.31);
+
+        // parallax: nearer layers fall faster
+        float fall = uSpeed * pow(s, 0.8);
+        float qx = (p.x + 0.22 * fall * t) / cell;
+        float colBase = floor(qx);
+
+        for (int cx = -1; cx <= 1; cx++) {
+            float col = colBase + float(cx);
+            // each column falls at its own pace, from its own phase
+            vec4 hc = hash42(vec2(col, fl * 13.7) + lseed);
+            float qy = (p.y - fall * (0.75 + 0.5 * hc.x) * t) / cell +
+                hc.y * 17.0;
+            float rowBase = floor(qy);
+
+            for (int cy = -1; cy <= 1; cy++) {
+                float row = rowBase + float(cy);
+                vec2 id = vec2(col, row);
+                vec4 h1 = hash42(id + lseed);
+                if (h1.z > exist) {
+                    continue;
+                }
+
+                // disc center inside its cell, plus a gentle sway
+                vec2 c = vec2(0.5) + (h1.xy - 0.5) * 0.8;
+                float swayPhase = fract(h1.x * 7.31 + h1.y * 3.17) * kTau;
+                c.x += 0.06 * sin(t * (0.6 + h1.w) + swayPhase);
+                vec2 delta = (vec2(qx, qy) - id - c) * cell;
+
+                // per-disc depth inside the layer's slab
+                float sp = s * (li == 4
+                    ? mix(0.9, 1.7, h1.w) : mix(0.72, 1.4, h1.w));
+                float r = 0.5 * size * sp;
+                // circle of confusion: the focal slab stays crisp, only
+                // the near side defocuses
+                float coc = size * 0.45 * max(sp - 1.5, 0.0);
+                // glints belong to the small discs — a big disc throwing
+                // a star reads as a lens flare, not a sequin
+                float glinty = 1.0 - smoothstep(1.1, 1.7, sp);
+                // far discs are too small to read as shapes — they earn
+                // their keep by sparkling harder
+                float sparkle = 1.0 - smoothstep(0.6, 1.6, sp);
+                float armReach = 4.1 + 1.2 * sparkle;
+                // glint extent in disc radii — also its cull radius
+                float glintReach = mix(1.0, armReach, glinty);
+                float reach = max(r * glintReach, r + 2.0 * coc) + 1.0;
+                if (dot(delta, delta) > reach * reach) {
+                    continue;
+                }
+
+                vec2 center = p - delta;
+
+                // discs soften toward the rect edge instead of being cut
+                float edgeDist = min(
+                    min(center.x, center.y),
+                    min(rectSize.x - center.x, rectSize.y - center.y));
+                float span = min(max(r * 1.5 + 2.0, edgeBand),
+                    minDim * 0.25);
+                float edgeFade = smoothstep(0.0, span, edgeDist) * fit;
+                if (edgeFade <= 0.0) {
+                    continue;
+                }
+
+                // ripple shockwaves tip the discs they pass over
+                float kick = 0.0;
+                for (int ri = 0; ri < 3; ri++) {
+                    vec4 rp = ri == 0 ? uRipple0 : (ri == 1 ? uRipple1 : uRipple2);
+                    if (rp.w < 0.5) {
+                        continue;
+                    }
+                    float bandWidth = max(uRippleWidth, 1.0) * 1.5;
+                    float band = abs(
+                        distance(center, rp.xy - uRect.xy) -
+                        rp.z * uRippleSpeed);
+                    if (band < bandWidth) {
+                        kick = max(kick, (1.0 - band / bandWidth) *
+                            clamp(1.0 - rp.z / 1.4, 0.0, 1.0));
+                    }
+                }
+                kick = min(kick * uRippleStrength, 1.5);
+
+                // tumble: fast tilt about a slowly precessing axis
+                vec4 h2 = hash42(id + lseed + 71.7);
+                // 0 in the focal slab, 1 for the nearest bokeh
+                float nearness = smoothstep(1.4, 3.6, sp);
+                float spin = mix(1.3, 3.6, h2.z) * (h2.w > 0.5 ? 1.0 : -1.0) *
+                    mix(1.0, 0.45, nearness);
+                // (the tilt lingers face-on and snaps through edge-on, so
+                // discs read as discs rather than slivers)
+                float tau = h2.x * kTau + t * spin + kick * 1.7;
+                float theta = tau - 0.2 * sin(2.0 * tau);
+                float phi = h2.y * kTau + t * mix(0.25, 1.1, h2.w);
+                float ct = cos(theta);
+                vec2 u = vec2(cos(phi), sin(phi));
+                vec3 n = vec3(sin(theta) * u, ct);
+                if (ct < 0.0) {
+                    n = -n;
+                }
+
+                // Two-faced, like a real sequin: the front shows the lit
+                // color, the back sits in shadow — so a disc flips
+                // between the two as it turns, whatever its tilt. The
+                // light then grades each face: `gloss` is how squarely
+                // the visible face meets it.
+                float flipBand = mix(0.1, 0.7, nearness);
+                float front = smoothstep(
+                    -flipBand, flipBand, ct + mix(-0.15, 0.5, h1.w));
+                float dl = dot(n, light);
+                float gloss = smoothstep(0.05, 0.7, dl);
+                float lit = front * mix(0.4, 1.0, gloss);
+                float dark = (1.0 - front) * mix(1.0, 0.55, gloss);
+                float flash = pow(max(dl, 0.0), mix(14.0, 8.0, sparkle));
+                flash = min(flash + kick * kick * 0.6, 1.0);
+
+                // projected disc: an ellipse squashed along the tilt
+                float thick = mix(0.14, 0.8, nearness);
+                vec2 ab = vec2(
+                    max(r * abs(ct), max(thick * r, 0.5)), r);
+                vec2 local = vec2(dot(delta, u), dot(delta, vec2(-u.y, u.x)));
+                // defocus widens the half-max contour and dilutes it
+                vec2 abE = sqrt(ab * ab + coc * coc);
+                float plateau = (ab.x * ab.y) / (abE.x * abE.y);
+                float k0 = length(local / abE);
+                float k1 = length(local / (abE * abE));
+                float rEff = k1 > 0.000000001 ? k0 / k1 : min(abE.x, abE.y);
+                float sd = (k0 - 1.0) * rEff;
+                float soft = 0.9 + 0.22 * min(coc, 0.5 * (ab.x + ab.y));
+                float edge = smoothstep(soft, -soft, sd);
+
+                // near bokeh stays airy
+                float airy = mix(1.0, 0.6, smoothstep(1.4, 4.0, sp));
+                float litA = min(lit * (1.0 + 4.0 * flash) * plateau, 1.0) *
+                    edge * airy * edgeFade;
+                // a defocused shadow is a smudge, not a sequin — let it go
+                float shadeA = 0.6 * dark * plateau *
+                    (1.0 - 0.75 * smoothstep(1.1, 2.4, sp)) *
+                    edge * airy * edgeFade;
+                vec4 src = vec4(
+                    mix(uColor, hot, flash) * litA + shade * shadeA,
+                    litA + shadeA);
+                acc = src + acc * (1.0 - src.a);
+
+                // glint: halo + four-point star on in-focus discs
+                float starI =
+                    (0.45 * lit * sparkle + flash * glinty) * glintGain;
+                float haloI = ((0.2 + 0.35 * sparkle) * lit + 0.9 * flash) *
+                    glinty * glintGain;
+                if (haloI > 0.01) {
+                    vec2 ad = abs(delta);
+                    float len = r * (armReach - 1.6 * (1.0 - flash));
+                    float wid = max(0.12 * r, 0.5);
+                    vec2 arm = max(vec2(0.0), 1.0 - ad / len);
+                    arm = arm * arm * arm;
+                    vec2 thin = exp(-(ad.yx * ad.yx) / (wid * wid));
+                    float star = arm.x * thin.x + arm.y * thin.y;
+                    float glow = exp(
+                        -dot(delta, delta) / (r * r * (2.6 + 3.6 * sparkle)));
+                    // fades out before the cull radius, so a partly
+                    // glinting disc never shows the cull as a rim
+                    float window = 1.0 - smoothstep(
+                        0.55, 1.0, length(delta) / (r * glintReach));
+                    float g = min(
+                        (starI * star + haloI * 0.8 * glow) *
+                            window * edgeFade,
+                        1.0);
+                    acc = vec4(hot * g, g) + acc * (1.0 - g);
+                }
+            }
+        }
+    }
+
+    // Halos and bokeh reach past their disc's own edge fade — feather
+    // the last few pixels so the rect clip never cuts them hard.
+    float pixelEdge = min(
+        min(p.x, p.y), min(rectSize.x - p.x, rectSize.y - p.y));
+    acc *= smoothstep(0.0, clamp(minDim * 0.15, 1.0, 5.0), pixelEdge);
+
+    // prevent the compiler dropping uniforms
+    float keepAlive = step(0.0, uResolution.x + uResolution.y);
+    fragColor = acc * keepAlive;
+}
