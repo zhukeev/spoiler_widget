@@ -5,6 +5,7 @@ import 'pages/spoiler_chat_page.dart';
 import 'pages/spoiler_debug_page.dart';
 import 'pages/spoiler_gestures_page.dart';
 import 'pages/spoiler_overlay_page.dart';
+import 'pages/spoiler_shader_gallery_page.dart';
 import 'pages/spoiler_text_field_page.dart';
 import 'pages/spoiler_text_page.dart';
 import 'pages/spoiler_text_wrapper_page.dart';
@@ -71,6 +72,7 @@ class _DemoListPage extends StatelessWidget {
         () => const SpoilerChatPage(),
       ),
       _DemoEntry('Media & gestures', () => const SpoilerGesturesPage()),
+      _DemoEntry('Shader presets', () => const SpoilerShaderGalleryPage()),
       _DemoEntry('Playground', () => const SpoilerDebugPage()),
       _DemoEntry('Performance Benchmark', () => SpoilerBenchmarkPage()),
     ];
