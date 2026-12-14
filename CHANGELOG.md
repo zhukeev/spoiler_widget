@@ -1,5 +1,30 @@
 # Changelog
 
+## 2.1.0
+
+Everything here is opt-in; 2.0 code needs no changes.
+
+* **New — content:**
+  * `SpoilerMarkup.parse` / `SpoilerMarkup.format` — `||hidden||` markup to plain text + `SpoilerRangeSet` and back, with a configurable delimiter and backslash escaping. `SpoilerEditingController.fromMarkup` / `toMarkup` do the same for fields.
+  * `SpoilerRangeSet.fromOffsetLengths` / `toOffsetLengths` for offset/length entity formats.
+  * `TextSpoilerConfig.textRanges` + `revealMode: SpoilerRevealMode.individual` — each masked range is its own spoiler and reveals on its own; `onRangeVisibilityChanged` reports which one.
+  * `TextSpoilerConfig.matchTextColor` — particles take the color of the text they hide and follow theme changes.
+  * `TextSpoilerConfig.disableSelectionWhileHidden` — a hidden `SelectableText`/`SelectionArea` subtree can no longer be selected and copied through the mask.
+  * `WidgetSpoilerConfig.media()` — preset for photos and video thumbnails.
+* **New — behavior (`SpoilerBehavior`, on every config):**
+  * `revealGesture`: `tap`, `tapOnce`, `hold`, `hover`, `scratch` (scratch-off on `SpoilerOverlay`).
+  * `autoHideAfter`, `hideOnAppBackground`, and `onPhaseChanged` with the full `SpoilerPhase` lifecycle.
+  * `reduceMotion` — follows the platform's reduce-motion setting by default: still particles, instant transitions.
+  * `pauseWhenOffscreen` (on by default) and `freezeAfter` — spoilers stop ticking when scrolled out of view or idle.
+  * `hapticFeedback`, `keyboardReveal` (focusable, Enter/Space).
+* **New — visuals:**
+  * `FadeConfig.shape` — `circle`, `horizontalCurtain`, `verticalCurtain`, `diamond`, `square` transitions.
+* **New — controller:** `SpoilerController.reveal` / `hide` (idempotent, optional `animate: false`), `pause` / `resume`, `phase`; `enable` / `disable` accept `animate`.
+* **Fixes:**
+  * Web: masked text that left a hole in the wrapper's bounds showed through the particles — boolean path results are now tagged even-odd on the web, where the renderer otherwise fills the hole.
+  * `pubspec.yaml` listed two shaders twice.
+* **Docs & tooling:** README refreshed for 2.x with a 1.x → 2.x migration guide; `doc/recipes.md` (markdown, delta editors, chat kits, entities, screenshot protection); example gains Chat, Media & gestures and Shader presets pages and a "Copy config" playground; web demo deployed to GitHub Pages; CPU frame-cost benchmark compared on pull requests.
+
 ## 2.0.0
 
 * **Fixes — render corruption (macOS/Impeller):**

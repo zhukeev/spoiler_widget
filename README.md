@@ -13,6 +13,9 @@ A Flutter package to create spoiler animations similar to the one used in Telegr
 
 ## Demo
 
+**[Try the live web demo](https://zhukeev.github.io/spoiler_widget/)** — every
+example page, plus a playground that copies the config you tuned as Dart code.
+
 <!-- markdownlint-disable MD033 -->
 | Mask Operation | Demo | Mask Operation | Demo |
 |----------------------------|------------------------|----------------------------|------------------------|
@@ -22,19 +25,21 @@ A Flutter package to create spoiler animations similar to the one used in Telegr
 
 ## Features
 
-- **Spoiler Animation**: Blur effect to hide content until tapped or hidden
-
-- **Ripple Shockwaves**: Tap and ambient ripple waves displace the particle field (dust model)
-
-- **Particle System**: Configure particle density, size, drift speed, color, lifetime, ripples, and shape paths/presets.
-
-- **Fade Animation**: Smooth circular reveal/cover transitions
-
-- **Gesture Control**: Enable or disable gestures to users can tap toggle the spoiler.
-
-- **Masking Support**: Use custom `Path` + `PathOperation` via `maskConfig`.
-
-- **Platform Agnostic**: Works on iOS, Android, Web, Tizen and more
+- **Spoiler animation**: particle cover with an optional backdrop blur, hiding content until it is revealed.
+- **Any content**: wrap text (`SpoilerTextWrapper`), text fields (`SpoilerTextFieldWrapper`) or any widget (`SpoilerOverlay`) — you keep your own widgets and their parameters.
+- **Partial masks**: hide only some ranges of a text; in fields the user marks and unmarks spoilers from the selection menu (`SpoilerEditingController`), and the mask follows edits.
+- **Spoiler markup**: `||hidden||` parsing and formatting (`SpoilerMarkup`), plus offset/length entities.
+- **Per-spoiler reveal**: each masked range can reveal on its own (`SpoilerRevealMode.individual`).
+- **Reveal gestures**: tap, tap-once, press-and-hold, hover, scratch-off; optional haptics and keyboard activation.
+- **Lifecycle**: auto-hide timer, hide when the app goes to background, phase callbacks.
+- **Transitions**: radial reveal/cover with a feathered edge, or curtain, diamond and square shapes.
+- **Ripple shockwaves**: tap and ambient ripples displace the particle field.
+- **Particle system**: density, size, drift speed, color (or matched to the hidden text), lifetime, shape paths/presets.
+- **Shaders**: GPU particle rendering and bundled cover presets (bokeh, liquid metal, glitch, mosaic, spectrum), or your own fragment shader.
+- **Accessibility**: honors Reduce Motion; semantics labels keep hidden text away from screen readers.
+- **Power-aware**: pauses offscreen, can freeze an idle field.
+- **Masking support**: custom `Path` + `PathOperation` via `maskConfig`.
+- **Platform agnostic**: iOS, Android, Web, desktop and more.
 
 ---
 
@@ -44,7 +49,7 @@ In your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  spoiler_widget: ^2.0.0
+  spoiler_widget: ^2.1.0
 ```
 
 Then run:
@@ -126,13 +131,17 @@ SpoilerTextWrapper(
 
 ### 1.2 Form field integration
 
-Use `SpoilerTextFieldWrapper` to keep the native context menu/cursor while hiding parts of the input. The wrapper takes a `builder` that receives an `EditableTextContextMenuBuilder` you pass through to your text field:
+Use `SpoilerTextFieldWrapper` to keep the native context menu/cursor while hiding parts of the input. Give the same `SpoilerEditingController` to the wrapper and to your field — it owns the mask and adds the "Spoiler" item to the selection menu. The wrapper's `builder` receives an `EditableTextContextMenuBuilder` you pass through to your text field:
 
 ```dart
-final controller = TextEditingController(text: 'Type here...');
+final controller = SpoilerEditingController(
+  text: 'pin: 4921',
+  mask: SpoilerRangeSet([const TextRange(start: 5, end: 9)]),
+);
 final focusNode = FocusNode();
 
 SpoilerTextFieldWrapper(
+  controller: controller,
   config: SpoilerConfig(
     isEnabled: true,
     enableGestureReveal: true,
@@ -224,10 +233,12 @@ Table showing common config parameters for both TextSpoilerConfig and WidgetSpoi
 | `isEnabled`      | bool                 | Whether the spoiler starts enabled (hidden).                 |
 | `enableGestureReveal` | bool            | Whether tap should toggle visibility.                        |
 | `particleConfig` | ParticleConfig        | Particle system parameters (density, drift, color, size, shape, ripples). |
-| `fadeConfig`     | FadeConfig?           | Fade parameters (`padding`, `edgeThickness`, `duration`).      |
+| `fadeConfig`     | FadeConfig?           | Fade parameters (`padding`, `edgeThickness`, `duration`, `shape`). |
 | `shaderConfig`   | ShaderConfig?         | Custom fragment shader configuration for particles.          |
 | `maskConfig`     | SpoilerMask?          | Optional mask to apply using a `Path`.                       |
 | `onSpoilerVisibilityChanged` | ValueChanged<bool>? | Callback fired when spoiler becomes visible/hidden. |
+| `behavior`       | SpoilerBehavior       | Reveal gesture, auto-hide, reduce motion, power saving, haptics, keyboard. |
+| `onPhaseChanged` | ValueChanged<SpoilerPhase>? | Lifecycle callback: `hidden`, `revealing`, `revealed`, `hiding`. |
 
 #### ParticleConfig
 
@@ -255,6 +266,11 @@ Table showing common config parameters for both TextSpoilerConfig and WidgetSpoi
 | `textAlign` | TextAlign? | Text alignment inside the widget.        |
 | `maxLines` | int? |  An optional maximum number of lines for the text to span, wrapping if necessary.        |
 | `isEllipsis` | bool? |  Determines whether overflowing text should display an ellipsis ("…") at the end.        |
+| `textRanges` | List<TextRange>? | Several ranges to hide (see `SpoilerMarkup`). |
+| `revealMode` | SpoilerRevealMode | `together` (default) or `individual` — each range reveals on its own. |
+| `onRangeVisibilityChanged` | void Function(int index, bool hidden)? | Which range a gesture revealed or hid (individual mode). |
+| `matchTextColor` | bool | Particles take the color of the text they hide. |
+| `disableSelectionWhileHidden` | bool | Blocks text selection (and so copying) while hidden. |
 
 #### WidgetSpoilerConfig
 
@@ -275,7 +291,10 @@ ripples and `maxConcurrentRipples` to 0 to disable ripples entirely
 (tap ripples included).
 
 3) Does this work on the web?
-Yes! It’s entirely in Flutter/Dart. Just ensure you handle any platform quirks with gesture input.
+Yes — see the [live demo](https://zhukeev.github.io/spoiler_widget/). `SpoilerRevealGesture.hover` is handy for mouse users.
+
+4) Is the hidden text really protected?
+The cover is visual. Screen readers, text selection and screenshots each need their own switch: `semanticsLabel`, `disableSelectionWhileHidden`, and the [screenshot recipe](https://github.com/zhukeev/spoiler_widget/blob/main/doc/recipes.md#screenshot-protection). Never ship a secret to a client that must not be able to read it.
 
 #### Programmatic control
 
@@ -288,6 +307,10 @@ controller.initializeParticles(path, config);
 controller.enable();   // cover with the circular transition
 controller.disable();  // reveal
 controller.toggle(offset); // toggle at a fade center
+controller.reveal(from: offset); // idempotent variants of toggle
+controller.hide(animate: false); // instant, no transition
+controller.pause();    // stop ticking (resume() to continue)
+controller.phase;      // SpoilerPhase.hidden / revealing / revealed / hiding
 controller.updateConfiguration(newConfig);
 ```
 
@@ -335,6 +358,8 @@ particleConfig: ParticleConfig(
 ),
 ```
 
+Besides `ShaderConfig.particles()`, the package bundles full-cover presets: `ShaderConfig.bokehCover()`, `.liquidMetal()`, `.glitchStripes()`, `.mosaicCensor()` and `.liquidSpectrum()`. The example app's *Shader presets* page (also in the web demo) shows them side by side.
+
 ### 4. Custom Fragment Shader (particles.frag)
 
 You can use the default high-performance shader for particle rendering:
@@ -356,6 +381,189 @@ SpoilerTextWrapper(
   child: const Text('GPU-driven particles!'),
 );
 ```
+
+## What's new in 2.1
+
+Everything below is opt-in — existing 2.0 code behaves the same.
+
+### Spoiler markup (`||hidden||`)
+
+Parse chat-style markup into plain text plus a mask, and back:
+
+```dart
+final parsed = SpoilerMarkup.parse('The killer is ||the butler||.');
+parsed.text; // 'The killer is the butler.'
+parsed.mask; // SpoilerRangeSet covering 'the butler'
+
+SpoilerMarkup.format(parsed.text, parsed.mask); // back to markup
+
+// Fields: seed a controller from markup, read markup back on send.
+final controller = SpoilerEditingController.fromMarkup('pin: ||4921||');
+final toSend = controller.toMarkup();
+```
+
+A backslash escapes the delimiter (`\||`), the delimiter is configurable
+(`delimiter: '~~'`), and an unpaired opener stays literal text. For
+backend formats that use entities instead of markup (Telegram-style
+`offset`/`length`), use `SpoilerRangeSet.fromOffsetLengths` /
+`toOffsetLengths`.
+
+### Reveal spoilers one by one
+
+By default every masked range under a wrapper shares one reveal state.
+`SpoilerRevealMode.individual` makes each range its own spoiler:
+
+```dart
+final parsed = SpoilerMarkup.parse(message);
+
+SpoilerTextWrapper(
+  config: TextSpoilerConfig(
+    isEnabled: true,
+    enableGestureReveal: true,
+    textRanges: parsed.mask.ranges,
+    revealMode: SpoilerRevealMode.individual,
+    matchTextColor: true, // particles take the hidden text's color
+    onRangeVisibilityChanged: (index, hidden) {},
+  ),
+  child: Text(parsed.text),
+);
+```
+
+`matchTextColor` samples the color of the text under the mask on every
+paint, so the particles follow light/dark theme switches on their own.
+
+### Behavior: gestures, auto-hide, accessibility, power
+
+`SpoilerBehavior` groups everything about *how* a spoiler reacts. It is
+accepted by every config (`behavior:`).
+
+```dart
+SpoilerOverlay(
+  config: WidgetSpoilerConfig(
+    isEnabled: true,
+    enableGestureReveal: true,
+    imageFilter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+    behavior: const SpoilerBehavior(
+      revealGesture: SpoilerRevealGesture.hold,
+      autoHideAfter: Duration(seconds: 5),
+      hideOnAppBackground: true,
+      hapticFeedback: true,
+      keyboardReveal: true,
+    ),
+    onPhaseChanged: (phase) => debugPrint('$phase'),
+  ),
+  child: child,
+);
+```
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `revealGesture` | `tap` | `tap` toggles; `tapOnce` reveals and then hands taps to the child; `hold` reveals while pressed; `hover` reveals under the mouse pointer; `scratch` rubs the cover off (`SpoilerOverlay` only — elsewhere it behaves as `tap`). |
+| `autoHideAfter` | `null` | Covers the spoiler again this long after it was fully revealed. |
+| `hideOnAppBackground` | `false` | Covers instantly when the app leaves the foreground, so a revealed secret is not left in the app-switcher snapshot. |
+| `reduceMotion` | `null` | `null` follows the platform's reduce-motion setting (`MediaQuery.disableAnimations`): particles hold still and transitions are instant. `true`/`false` force it. |
+| `freezeAfter` | `null` | Stops animating a covered, undisturbed field after this long. It stays drawn as a still image and wakes on the next transition. |
+| `pauseWhenOffscreen` | `true` | Stops ticking while the spoiler is scrolled out of its viewport. |
+| `hapticFeedback` | `false` | A selection click on reveal/hide gestures. |
+| `keyboardReveal` | `false` | Makes the spoiler focusable; Enter/Space toggle it. |
+| `scratchRadius` | `22` | Radius of the scratch brush, in logical pixels. |
+| `scratchRevealThreshold` | `0.6` | Fraction scratched off after which the rest reveals on its own. |
+
+`onPhaseChanged` reports the full lifecycle — `SpoilerPhase.hidden`,
+`revealing`, `revealed`, `hiding` — where `onSpoilerVisibilityChanged`
+only reports the final state.
+
+### Media preset
+
+`WidgetSpoilerConfig.media()` is a ready-made config for photos and
+video thumbnails: edge-clamped blur, a sparse field of larger particles,
+and `tapOnce` so the media's own taps work after the reveal.
+
+```dart
+SpoilerOverlay(
+  config: WidgetSpoilerConfig.media(autoHideAfter: const Duration(seconds: 8)),
+  child: Image.network(url),
+);
+```
+
+### Transition shapes
+
+`FadeConfig.shape` picks the silhouette of the reveal/cover sweep:
+`circle` (default), `horizontalCurtain`, `verticalCurtain`, `diamond`,
+`square`.
+
+```dart
+fadeConfig: const FadeConfig(shape: SpoilerTransitionShape.diamond),
+```
+
+Non-circle shapes have a hard edge — `edgeThickness` feathering applies
+to the circle only.
+
+### Selection, copy and screenshots
+
+- `SelectableText`, `SelectionArea` and `WidgetSpan` children work under
+  `SpoilerTextWrapper`. A hidden spoiler is only a *visual* cover, so
+  selecting and copying would still leak the text — set
+  `TextSpoilerConfig.disableSelectionWhileHidden: true` to block
+  selection of the subtree until it is revealed.
+- For screen readers, see `semanticsLabel` / `excludeSemantics` /
+  `maskedSemanticsLabel` (2.0).
+- Screenshot protection is platform-specific, so the package stays
+  plugin-free and gives you the hook instead — see
+  [doc/recipes.md](https://github.com/zhukeev/spoiler_widget/blob/main/doc/recipes.md#screenshot-protection).
+
+### Recipes
+
+[doc/recipes.md](https://github.com/zhukeev/spoiler_widget/blob/main/doc/recipes.md)
+has integration notes for `flutter_markdown`, delta-based editors
+(Quill, super_editor), chat UI kits, Telegram-style entities and
+screenshot protection.
+
+---
+
+## Migrating from 1.x to 2.x
+
+| 1.x | 2.x |
+|-----|-----|
+| `SpoilerText(text: ..., config: ...)` | `SpoilerTextWrapper(config: ..., child: Text(...))` — the wrapper takes your own text widget instead of twinning its parameters. |
+| `SpoilerTextFieldWrapper` with a plain `TextEditingController` and `initialRanges` | Pass a `SpoilerEditingController(text: ..., mask: SpoilerRangeSet([...]))` to both the wrapper and your field. |
+| `SpoilerTextFieldWrapper.onSelectionChanged` | `onRangesChanged`, reporting the whole `SpoilerRangeSet`. |
+| `SpoilerEditingController.isEnabled` | `isMasking`. |
+| `textRanges` / `textSelection` indexing editables and paragraphs separately | One document space: the concatenation of every text fragment's plain text in tree order. Only mixed subtrees (fields *and* paragraphs under one wrapper) see a difference. |
+| Whitespace skipping by `\S+` regex | Engine word boundaries — punctuation may become its own mask run. |
+
+Field wrapper before/after:
+
+```dart
+// 1.x
+SpoilerTextFieldWrapper(
+  initialRanges: [const TextRange(start: 0, end: 4)],
+  builder: (context, contextMenuBuilder) => TextField(
+    controller: textController,
+    contextMenuBuilder: contextMenuBuilder,
+  ),
+);
+
+// 2.x
+final controller = SpoilerEditingController(
+  text: 'pin: 4921',
+  mask: SpoilerRangeSet([const TextRange(start: 5, end: 9)]),
+);
+
+SpoilerTextFieldWrapper(
+  controller: controller,
+  config: const SpoilerConfig(isEnabled: true, enableGestureReveal: true),
+  builder: (context, contextMenuBuilder) => TextField(
+    controller: controller,
+    contextMenuBuilder: contextMenuBuilder,
+  ),
+);
+```
+
+2.0 → 2.1 needs no changes. The full list is in the
+[changelog](https://github.com/zhukeev/spoiler_widget/blob/main/CHANGELOG.md).
+
+---
 
 ### Contributing
 

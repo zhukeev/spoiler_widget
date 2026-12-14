@@ -126,6 +126,32 @@ clip repros as exoneration.
   `SpoilerController` (multi-field wrappers) — shared enable/reveal state
   re-derives `isRevealed` on every attached controller.
 
+## 2.1 additions — invariants
+
+- Per-range reveal (`SpoilerRevealMode.individual`) NESTS one render
+  object + one `SpoilerController` per range in `SpoilerTextWrapper`.
+  Don't merge them into one controller with several fade circles — that
+  needs multi-hole clips, i.e. the nested-boolean corruption above.
+- Scratch-off is boolean-free: a cell grid in `SpoilerController`
+  (`scratchAt`), cover path built from plain rects. `Path.combine` with
+  many overlapping ovals mis-rasterizes on CanvasKit.
+- `SpoilerController._combine` is the only place that calls
+  `Path.combine`: on the web it tags the result `evenOdd` (Skia PathOps
+  output is even-odd geometry; Flutter web tags it nonZero and holes
+  fill in). Native keeps nonZero — Impeller ignores evenOdd in clips.
+- Non-circle transition shapes (`FadeConfig.shape`) are hard-edged;
+  drawers only get `isFading` (feathering) for the circle.
+- `SpoilerInteraction` keeps one stable widget tree across gesture
+  modes and phases (no conditional wrappers) so the child's state and
+  the render object survive config changes.
+- Controllers created with `vsync: tester` must be disposed inside the
+  test body (`_track`/`_testWidgets` in `test/behavior_test.dart`).
+- Native/Impeller rendering of the 2.1 features (shapes, scratch,
+  per-range reveal) was only exercised through VM tests and the web
+  build when written — verify on a device before trusting it.
+- `tool/benchmark/` holds the CI frame-cost benchmark (not published —
+  `tool/` is in `.pubignore`).
+
 ## OPEN ISSUE — inverse clip corruption (handoff, 2026-12-04)
 
 Symptom: during tap reveal/unreveal transitions, unmasked text vanishes
