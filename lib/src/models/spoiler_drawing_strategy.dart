@@ -474,6 +474,9 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
         seed: seed,
         params: params,
         images: sprite == null ? null : [sprite.image],
+        // Each rect carries its own uRect/uSeed — see the renderer's
+        // slot pool for why they can't share one shader instance.
+        slot: i,
       );
 
       canvas.restore();
