@@ -174,6 +174,17 @@ class SpoilerFade {
     return true;
   }
 
+  /// Jumps straight to an end state without animating — fully [covered]
+  /// (radius at max) or fully revealed (radius 0). Used when motion is
+  /// reduced and for instant hides. Stops a running sweep; the owner
+  /// must have called [invalidatePending] so the cancelled sweep's
+  /// completion is ignored.
+  void snap({required bool covered}) {
+    _pendingReveal = false;
+    _ctrl?.value = covered ? 1.0 : 0.0;
+    _updateRadius();
+  }
+
   /// Resets the circle to zero radius — called by the owner's full stop.
   void reset() {
     _radius = 0;

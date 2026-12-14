@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:spoiler_widget/src/models/spoiler_controller.dart';
 import 'package:spoiler_widget/src/models/widget_spoiler_config.dart';
+import 'package:spoiler_widget/src/widgets/spoiler_interaction.dart';
 import 'package:spoiler_widget/src/widgets/spoiler_render_object.dart';
 
 /// Applies a spoiler overlay to any child widget using blur and particles.
@@ -35,6 +36,10 @@ class SpoilerOverlay extends StatefulWidget {
 class _SpoilerOverlayState extends State<SpoilerOverlay>
     with TickerProviderStateMixin {
   late SpoilerController _spoilerController;
+
+  /// Exposes the internal [SpoilerController] for tests.
+  @visibleForTesting
+  SpoilerController get spoilerController => _spoilerController;
   Rect _spoilerBounds = Rect.zero;
 
   /// Steady-state clip for the enabled spoiler — rebuilt only on size change
@@ -46,6 +51,13 @@ class _SpoilerOverlayState extends State<SpoilerOverlay>
   void initState() {
     super.initState();
     _spoilerController = SpoilerController(vsync: this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _spoilerController.platformReduceMotion =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
   }
 
   void _initializeSpoilerBounds(Size size) {
@@ -82,15 +94,21 @@ class _SpoilerOverlayState extends State<SpoilerOverlay>
 
   @override
   Widget build(BuildContext context) {
-    final content = ListenableBuilder(
+    return ListenableBuilder(
       listenable: _spoilerController,
       child: widget.child,
       builder: (context, child) {
-        Widget result = SpoilerRenderObjectWidget(
+        final Widget result = SpoilerRenderObjectWidget(
           repaintListenable: _spoilerController.repaintListenable,
           onAfterPaint: (canvas, size) => _onPaint(canvas, size),
+          onVisibilityChanged: (visible) {
+            if (!widget.config.behavior.pauseWhenOffscreen) return;
+            visible ? _spoilerController.resume() : _spoilerController.pause();
+          },
           onClipPath: (size) {
-            if (_spoilerController.isEnabled && !_spoilerController.isFading) {
+            if (_spoilerController.isEnabled &&
+                !_spoilerController.isFading &&
+                !_spoilerController.hasScratch) {
               if (_fullRectClipPath == null || _fullRectClipSize != size) {
                 _fullRectClipSize = size;
                 _fullRectClipPath = Path()..addRect(Offset.zero & size);
@@ -104,46 +122,22 @@ class _SpoilerOverlayState extends State<SpoilerOverlay>
           imageFilter: _spoilerController.isEnabled
               ? widget.config.imageFilter
               : null,
-          child: child!,
+          child: SpoilerInteraction.shieldChild(
+            config: widget.config,
+            controllers: [_spoilerController],
+            child: child!,
+          ),
         );
 
-        final label = widget.semanticsLabel;
-        // Masked == enabled and not mid-reveal — same boundary as
-        // SpoilerEditingController.isRevealed (!isEnabled || isTransitioning).
-        if (label != null &&
-            _spoilerController.isEnabled &&
-            !_spoilerController.isTransitioning) {
-          result = Semantics(
-            label: label,
-            excludeSemantics: true,
-            // Semantics exclusion removes the reveal gesture from a11y
-            // reach — re-expose it as a tap action so screen-reader users
-            // can still unspoiler.
-            onTap: widget.config.enableGestureReveal
-                ? () {
-                    final anchor = _spoilerController.revealAnchor;
-                    if (anchor != null) _spoilerController.toggle(anchor);
-                  }
-                : null,
-            child: result,
-          );
-        }
-
-        return result;
+        return SpoilerInteraction(
+          controllers: [_spoilerController],
+          config: widget.config,
+          semanticsLabel: widget.semanticsLabel,
+          hitTestBehavior: HitTestBehavior.opaque,
+          supportsScratch: true,
+          child: result,
+        );
       },
     );
-
-    if (widget.config.enableGestureReveal) {
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: (details) {
-          // Toggle the spoiler's visibility state through the controller.
-          _spoilerController.toggle(details.localPosition);
-        },
-        child: content,
-      );
-    }
-
-    return content;
   }
 }

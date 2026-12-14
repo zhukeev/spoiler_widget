@@ -83,6 +83,39 @@ class ParticleConfig {
 
   factory ParticleConfig.defaultConfig() => const ParticleConfig();
 
+  /// Omitting [shapePreset] keeps the current one; passing null clears it.
+  ParticleConfig copyWith({
+    double? density,
+    Color? color,
+    double? maxParticleSize,
+    double? maxDriftSpeed,
+    double? lifetime,
+    double? rippleSpeed,
+    double? rippleWidth,
+    double? rippleStrength,
+    double? rippleInterval,
+    int? rippleCount,
+    int? maxConcurrentRipples,
+    Object? shapePreset = spoilerConfigUnset,
+  }) {
+    return ParticleConfig(
+      density: density ?? this.density,
+      color: color ?? this.color,
+      maxParticleSize: maxParticleSize ?? this.maxParticleSize,
+      maxDriftSpeed: maxDriftSpeed ?? this.maxDriftSpeed,
+      lifetime: lifetime ?? this.lifetime,
+      rippleSpeed: rippleSpeed ?? this.rippleSpeed,
+      rippleWidth: rippleWidth ?? this.rippleWidth,
+      rippleStrength: rippleStrength ?? this.rippleStrength,
+      rippleInterval: rippleInterval ?? this.rippleInterval,
+      rippleCount: rippleCount ?? this.rippleCount,
+      maxConcurrentRipples: maxConcurrentRipples ?? this.maxConcurrentRipples,
+      shapePreset: identical(shapePreset, spoilerConfigUnset)
+          ? this.shapePreset
+          : shapePreset as ParticlePathPreset?,
+    );
+  }
+
   @override
   int get hashCode => Object.hash(
     density,

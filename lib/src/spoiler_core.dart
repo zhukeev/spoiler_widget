@@ -17,6 +17,7 @@ Widget buildSpoilerCore({
   TextSelection? textSelection,
   List<TextRange>? textRanges,
   List<SpoilerRangeSet>? editableMasks,
+  bool matchTextColor = false,
 }) {
   return SpoilerRenderObjectWidget(
     repaintListenable: controller.repaintListenable,
@@ -28,6 +29,13 @@ Widget buildSpoilerCore({
         controller.drawParticles(canvas);
       }
     },
+    onVisibilityChanged: (visible) {
+      if (!config.behavior.pauseWhenOffscreen) return;
+      visible ? controller.resume() : controller.pause();
+    },
+    onTextColor: matchTextColor
+        ? (color) => controller.matchedTextColor = color
+        : null,
     onClipPath: controller.createSplashPathMaskClipper,
     onParticleClipPath: controller.particleClipPathFor,
     onInit: (rects) {

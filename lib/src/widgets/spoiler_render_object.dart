@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import 'canvas_callback_painter.dart';
@@ -26,7 +27,19 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
     this.editableMasks,
     this.repaintListenable,
     this.enableOverlay = false,
+    this.onVisibilityChanged,
+    this.onTextColor,
   });
+
+  /// Reports whether the spoiler intersects every enclosing viewport —
+  /// false while it is scrolled out of view (e.g. a list item kept alive
+  /// in the cache extent). Starts out visible; fires only on changes.
+  final ValueChanged<bool>? onVisibilityChanged;
+
+  /// Reports the color of the first masked text fragment (its own span
+  /// style, else the fragment's root style), or null when nothing is
+  /// masked or no color is set. Fires on changes, before [onInit].
+  final ValueChanged<Color?>? onTextColor;
 
   final PaintCallback? onPaint;
   final PaintCallback? onAfterPaint;
@@ -86,6 +99,8 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
       textRanges: _resolvedTextRanges,
       editableMasks: editableMasks,
       repaintListenable: repaintListenable,
+      onVisibilityChanged: onVisibilityChanged,
+      onTextColor: onTextColor,
     );
   }
 
@@ -104,6 +119,8 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
       ..textRanges = _resolvedTextRanges
       ..editableMasks = editableMasks
       ..repaintListenable = repaintListenable
+      ..onVisibilityChanged = onVisibilityChanged
+      ..onTextColor = onTextColor
       ..enableOverlay = enableOverlay;
   }
 
@@ -130,8 +147,11 @@ class RenderSpoiler extends RenderProxyBox {
     List<SpoilerRangeSet>? editableMasks,
     Listenable? repaintListenable,
     bool enableOverlay = false,
+    this.onVisibilityChanged,
+    ValueChanged<Color?>? onTextColor,
     RenderBox? child,
-  }) : _onPaint = onPaint,
+  }) : _onTextColor = onTextColor,
+       _onPaint = onPaint,
        _onAfterPaint = onAfterPaint,
        _onClipPath = onClipPath,
        _onParticleClipPath = onParticleClipPath,
@@ -150,6 +170,86 @@ class RenderSpoiler extends RenderProxyBox {
   bool hitTestSelf(Offset position) => true;
 
   final Set<ViewportOffset> _listenedOffsets = <ViewportOffset>{};
+
+  // ---------------------------------------------------------------------
+  // Viewport visibility
+  // ---------------------------------------------------------------------
+
+  /// See [SpoilerRenderObjectWidget.onVisibilityChanged].
+  ValueChanged<bool>? onVisibilityChanged;
+
+  /// Enclosing scroll viewports, innermost first, and the offsets we
+  /// listen to — scrolling moves this box in and out of view without
+  /// painting it.
+  final List<RenderViewportBase> _ancestorViewports = [];
+  final Set<ViewportOffset> _ancestorOffsets = <ViewportOffset>{};
+  bool _visibleInViewports = true;
+  bool _visibilityCheckScheduled = false;
+
+  void _syncAncestorViewports() {
+    _ancestorViewports.clear();
+    for (RenderObject? node = parent; node != null; node = node.parent) {
+      if (node is RenderViewportBase) _ancestorViewports.add(node);
+    }
+    final offsets = {for (final v in _ancestorViewports) v.offset};
+    for (final stale in _ancestorOffsets.difference(offsets)) {
+      stale.removeListener(_onAncestorScrolled);
+    }
+    for (final fresh in offsets.difference(_ancestorOffsets)) {
+      fresh.addListener(_onAncestorScrolled);
+    }
+    _ancestorOffsets
+      ..clear()
+      ..addAll(offsets);
+  }
+
+  /// A scroll offset notifies before the viewport lays its children out
+  /// for the new position — check after the frame, when transforms are
+  /// current.
+  void _onAncestorScrolled() {
+    if (_visibilityCheckScheduled) return;
+    _visibilityCheckScheduled = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _visibilityCheckScheduled = false;
+      if (attached) _checkVisibility();
+    });
+  }
+
+  void _checkVisibility() {
+    if (!hasSize) return;
+    _syncAncestorViewports();
+    var visible = true;
+    final box = Offset.zero & size;
+    for (final viewport in _ancestorViewports) {
+      if (!viewport.hasSize) continue;
+      final inViewport = MatrixUtils.transformRect(
+        getTransformTo(viewport),
+        box,
+      );
+      if (!inViewport.overlaps(Offset.zero & viewport.size)) {
+        visible = false;
+        break;
+      }
+    }
+    if (visible == _visibleInViewports) return;
+    _visibleInViewports = visible;
+    onVisibilityChanged?.call(visible);
+    if (visible) markNeedsPaint();
+  }
+
+  ValueChanged<Color?>? _onTextColor;
+  set onTextColor(ValueChanged<Color?>? value) {
+    if ((_onTextColor == null) != (value == null)) {
+      // Newly interested: report on the next collection.
+      _rectsDirty = true;
+      _reportedTextColor = _unreportedColor;
+      markNeedsPaint();
+    }
+    _onTextColor = value;
+  }
+
+  static const Object _unreportedColor = Object();
+  Object? _reportedTextColor = _unreportedColor;
 
   PaintCallback? _onPaint;
   set onPaint(PaintCallback? value) {
@@ -279,6 +379,7 @@ class RenderSpoiler extends RenderProxyBox {
 
   @override
   void paint(PaintingContext context, Offset offset) {
+    _checkVisibility();
     _ensureSubtreeScan();
     final map = _cachedMap;
     final visitedOffsets = map.viewportOffsets;
@@ -506,6 +607,11 @@ class RenderSpoiler extends RenderProxyBox {
       offset.removeListener(_onScrollOffsetChanged);
     }
     _listenedOffsets.clear();
+    for (final offset in _ancestorOffsets) {
+      offset.removeListener(_onAncestorScrolled);
+    }
+    _ancestorOffsets.clear();
+    _ancestorViewports.clear();
     _subtreeScanValid = false;
     super.detach();
   }
@@ -519,12 +625,18 @@ class RenderSpoiler extends RenderProxyBox {
     required List<SpoilerRangeSet>? editableMasks,
   }) {
     final collected = <Rect>[];
+    Color? textColor;
+    var sawText = false;
 
     void append(TextLayoutClient source, TextRange local) {
       final text = source.text;
       if (local.isCollapsed || local.start >= text.length) return;
       final renderObject = source.renderObject;
       if (renderObject == null) return;
+      if (!sawText && _onTextColor != null) {
+        sawText = true;
+        textColor = _textColorAt(renderObject, local.start);
+      }
 
       final geom = buildSpoilerGeometry(
         layout: source,
@@ -591,7 +703,26 @@ class RenderSpoiler extends RenderProxyBox {
       }
     }
 
+    final report = _onTextColor;
+    if (report != null && textColor != _reportedTextColor) {
+      _reportedTextColor = textColor;
+      report(textColor);
+    }
+
     return collected;
+  }
+
+  /// The color text at [offset] paints with: the leaf span's own color,
+  /// else the fragment's root style color.
+  static Color? _textColorAt(RenderObject renderObject, int offset) {
+    final InlineSpan? root = switch (renderObject) {
+      RenderParagraph() => renderObject.text,
+      RenderEditable() => renderObject.text,
+      _ => null,
+    };
+    if (root == null) return null;
+    final leaf = root.getSpanForPosition(TextPosition(offset: offset));
+    return leaf?.style?.color ?? root.style?.color;
   }
 
   void _updateCachedRects(List<Rect> rects) {

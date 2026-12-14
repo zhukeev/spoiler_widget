@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:spoiler_widget/src/models/spoiler_configs.dart';
 
 import 'package:spoiler_widget/src/models/spoiler_controller.dart';
@@ -128,6 +129,13 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _spoilerController.platformReduceMotion =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+  }
+
+  @override
   void didUpdateWidget(covariant SpoilerTextFieldWrapper oldWidget) {
     super.didUpdateWidget(oldWidget);
 
@@ -238,6 +246,9 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
         (event.localPosition - down).distance <= kTouchSlop;
     if (isTap && widget.controller.toggle(down)) {
       _lastToggleConsumedAt = DateTime.now();
+      if (widget.config.behavior.hapticFeedback) {
+        HapticFeedback.selectionClick();
+      }
     }
   }
 

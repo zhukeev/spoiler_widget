@@ -24,7 +24,51 @@ class WidgetSpoilerConfig extends SpoilerConfig {
     super.shaderConfig,
     super.particleConfig,
     super.fadeConfig,
+    super.behavior,
+    super.onPhaseChanged,
   });
+
+  /// A ready-made cover for photos and video thumbnails, the way
+  /// messengers hide sensitive media: a heavy blur, a sparse field of
+  /// bright specks, and a tap that reveals for good
+  /// ([SpoilerRevealGesture.tapOnce]).
+  ///
+  /// ```dart
+  /// SpoilerOverlay(
+  ///   config: WidgetSpoilerConfig.media(),
+  ///   child: Image.network(url),
+  /// )
+  /// ```
+  factory WidgetSpoilerConfig.media({
+    double blurSigma = 30,
+    Color particleColor = Colors.white,
+    bool isEnabled = true,
+    SpoilerRevealGesture revealGesture = SpoilerRevealGesture.tapOnce,
+    Duration? autoHideAfter,
+    ValueChanged<bool>? onSpoilerVisibilityChanged,
+    ValueChanged<SpoilerPhase>? onPhaseChanged,
+  }) => WidgetSpoilerConfig(
+    imageFilter: ImageFilter.blur(
+      sigmaX: blurSigma,
+      sigmaY: blurSigma,
+      // Clamp keeps the blur from pulling transparent pixels in at the
+      // edges, which would show the media's outline through the cover.
+      tileMode: TileMode.clamp,
+    ),
+    isEnabled: isEnabled,
+    enableGestureReveal: true,
+    particleConfig: ParticleConfig(
+      density: 0.035,
+      color: particleColor,
+      maxParticleSize: 2.2,
+    ),
+    behavior: SpoilerBehavior(
+      revealGesture: revealGesture,
+      autoHideAfter: autoHideAfter,
+    ),
+    onSpoilerVisibilityChanged: onSpoilerVisibilityChanged,
+    onPhaseChanged: onPhaseChanged,
+  );
 
   /// Returns a default configuration for the widget spoiler effect.
   ///
@@ -43,6 +87,8 @@ class WidgetSpoilerConfig extends SpoilerConfig {
     Object? fadeConfig = spoilerConfigUnset,
     ParticleConfig? particleConfig,
     ImageFilter? imageFilter,
+    SpoilerBehavior? behavior,
+    ValueChanged<SpoilerPhase>? onPhaseChanged,
   }) {
     return WidgetSpoilerConfig(
       imageFilter: imageFilter ?? this.imageFilter,
@@ -56,6 +102,8 @@ class WidgetSpoilerConfig extends SpoilerConfig {
       maskConfig: maskConfig ?? this.maskConfig,
       onSpoilerVisibilityChanged:
           onSpoilerVisibilityChanged ?? this.onSpoilerVisibilityChanged,
+      behavior: behavior ?? this.behavior,
+      onPhaseChanged: onPhaseChanged ?? this.onPhaseChanged,
     );
   }
 
@@ -69,6 +117,8 @@ class WidgetSpoilerConfig extends SpoilerConfig {
     maskConfig,
     onSpoilerVisibilityChanged,
     shaderConfig,
+    behavior,
+    onPhaseChanged,
   );
 
   @override
@@ -82,5 +132,7 @@ class WidgetSpoilerConfig extends SpoilerConfig {
           enableGestureReveal == other.enableGestureReveal &&
           maskConfig == other.maskConfig &&
           onSpoilerVisibilityChanged == other.onSpoilerVisibilityChanged &&
-          shaderConfig == other.shaderConfig;
+          shaderConfig == other.shaderConfig &&
+          behavior == other.behavior &&
+          onPhaseChanged == other.onPhaseChanged;
 }

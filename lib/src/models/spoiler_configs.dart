@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 part 'fade_config.dart';
+part 'spoiler_behavior.dart';
 part 'particle_config.dart';
 part 'particle_path_preset.dart';
 part 'shader_config.dart';
