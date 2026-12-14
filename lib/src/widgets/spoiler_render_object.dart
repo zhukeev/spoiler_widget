@@ -398,10 +398,14 @@ class RenderSpoiler extends RenderProxyBox {
         ranges: ranges,
         editableMasks: editableMasks,
       );
+      // Before onInit, so the first particle spawn already has the color.
+      _reportTextColor();
       _updateCachedRects(collected);
       _lastRanges = ranges;
       _lastEditableMasks = editableMasks;
       _rectsDirty = false;
+    } else {
+      _reportTextColor();
     }
 
     final clipPath = _resolveClipPath(size);
@@ -625,18 +629,14 @@ class RenderSpoiler extends RenderProxyBox {
     required List<SpoilerRangeSet>? editableMasks,
   }) {
     final collected = <Rect>[];
-    Color? textColor;
-    var sawText = false;
+    _colorProbe = null;
 
     void append(TextLayoutClient source, TextRange local) {
       final text = source.text;
       if (local.isCollapsed || local.start >= text.length) return;
       final renderObject = source.renderObject;
       if (renderObject == null) return;
-      if (!sawText && _onTextColor != null) {
-        sawText = true;
-        textColor = _textColorAt(renderObject, local.start);
-      }
+      _colorProbe ??= (renderObject, local.start);
 
       final geom = buildSpoilerGeometry(
         layout: source,
@@ -703,13 +703,26 @@ class RenderSpoiler extends RenderProxyBox {
       }
     }
 
-    final report = _onTextColor;
-    if (report != null && textColor != _reportedTextColor) {
-      _reportedTextColor = textColor;
-      report(textColor);
-    }
-
     return collected;
+  }
+
+  /// The first masked fragment and the offset masking starts at — where
+  /// [_reportTextColor] samples the color.
+  (RenderObject, int)? _colorProbe;
+
+  /// Reports the masked text's color when it changed. Runs every paint,
+  /// not only when rects are recollected: a theme switch restyles the
+  /// text without a layout pass.
+  void _reportTextColor() {
+    final report = _onTextColor;
+    if (report == null) return;
+    final probe = _colorProbe;
+    final color = probe == null || !probe.$1.attached
+        ? null
+        : _textColorAt(probe.$1, probe.$2);
+    if (color == _reportedTextColor) return;
+    _reportedTextColor = color;
+    report(color);
   }
 
   /// The color text at [offset] paints with: the leaf span's own color,

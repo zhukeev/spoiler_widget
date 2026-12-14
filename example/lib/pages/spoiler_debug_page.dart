@@ -1,6 +1,7 @@
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:spoiler_widget/spoiler_widget.dart';
 
 /// Live parameter playground: every ParticleConfig + FadeConfig knob in one
@@ -33,6 +34,8 @@ class _SpoilerDebugPageState extends State<SpoilerDebugPage> {
   double _fadePadding = 8;
   double _fadeEdgeThickness = 20;
 
+  SpoilerTransitionShape _fadeShape = SpoilerTransitionShape.circle;
+  SpoilerRevealGesture _gesture = SpoilerRevealGesture.tap;
   ParticlePathPreset? _shape;
   ParticleRenderBackend _backend = ParticleRenderBackend.atlas;
   int _rebuildGeneration = 0;
@@ -98,8 +101,102 @@ class _SpoilerDebugPageState extends State<SpoilerDebugPage> {
           padding: _fadePadding,
           edgeThickness: _fadeEdgeThickness,
           duration: Duration(milliseconds: _fadeDurationMs.round()),
+          shape: _fadeShape,
         )
       : null;
+
+  /// The current knobs as paste-ready Dart — only values that differ
+  /// from the library defaults are emitted.
+  String get _configCode {
+    final p = _particleConfig;
+    const d = ParticleConfig();
+    final particle = <String>[
+      if (p.density != d.density) 'density: ${_num(p.density)}',
+      if (p.color != d.color)
+        'color: const Color(0x${p.color.toARGB32().toRadixString(16).toUpperCase()})',
+      if (p.maxParticleSize != d.maxParticleSize)
+        'maxParticleSize: ${_num(p.maxParticleSize)}',
+      if (p.maxDriftSpeed != d.maxDriftSpeed)
+        'maxDriftSpeed: ${_num(p.maxDriftSpeed)}',
+      if (p.lifetime != d.lifetime) 'lifetime: ${_num(p.lifetime)}',
+      if (p.rippleSpeed != d.rippleSpeed) 'rippleSpeed: ${_num(p.rippleSpeed)}',
+      if (p.rippleWidth != d.rippleWidth) 'rippleWidth: ${_num(p.rippleWidth)}',
+      if (p.rippleStrength != d.rippleStrength)
+        'rippleStrength: ${_num(p.rippleStrength)}',
+      if (p.rippleInterval != d.rippleInterval)
+        'rippleInterval: ${_num(p.rippleInterval)}',
+      if (p.rippleCount != d.rippleCount) 'rippleCount: ${p.rippleCount}',
+      if (p.maxConcurrentRipples != d.maxConcurrentRipples)
+        'maxConcurrentRipples: ${p.maxConcurrentRipples}',
+      if (_shape != null) 'shapePreset: ${_shapeCode(_shape!)}',
+    ];
+    final fade = _fadeConfig;
+    final lines = <String>[
+      'WidgetSpoilerConfig(',
+      '  imageFilter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),',
+      '  enableGestureReveal: true,',
+      if (particle.isNotEmpty) ...[
+        '  particleConfig: const ParticleConfig(',
+        for (final line in particle) '    $line,',
+        '  ),',
+      ],
+      if (fade == null)
+        '  fadeConfig: null,'
+      else ...[
+        '  fadeConfig: const FadeConfig(',
+        '    padding: ${_num(fade.padding)},',
+        '    edgeThickness: ${_num(fade.edgeThickness)},',
+        '    duration: Duration(milliseconds: ${fade.duration!.inMilliseconds}),',
+        if (fade.shape != SpoilerTransitionShape.circle)
+          '    shape: SpoilerTransitionShape.${fade.shape.name},',
+        '  ),',
+      ],
+      if (_shaderConfig != null) '  shaderConfig: ShaderConfig.particles(),',
+      if (_gesture != SpoilerRevealGesture.tap) ...[
+        '  behavior: const SpoilerBehavior(',
+        '    revealGesture: SpoilerRevealGesture.${_gesture.name},',
+        '  ),',
+      ],
+      ')',
+    ];
+    return lines.join('\n');
+  }
+
+  static String _num(double v) =>
+      v == v.roundToDouble() ? v.toStringAsFixed(1) : v.toStringAsFixed(2);
+
+  static String _shapeCode(ParticlePathPreset shape) {
+    if (shape == ParticlePathPreset.circle) return 'ParticlePathPreset.circle';
+    if (shape == ParticlePathPreset.star) return 'ParticlePathPreset.star';
+    if (shape == ParticlePathPreset.snowflake) {
+      return 'ParticlePathPreset.snowflake';
+    }
+    return 'ParticlePathPreset.dollar';
+  }
+
+  Future<void> _copyConfig() async {
+    final code = _configCode;
+    await Clipboard.setData(ClipboardData(text: code));
+    if (!mounted) return;
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Copied to clipboard'),
+        content: SingleChildScrollView(
+          child: SelectableText(
+            code,
+            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
 
   ShaderConfig? get _shaderConfig =>
       _backend == ParticleRenderBackend.shader && !_shapeMode
@@ -109,7 +206,16 @@ class _SpoilerDebugPageState extends State<SpoilerDebugPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Debug Playground')),
+      appBar: AppBar(
+        title: const Text('Playground'),
+        actions: [
+          TextButton.icon(
+            onPressed: _copyConfig,
+            icon: const Icon(Icons.copy, size: 18),
+            label: const Text('Copy config'),
+          ),
+        ],
+      ),
       backgroundColor: const Color(0xFF101014),
       body: Column(
         children: [
@@ -130,6 +236,7 @@ class _SpoilerDebugPageState extends State<SpoilerDebugPage> {
                   particleConfig: _particleConfig,
                   fadeConfig: _fadeConfig,
                   shaderConfig: _shaderConfig,
+                  behavior: SpoilerBehavior(revealGesture: _gesture),
                 ),
                 child: Container(
                   decoration: const BoxDecoration(
@@ -243,9 +350,22 @@ class _SpoilerDebugPageState extends State<SpoilerDebugPage> {
                   (v) => _rippleInterval = v,
                   digits: 1,
                 ),
+                _section('Reveal gesture'),
+                _enumRow<SpoilerRevealGesture>(
+                  SpoilerRevealGesture.values,
+                  _gesture,
+                  (v) => _gesture = v,
+                  Colors.pinkAccent,
+                ),
                 _section('Fade'),
                 _fadeRow(),
                 if (_fadeEnabled) ...[
+                  _enumRow<SpoilerTransitionShape>(
+                    SpoilerTransitionShape.values,
+                    _fadeShape,
+                    (v) => _fadeShape = v,
+                    Colors.lightGreenAccent,
+                  ),
                   _slider(
                     'fade duration ms',
                     _fadeDurationMs,
@@ -350,6 +470,30 @@ class _SpoilerDebugPageState extends State<SpoilerDebugPage> {
           onSelectionChanged: (sel) => _rebuild(() => _applyBackend(sel.first)),
         ),
       ],
+    );
+  }
+
+  Widget _enumRow<T extends Enum>(
+    List<T> values,
+    T selected,
+    void Function(T) set,
+    Color accent,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: SegmentedButton<T>(
+          style: _segStyle(accent),
+          showSelectedIcon: false,
+          segments: [
+            for (final value in values)
+              ButtonSegment(value: value, label: Text(value.name)),
+          ],
+          selected: {selected},
+          onSelectionChanged: (sel) => _rebuild(() => set(sel.first)),
+        ),
+      ),
     );
   }
 

@@ -802,6 +802,34 @@ void main() {
       expect(controller.debugConfig.particleConfig.color, ink);
     });
 
+    _testWidgets('matchTextColor follows a restyle without relayout', (
+      tester,
+    ) async {
+      Widget app(Color color) => MaterialApp(
+        home: Center(
+          child: SpoilerTextWrapper(
+            config: TextSpoilerConfig(matchTextColor: true),
+            child: Text('secret', style: TextStyle(color: color)),
+          ),
+        ),
+      );
+      await tester.pumpWidget(app(const Color(0xFF111111)));
+      await tester.pump();
+      final controller =
+          ((tester.state(find.byType(SpoilerTextWrapper)) as dynamic)
+                      .debugControllers
+                  as List<SpoilerController>)
+              .single;
+      // Same metrics, new color: the paragraph repaints but nothing
+      // re-lays out.
+      await tester.pumpWidget(app(const Color(0xFFEEEEEE)));
+      await tester.pump();
+      expect(
+        controller.debugConfig.particleConfig.color,
+        const Color(0xFFEEEEEE),
+      );
+    });
+
     _testWidgets(
       'disableSelectionWhileHidden absorbs pointers until revealed',
       (tester) async {

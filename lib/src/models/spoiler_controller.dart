@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:spoiler_widget/src/extension/path_x.dart';
 import 'package:spoiler_widget/src/models/drawer_host.dart';
@@ -355,24 +356,29 @@ class SpoilerController extends ChangeNotifier {
   // Scratch-to-reveal
   // ---------------------------------------------------------------------------
 
-  /// Union of the discs rubbed away so far — built by adding ovals, never
-  /// by boolean ops, so the clip below stays a single-level difference.
-  Path? _scratchPath;
+  /// Which cells of a fine grid over [_spoilerBounds] have been rubbed
+  /// away. The remaining cover is rebuilt from the untouched cells as
+  /// plain rects — no boolean path ops at all: a difference against a
+  /// trail of overlapping discs mis-rasterizes on CanvasKit, and boolean
+  /// outputs are what corrupt clip layers on Impeller.
+  List<bool>? _scratchCells;
+  int _scratchCols = 0;
+  int _scratchRows = 0;
+  int _scratchCellsHit = 0;
   Offset? _lastScratchPoint;
 
-  /// Coarse coverage grid over [_spoilerBounds] for the scratched-area
-  /// estimate.
-  static const int _scratchGrid = 24;
-  List<bool>? _scratchCells;
-  int _scratchCellsHit = 0;
+  /// Target cell edge in logical pixels, and the cap on cells per axis.
+  static const double _scratchCellSize = 3.0;
+  static const int _scratchMaxCells = 160;
 
   /// True while part of the cover has been scratched away.
-  bool get hasScratch => _scratchPath != null;
+  bool get hasScratch => _scratchCells != null;
 
   /// Fraction of the spoiler area scratched away so far, in [0, 1].
-  double get scratchFraction => _scratchCells == null
-      ? 0.0
-      : _scratchCellsHit / (_scratchGrid * _scratchGrid);
+  double get scratchFraction {
+    final cells = _scratchCells;
+    return cells == null ? 0.0 : _scratchCellsHit / cells.length;
+  }
 
   /// Rubs the cover away around [point] ([SpoilerRevealGesture.scratch]).
   /// Pass [continueStroke] false for the first point of a new stroke so
@@ -381,12 +387,27 @@ class SpoilerController extends ChangeNotifier {
   /// spoiler reveals. Returns false when [point] is outside the spoiler
   /// or it isn't fully hidden.
   bool scratchAt(Offset point, {bool continueStroke = true}) {
-    if (phase != SpoilerPhase.hidden || !_spoilerPath.contains(point)) {
+    final bounds = _spoilerBounds;
+    if (phase != SpoilerPhase.hidden ||
+        bounds.width <= 0 ||
+        bounds.height <= 0 ||
+        !_spoilerPath.contains(point)) {
       _lastScratchPoint = null;
       return false;
     }
+    if (_scratchCells == null) {
+      _scratchCols = (bounds.width / _scratchCellSize).ceil().clamp(
+        1,
+        _scratchMaxCells,
+      );
+      _scratchRows = (bounds.height / _scratchCellSize).ceil().clamp(
+        1,
+        _scratchMaxCells,
+      );
+      _scratchCells = List<bool>.filled(_scratchCols * _scratchRows, false);
+      _scratchCellsHit = 0;
+    }
     final radius = _config.behavior.scratchRadius;
-    final path = _scratchPath ??= Path();
     final from = continueStroke ? _lastScratchPoint : null;
     // Fill the gap between pointer samples so a fast drag leaves a
     // continuous trail instead of dots.
@@ -394,9 +415,10 @@ class SpoilerController extends ChangeNotifier {
         ? 1
         : math.max(1, ((point - from).distance / (radius * 0.5)).ceil());
     for (var i = 1; i <= steps; i++) {
-      final p = from == null ? point : Offset.lerp(from, point, i / steps)!;
-      path.addOval(Rect.fromCircle(center: p, radius: radius));
-      _markScratched(p, radius);
+      _markScratched(
+        from == null ? point : Offset.lerp(from, point, i / steps)!,
+        radius,
+      );
     }
     _lastScratchPoint = point;
     _idleSeconds = 0.0;
@@ -404,7 +426,7 @@ class SpoilerController extends ChangeNotifier {
     _ensureTicking();
 
     if (scratchFraction >= _config.behavior.scratchRevealThreshold) {
-      // The remaining cover drops at once: a circle sweep would have to
+      // The remaining cover drops at once: a sweep would have to
       // re-cover the scratched holes first.
       reveal(animate: false);
     } else {
@@ -415,21 +437,23 @@ class SpoilerController extends ChangeNotifier {
 
   void _markScratched(Offset center, double radius) {
     final bounds = _spoilerBounds;
-    if (bounds.width <= 0 || bounds.height <= 0) return;
-    final cells = _scratchCells ??= List<bool>.filled(
-      _scratchGrid * _scratchGrid,
-      false,
+    final cells = _scratchCells!;
+    final cw = bounds.width / _scratchCols;
+    final ch = bounds.height / _scratchRows;
+    final x0 = math.max(0, ((center.dx - radius - bounds.left) / cw).floor());
+    final x1 = math.min(
+      _scratchCols - 1,
+      ((center.dx + radius - bounds.left) / cw).floor(),
     );
-    final cw = bounds.width / _scratchGrid;
-    final ch = bounds.height / _scratchGrid;
-    final x0 = ((center.dx - radius - bounds.left) / cw).floor();
-    final x1 = ((center.dx + radius - bounds.left) / cw).floor();
-    final y0 = ((center.dy - radius - bounds.top) / ch).floor();
-    final y1 = ((center.dy + radius - bounds.top) / ch).floor();
+    final y0 = math.max(0, ((center.dy - radius - bounds.top) / ch).floor());
+    final y1 = math.min(
+      _scratchRows - 1,
+      ((center.dy + radius - bounds.top) / ch).floor(),
+    );
     final r2 = radius * radius;
-    for (var y = math.max(0, y0); y <= math.min(_scratchGrid - 1, y1); y++) {
-      for (var x = math.max(0, x0); x <= math.min(_scratchGrid - 1, x1); x++) {
-        final index = y * _scratchGrid + x;
+    for (var y = y0; y <= y1; y++) {
+      for (var x = x0; x <= x1; x++) {
+        final index = y * _scratchCols + x;
         if (cells[index]) continue;
         final dx = bounds.left + (x + 0.5) * cw - center.dx;
         final dy = bounds.top + (y + 0.5) * ch - center.dy;
@@ -441,9 +465,81 @@ class SpoilerController extends ChangeNotifier {
     }
   }
 
+  /// The cover that is left: every untouched cell, merged into
+  /// horizontal runs and then down across identical rows. Runs overlap
+  /// the next row by [seam] so anti-aliased edges between them can't
+  /// show hairlines; same-direction rects under the default nonZero
+  /// fill are a plain union.
+  Path _scratchCoverPath({double seam = 0.5}) {
+    final bounds = _spoilerBounds;
+    final cells = _scratchCells!;
+    final cw = bounds.width / _scratchCols;
+    final ch = bounds.height / _scratchRows;
+    final path = Path();
+
+    // Runs of the row block being merged: [startCol, endCol) pairs.
+    var blockRuns = const <int>[];
+    var blockTop = 0;
+
+    void flush(int rowEnd) {
+      if (blockRuns.isEmpty) return;
+      final top = bounds.top + blockTop * ch;
+      final bottom = rowEnd == _scratchRows
+          ? bounds.bottom
+          : bounds.top + rowEnd * ch + seam;
+      for (var i = 0; i < blockRuns.length; i += 2) {
+        path.addRect(
+          Rect.fromLTRB(
+            bounds.left + blockRuns[i] * cw,
+            top,
+            blockRuns[i + 1] == _scratchCols
+                ? bounds.right
+                : bounds.left + blockRuns[i + 1] * cw,
+            bottom,
+          ),
+        );
+      }
+    }
+
+    for (var y = 0; y < _scratchRows; y++) {
+      final runs = <int>[];
+      var start = -1;
+      final rowBase = y * _scratchCols;
+      for (var x = 0; x < _scratchCols; x++) {
+        final covered = !cells[rowBase + x];
+        if (covered && start < 0) start = x;
+        if (!covered && start >= 0) {
+          runs
+            ..add(start)
+            ..add(x);
+          start = -1;
+        }
+      }
+      if (start >= 0) {
+        runs
+          ..add(start)
+          ..add(_scratchCols);
+      }
+      if (!_sameRuns(runs, blockRuns)) {
+        flush(y);
+        blockRuns = runs;
+        blockTop = y;
+      }
+    }
+    flush(_scratchRows);
+    return path;
+  }
+
+  static bool _sameRuns(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
   void _clearScratch() {
-    if (_scratchPath == null && _scratchCells == null) return;
-    _scratchPath = null;
+    if (_scratchCells == null) return;
     _scratchCells = null;
     _scratchCellsHit = 0;
     _lastScratchPoint = null;
@@ -532,6 +628,24 @@ class SpoilerController extends ChangeNotifier {
     _cachedHiddenRegion = null;
   }
 
+  /// [Path.combine], with the result's fill rule put right on the web.
+  ///
+  /// Skia's path ops emit geometry meant for the even-odd rule: a hole
+  /// may wind the same way as its outer contour. The web engines hand
+  /// that geometry back tagged nonZero, under which such a hole fills
+  /// in — `rect − oneWordRect` then clips nothing and the masked word
+  /// shows through its particles. Tagging the result even-odd restores
+  /// what the op computed.
+  ///
+  /// Native is left alone on purpose: there single-level results
+  /// already rasterize correctly, and Impeller ignores even-odd in
+  /// clips (see AGENTS.md).
+  static Path _combine(PathOperation operation, Path a, Path b) {
+    final result = Path.combine(operation, a, b);
+    if (kIsWeb) result.fillType = PathFillType.evenOdd;
+    return result;
+  }
+
   /// The still-hidden region: spoiler ∩ coverCircle — a single-level
   /// intersect of primitive inputs. Never build it as a difference of
   /// a difference: nested boolean outputs corrupt composited clip layers
@@ -542,7 +656,7 @@ class SpoilerController extends ChangeNotifier {
     final coverRegion = covered
         ? (Path()..addRect(spoilerBounds))
         : _coverShapePath();
-    return Path.combine(PathOperation.intersect, coverRegion, _spoilerPath);
+    return _combine(PathOperation.intersect, coverRegion, _spoilerPath);
   }
 
   SpoilerTransitionShape get _transitionShape =>
@@ -621,16 +735,16 @@ class SpoilerController extends ChangeNotifier {
     final cached = _cachedChildClipPath;
     if (cached != null) return cached;
 
-    final scratch = _scratchPath;
-    if (scratch != null && phase == SpoilerPhase.hidden) {
-      // Scratch-to-reveal: the effect covers the spoiler minus the
-      // rubbed-away discs — one single-level difference; the discs were
-      // unioned by adding ovals, not by boolean ops.
-      final effect = Path.combine(
-        PathOperation.difference,
-        _spoilerPath,
-        scratch,
-      );
+    if (hasScratch && phase == SpoilerPhase.hidden) {
+      // Scratch-to-reveal: the effect covers what is left of the cell
+      // grid — a union of plain rects, no boolean ops. Only a custom
+      // mask needs one intersect, and then the rects are kept disjoint
+      // so the operand has no overlapping contours.
+      final masked = _config.maskConfig != null;
+      var effect = _scratchCoverPath(seam: masked ? 0.0 : 0.5);
+      if (masked) {
+        effect = _combine(PathOperation.intersect, effect, _spoilerPath);
+      }
       return _cachedChildClipPath = effect.computeMetrics().isEmpty
           ? (Path()..addRect(const Rect.fromLTWH(0, 0, 0.01, 0.01)))
           : effect;
@@ -673,7 +787,7 @@ class SpoilerController extends ChangeNotifier {
         (_fade.radius <= 0.01 && !_fade.isTransitioning);
     final hidden = _hiddenRegion(covered: covered);
     _cachedHiddenRegion = hidden;
-    return _cachedMaskClipPath = Path.combine(
+    return _cachedMaskClipPath = _combine(
       PathOperation.difference,
       Path()..addRect(Offset.zero & size),
       hidden,
@@ -689,7 +803,9 @@ class SpoilerController extends ChangeNotifier {
     createSplashPathMaskClipper(size);
     final hidden = _cachedHiddenRegion;
     if (hidden == null) return null;
-    return Path()..addPath(hidden, Offset.zero);
+    return Path()
+      ..fillType = hidden.fillType
+      ..addPath(hidden, Offset.zero);
   }
 
   // ---------------------------------------------------------------------------
@@ -780,16 +896,23 @@ class SpoilerController extends ChangeNotifier {
     if (_spoilerPath != path && !keepRegionDuringFadeOut) {
       _spoilerPath.reset();
       if (config.maskConfig != null) {
-        final newPath = Path.combine(
+        final newPath = _combine(
           config.maskConfig!.maskOperation,
           path,
           config.maskConfig!.maskPath.shift(config.maskConfig!.offset),
         );
-        _spoilerPath.addPath(newPath, Offset.zero);
+        _spoilerPath
+          ..fillType = newPath.fillType
+          ..addPath(newPath, Offset.zero);
       } else {
-        _spoilerPath.addPath(path, Offset.zero);
+        _spoilerPath
+          ..fillType = path.fillType
+          ..addPath(path, Offset.zero);
       }
-      _spoilerBounds = _spoilerPath.getBounds();
+      final nextBounds = _spoilerPath.getBounds();
+      // The scratch grid is laid over the bounds — a resize voids it.
+      if (nextBounds != _spoilerBounds) _clearScratch();
+      _spoilerBounds = nextBounds;
     }
 
     // Sync the fade machine with the latest geometry/config, then start
