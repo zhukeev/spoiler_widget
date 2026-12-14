@@ -7,6 +7,7 @@
   * `ParticleConfig.sequins()` — defaults at sequin scale: disc diameter at the focal plane, discs-per-px² across all layers, fall speed; ambient ripples off.
   * Example: "Sequins (3D particles)" demo page.
 * **Fixes:**
+  * A text exactly the size of its spoiler (a lone word with integer glyph metrics, no padding) was painted in full over its own particles. The child is clipped to the surround of the hidden region, that surround was empty, and an empty clip path was read as "no clip".
   * Web: a shader spoiler over several rects (multi-word text) painted only the last one. CanvasKit keeps reading a `FragmentShader`'s live uniforms instead of snapshotting them at each draw, so every rect was rasterized with the last rect's `uRect`. Each rect now draws with its own shader instance.
 
 ## 2.0.0

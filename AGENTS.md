@@ -125,6 +125,13 @@ clip repros as exoneration.
 - Multiple `SpoilerEditingController`s may `attachSpoiler` the same
   `SpoilerController` (multi-field wrappers) — shared enable/reveal state
   re-derives `isRevealed` on every attached controller.
+- `RenderSpoiler` reads an EMPTY clip path as "no clip"
+  (`_normalizeClipPath`). Both controller clippers therefore substitute
+  a 0.01px rect when their result is empty while something is hidden
+  (`createClipPath`, `createSplashPathMaskClipper`). Without it a hidden
+  region covering the whole box — a `Text` exactly the size of its
+  spoiler, always the case with the Ahem test font — paints the child in
+  full over its own particles.
 
 ## OPEN ISSUE — inverse clip corruption (handoff, 2026-12-04)
 

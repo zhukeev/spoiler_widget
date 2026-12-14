@@ -315,11 +315,21 @@ class SpoilerController extends ChangeNotifier {
         (_fade.radius <= 0.01 && !_fade.isTransitioning);
     final hidden = _hiddenRegion(covered: covered);
     _cachedHiddenRegion = hidden;
-    return _cachedMaskClipPath = Path.combine(
+    final surround = Path.combine(
       PathOperation.difference,
       Path()..addRect(Offset.zero & size),
       hidden,
     );
+    // A hidden region that covers the whole box (a text exactly the size
+    // of its spoiler) leaves no surround. As in [createClipPath], an
+    // empty result must not become "no clip": the render object maps
+    // empty paths to null (unclipped), which would paint the hidden
+    // child in full, over its own particles.
+    final hidesEverything =
+        surround.computeMetrics().isEmpty && hidden.computeMetrics().isNotEmpty;
+    return _cachedMaskClipPath = hidesEverything
+        ? (Path()..addRect(const Rect.fromLTWH(0, 0, 0.01, 0.01)))
+        : surround;
   }
 
   /// The hidden region for the particle pass — the exact area the child
