@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:spoiler_widget/src/models/spoiler_controller.dart';
+import 'package:spoiler_widget/src/models/spoiler_markup.dart';
 import 'package:spoiler_widget/src/models/spoiler_range_set.dart';
 
 /// A [TextEditingController] that owns the spoiler mask and drives the
@@ -28,6 +29,32 @@ class SpoilerEditingController extends TextEditingController {
     this.maskGlyph,
     this.maskedSemanticsLabel = 'hidden',
   }) : _mask = mask;
+
+  /// Creates a controller from inline spoiler markup — `'a ||secret|| b'`
+  /// becomes the text `'a secret b'` with `secret` masked. See
+  /// [SpoilerMarkup.parse] for the syntax.
+  factory SpoilerEditingController.fromMarkup(
+    String markup, {
+    String delimiter = SpoilerMarkup.defaultDelimiter,
+    TextStyle maskedStyle = const TextStyle(color: Colors.transparent),
+    String? maskGlyph,
+    String? maskedSemanticsLabel = 'hidden',
+  }) {
+    final parsed = SpoilerMarkup.parse(markup, delimiter: delimiter);
+    return SpoilerEditingController(
+      text: parsed.text,
+      mask: parsed.mask,
+      maskedStyle: maskedStyle,
+      maskGlyph: maskGlyph,
+      maskedSemanticsLabel: maskedSemanticsLabel,
+    );
+  }
+
+  /// The field's text serialized as inline spoiler markup — masked ranges
+  /// wrapped in [delimiter]. The inverse of
+  /// [SpoilerEditingController.fromMarkup].
+  String toMarkup({String delimiter = SpoilerMarkup.defaultDelimiter}) =>
+      SpoilerMarkup.format(text, _mask, delimiter: delimiter);
 
   /// Style applied to masked segments. Must keep the text metrics unchanged
   /// (color/background-only variants) — layout, caret and selection
