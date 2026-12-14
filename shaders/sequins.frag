@@ -53,10 +53,25 @@ const float kDensityNorm = 3.17;
 // empty. And the fall slows to kStripSpeed of the configured speed, and
 // further as the disc shrinks: a disc that crosses a strip at full speed
 // is gone before it reads as a disc.
-const float kStripFocal = 0.46;
-const float kStripPack = 0.31;
+const float kStripFocal = 0.40;
+const float kStripPack = 0.33;
 const float kStripRatioMin = 1.0;
 const float kStripSpeed = 0.10;
+// A strip has no room for half-measures: whatever is half there reads as
+// dirt at this size. So its discs stay whole —
+// * near the strip's edge a disc shrinks instead of fading out — to
+//   kStripTaper of what would fit kStripFeather px short of the edge,
+//   so discs never line up along that edge and trace it;
+// * cells keep their discs apart (kStripJitter of the cell, 0.8 in a
+//   full field), so neighbours rarely merge into a blob;
+// * a shadowed face is kStripShade of the color, or for a saturated
+//   color kStripTint of it and nearly opaque — a dark tone of the
+//   sequin rather than a gray film over the backdrop.
+const float kStripFeather = 1.5;
+const float kStripTaper = 0.62;
+const float kStripJitter = 0.45;
+const float kStripShade = 0.17;
+const float kStripTint = 0.42;
 
 // Hash without sine (Dave Hoskins) — four stable values per cell.
 vec4 hash42(vec2 p) {
@@ -76,10 +91,11 @@ float layerExist(int li) {
     return li == 0 ? 0.36 : (li == 1 ? 0.55 : (li == 2 ? 0.7 : (li == 3 ? 0.38 : 0.3)));
 }
 
-// ...and in a strip, where the layers that fit are few: the focal discs
-// fill in, the defocused ones thin out so they don't smear the row.
+// ...and in a strip, where the layers that fit are few: the small discs
+// carry the row, the focal ones stand out among them, and the defocused
+// ones thin out so they don't smear it.
 float layerExistStrip(int li) {
-    return li == 0 ? 0.36 : (li == 1 ? 0.7 : (li == 2 ? 0.9 : (li == 3 ? 0.25 : 0.3)));
+    return li == 0 ? 0.5 : (li == 1 ? 0.85 : (li == 2 ? 0.72 : (li == 3 ? 0.22 : 0.3)));
 }
 
 void main() {
@@ -131,9 +147,15 @@ void main() {
     float speed = uSpeed * mix(1.0, kStripSpeed * size / sizeSet, strip);
 
     vec3 light = normalize(vec3(-0.55, -0.65, 0.5));
-    // (a strip sits on any backdrop, dark ones included: its shadowed
-    // faces stay a dim tone of the color instead of sinking into black)
-    vec3 shade = uColor * mix(0.1, 0.24, strip);
+    // The shadowed face: a translucent dark tone of the color. In a
+    // strip it leans to the color's own hue as the color saturates (see
+    // kStripTint) — gold turns to bronze, not to gray.
+    float cmax = max(uColor.r, max(uColor.g, uColor.b));
+    float cmin = min(uColor.r, min(uColor.g, uColor.b));
+    float chroma = strip * (cmax - cmin) / max(cmax, 0.001);
+    vec3 shade =
+        uColor * mix(mix(0.1, kStripShade, strip), kStripTint, chroma);
+    float shadeGain = mix(0.6, 0.92, chroma);
     // Glints are light. A dark sequin color means a light backdrop, where
     // a whitened glint would only read as gray haze — so they fade out
     // with the color's brightness.
@@ -189,7 +211,8 @@ void main() {
                 }
 
                 // disc center inside its cell, plus a gentle sway
-                vec2 c = vec2(0.5) + (h1.xy - 0.5) * 0.8;
+                vec2 c = vec2(0.5) +
+                    (h1.xy - 0.5) * mix(0.8, kStripJitter, strip);
                 float swayPhase = fract(h1.x * 7.31 + h1.y * 3.17) * kTau;
                 c.x += 0.06 * sin(t * (0.6 + h1.w) + swayPhase);
                 vec2 delta = (vec2(qx, qy) - id - c) * cell;
@@ -225,11 +248,23 @@ void main() {
                 float inset = tight * (r + coc);
                 float span = min(max(r * 1.5 + 2.0, edgeBand),
                     minDim * mix(0.25, 0.12, tight));
-                float edgeFade =
-                    smoothstep(inset, inset + span, edgeDist) * fit;
+                // ...and in a strip it shrinks to what fits instead: a
+                // half-faded disc is a gray ghost, a small one is still
+                // a sequin. It only fades once it is a speck.
+                float fitScale = clamp(
+                    kStripTaper * (edgeDist - kStripFeather) /
+                        max(r + coc, 0.001),
+                    0.0, 1.0);
+                float edgeFade = mix(
+                    smoothstep(inset, inset + span, edgeDist),
+                    smoothstep(0.12, 0.4, fitScale),
+                    strip) * fit;
                 if (edgeFade <= 0.0) {
                     continue;
                 }
+                float shrink = mix(1.0, fitScale, strip);
+                r *= shrink;
+                coc *= shrink;
 
                 // ripple shockwaves tip the discs they pass over
                 float kick = 0.0;
@@ -302,7 +337,7 @@ void main() {
                 float litA = min(lit * (1.0 + 4.0 * flash) * plateau, 1.0) *
                     edge * airy * edgeFade;
                 // a defocused shadow is a smudge, not a sequin — let it go
-                float shadeA = 0.6 * dark * plateau *
+                float shadeA = shadeGain * dark * plateau *
                     (1.0 - 0.75 * smoothstep(1.1, 2.4, sp)) *
                     edge * airy * edgeFade;
                 vec4 src = vec4(
@@ -314,12 +349,16 @@ void main() {
                 float starI =
                     (0.45 * lit * sparkle + flash * glinty) * glintGain;
                 float haloI = ((0.2 + 0.35 * sparkle) * lit + 0.9 * flash) *
-                    glinty * glintGain * mix(1.0, 0.6, strip);
+                    glinty * glintGain * mix(1.0, 0.85, strip);
                 // in a tight rect the glint shrinks to the room around
-                // its disc, so its glow never reaches the rect edge
+                // its disc, so its glow never reaches the rect edge — in
+                // a strip it ends where the discs do
                 float room = mix(
                     1.0,
-                    clamp(edgeDist / (0.9 * r * glintReach), 0.0, 1.0),
+                    clamp(
+                        (edgeDist - kStripFeather * strip) /
+                            (mix(0.9, 1.0, strip) * r * glintReach),
+                        0.0, 1.0),
                     tight);
                 // ...and never outgrows the 3x3 cell search, however
                 // close the cells pack (a strip)
@@ -351,10 +390,14 @@ void main() {
     }
 
     // Halos and bokeh reach past their disc's own edge fade — feather
-    // the last few pixels so the rect clip never cuts them hard.
+    // the last few pixels so the rect clip never cuts them hard. (A
+    // strip's discs already stop kStripFeather short of the edge.)
     float pixelEdge = min(
         min(p.x, p.y), min(rectSize.x - p.x, rectSize.y - p.y));
-    acc *= smoothstep(0.0, clamp(minDim * 0.15, 1.0, 5.0), pixelEdge);
+    acc *= smoothstep(
+        0.0,
+        mix(clamp(minDim * 0.15, 1.0, 5.0), kStripFeather, strip),
+        pixelEdge);
 
     // prevent the compiler dropping uniforms
     float keepAlive = step(0.0, uResolution.x + uResolution.y);

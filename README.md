@@ -396,8 +396,9 @@ The shader reads `ParticleConfig` at a larger scale than dust —
 It covers text as well, and there it needs no tuning. Inside a text line the
 shader re-fits the field to the line: the discs shrink to what the line
 height holds (`maxParticleSize` is then an upper bound), pack into a ribbon
-and fall slowly, and every disc and glint stays within the line box — nothing
-is cut by its edges. The fit follows the line height, not the screen, so the
+and fall slowly, and every disc and glint stays within the line box — a disc
+near its edge is drawn smaller, not fainter, so nothing is cut and nothing
+fades to a smudge. The fit follows the line height, not the screen, so the
 same `ParticleConfig.sequins()` works from a caption to a headline:
 
 ```dart
@@ -417,9 +418,14 @@ word by word. A sequin is an object the eye follows, and a field that
 restarts at every space would leave the words as separate islands.
 `SpoilerTextFieldWrapper` covers its masked ranges the same way.
 
-To change the look, a smaller `maxParticleSize` gives finer glitter; raise
-`density` with it — about `0.2 / maxParticleSize²` keeps the ribbon as full
-as the default. A lower `density` thins the ribbon out to a scatter.
+To change the look, start with `color` — in a line it does most of the
+styling. A saturated color shows as two tones of itself: the lit face in the
+color, the shadowed face in a dark, nearly opaque tone of it — gold and
+bronze. White and grays keep a translucent gray shadow.
+
+A smaller `maxParticleSize` gives finer glitter; raise `density` with it —
+about `0.2 / maxParticleSize²` keeps the ribbon as full as the default. A
+lower `density` thins the ribbon out to a scatter.
 
 Always pass `ParticleConfig.sequins` along with the shader: the text
 default is dust-scale and would shrink the discs to pin-pricks.

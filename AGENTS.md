@@ -147,6 +147,15 @@ clip repros as exoneration.
   full-field arithmetic at `strip == 0`. Keep it so — rects of 96px and
   up must stay bit-identical; check with a pixel diff against the
   previous shader file, not by eye.
+- A strip keeps its discs whole — anything half there reads as dirt at
+  that size. Near the edge a disc SHRINKS (`kStripTaper`), it does not
+  fade; a saturated color's shadow face is a dark, nearly opaque tone of
+  the color (`kStripTint`), not a translucent film. Discs and glints end
+  at one margin (`kStripFeather`): shrink a disc to exactly what fits
+  and the discs line up along the edge and trace it; let glints run past
+  the discs and the row next to the edge lights up. Both are caught by
+  'keeps discs and glints inside a text-line rect' in
+  `test/sequins_test.dart`.
 
 ## OPEN ISSUE — inverse clip corruption (handoff, 2026-12-04)
 

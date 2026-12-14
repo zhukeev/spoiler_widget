@@ -724,6 +724,84 @@ void main() {
       expect(apart[1].$2, isNot(apart[0].$2));
     });
 
+    testWidgets('a saturated color shows as two tones of itself in a line', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1.0;
+      tester.view.physicalSize = const Size(480, 120);
+      addTearDown(tester.view.reset);
+
+      // A light backdrop is where a translucent shadow would show as a
+      // gray film: whatever is not opaque lets the white through.
+      const background = Color(0xFFFFFFFF);
+      const gold = Color(0xFFFFC94D);
+
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: RepaintBoundary(
+            key: const ValueKey('line'),
+            child: ColoredBox(
+              color: background,
+              child: Center(
+                child: SpoilerTextWrapper(
+                  config: TextSpoilerConfig(
+                    particleConfig: const ParticleConfig.sequins(color: gold),
+                    shaderConfig: _localSequins(),
+                  ),
+                  child: const Text(
+                    'aaaaaaaaaaaaaaaa',
+                    style: TextStyle(fontSize: 24, color: background),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await _startField(tester);
+      if (!shaderLoaded()) {
+        markTestSkipped('fragment shaders are unavailable on this host: $logs');
+        return;
+      }
+
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(const ValueKey('line')),
+      );
+      // Red is full in both the backdrop and the lit gold, so a low red
+      // is a face turned from the light. Blue then tells what it is made
+      // of: the color keeps it low, the backdrop showing through lifts it.
+      var shadowed = 0;
+      var toned = 0;
+      for (var frame = 0; frame < 6; frame++) {
+        for (var i = 0; i < 4; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        final ByteData pixels = (await tester.runAsync(() async {
+          final image = await boundary.toImage();
+          final data = await image.toByteData(
+            format: ui.ImageByteFormat.rawRgba,
+          );
+          image.dispose();
+          return data!;
+        }))!;
+        for (var i = 0; i < pixels.lengthInBytes; i += 4) {
+          final red = pixels.getUint8(i);
+          if (red > 150) continue;
+          shadowed++;
+          if (pixels.getUint8(i + 2) < red * 0.75) toned++;
+        }
+      }
+
+      // Faces turned from the light are bronze discs, not gray smudges.
+      expect(shadowed, greaterThan(300), reason: 'no shadowed faces to judge');
+      expect(
+        toned / shadowed,
+        greaterThan(0.7),
+        reason: 'shadowed faces wash out into the backdrop',
+      );
+    });
+
     for (final fontSize in [14.0, 24.0]) {
       testWidgets('default discs fill a ${fontSize.toInt()}px text line', (
         tester,

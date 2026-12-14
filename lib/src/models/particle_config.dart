@@ -100,9 +100,11 @@ class ParticleConfig {
   ///
   /// Over text these defaults need no tuning: inside a text line the
   /// shader fits the discs to the line height ([maxParticleSize] is then
-  /// an upper bound), packs them into a ribbon and slows the fall. For
-  /// finer glitter lower [maxParticleSize] and raise [density] with it —
-  /// about `0.2 / maxParticleSize²` keeps the ribbon as full.
+  /// an upper bound), packs them into a ribbon and slows the fall. A
+  /// saturated [color] shows there as two tones of itself: its shadowed
+  /// face becomes a dark, nearly opaque tone of the color. For finer
+  /// glitter lower [maxParticleSize] and raise [density] with it — about
+  /// `0.2 / maxParticleSize²` keeps the ribbon as full.
   ///
   /// [lifetime] and [shapePreset] do not apply: discs never respawn, and
   /// a shape preset would route rendering away from the shader.
