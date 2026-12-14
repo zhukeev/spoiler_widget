@@ -393,38 +393,36 @@ The shader reads `ParticleConfig` at a larger scale than dust —
 | `color` | white | The lit face. Shadowed faces are a translucent dark tone of it; glints whiten it. |
 | `rippleInterval` | 0 | Ambient ripples are off by default. Ripples tip and flash the discs they pass over; a tap reveal always sends one from the touch point. |
 
-It covers text as well. A text spoiler is drawn word by word, and inside a
-line box the shader keeps every disc and glint within the box — nothing is
-cut by its edges — so only the discs small enough for the line show, and it
-reads as glitter. Size the discs from the font: about a quarter of the font
-size, at the densest setting (`0.45 / maxParticleSize²`), with a slower fall:
+It covers text as well, and there it needs no tuning. Inside a text line the
+shader re-fits the field to the line: the discs shrink to what the line
+height holds (`maxParticleSize` is then an upper bound), pack into a ribbon
+and fall slowly, and every disc and glint stays within the line box — nothing
+is cut by its edges. The fit follows the line height, not the screen, so the
+same `ParticleConfig.sequins()` works from a caption to a headline:
 
 ```dart
-const fontSize = 18.0;
-const discSize = fontSize * 0.25;
-
 SpoilerTextWrapper(
   config: TextSpoilerConfig(
     enableGestureReveal: true,
     shaderConfig: ShaderConfig.sequins(),
-    particleConfig: const ParticleConfig.sequins(
-      color: Color(0xFFFFC94D),
-      maxParticleSize: discSize,
-      density: 0.45 / (discSize * discSize),
-      maxDriftSpeed: 18,
-    ),
+    particleConfig: const ParticleConfig.sequins(color: Color(0xFFFFC94D)),
   ),
-  child: const Text(
-    'Glitter over text',
-    style: TextStyle(fontSize: fontSize),
-  ),
+  child: const Text('Glitter over text'),
 );
 ```
 
+A hidden range is covered as one ribbon per line, from its first word to its
+last, the spaces between the words included — unlike dust, which is drawn
+word by word. A sequin is an object the eye follows, and a field that
+restarts at every space would leave the words as separate islands.
+`SpoilerTextFieldWrapper` covers its masked ranges the same way.
+
+To change the look, a smaller `maxParticleSize` gives finer glitter; raise
+`density` with it — about `0.2 / maxParticleSize²` keeps the ribbon as full
+as the default. A lower `density` thins the ribbon out to a scatter.
+
 Always pass `ParticleConfig.sequins` along with the shader: the text
-default is dust-scale and would shrink the discs to pin-pricks. To cover a
-whole paragraph with one continuous field instead of word by word, wrap it
-in `SpoilerOverlay`.
+default is dust-scale and would shrink the discs to pin-pricks.
 
 Notes:
 

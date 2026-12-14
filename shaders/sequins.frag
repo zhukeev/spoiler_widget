@@ -46,6 +46,18 @@ const float kLayerGrowth = 2.05;
 // the cell-to-disc ratio (see layerSpread / layerExist).
 const float kDensityNorm = 3.17;
 
+// A text line is a strip a couple of discs high, and the field re-fits to
+// it. The focal disc is capped to kStripFocal of the strip's height, so
+// any configured size shows as discs. The cell grid packs kStripPack
+// closer — the airy spacing of a full-screen field leaves a strip nearly
+// empty. And the fall slows to kStripSpeed of the configured speed, and
+// further as the disc shrinks: a disc that crosses a strip at full speed
+// is gone before it reads as a disc.
+const float kStripFocal = 0.46;
+const float kStripPack = 0.31;
+const float kStripRatioMin = 1.0;
+const float kStripSpeed = 0.10;
+
 // Hash without sine (Dave Hoskins) — four stable values per cell.
 vec4 hash42(vec2 p) {
     vec4 p4 = fract(vec4(p.xyxy) * vec4(0.1031, 0.1030, 0.0973, 0.1099));
@@ -62,6 +74,12 @@ float layerSpread(int li) {
 // Probability that a cell holds a disc.
 float layerExist(int li) {
     return li == 0 ? 0.36 : (li == 1 ? 0.55 : (li == 2 ? 0.7 : (li == 3 ? 0.38 : 0.3)));
+}
+
+// ...and in a strip, where the layers that fit are few: the focal discs
+// fill in, the defocused ones thin out so they don't smear the row.
+float layerExistStrip(int li) {
+    return li == 0 ? 0.36 : (li == 1 ? 0.7 : (li == 2 ? 0.9 : (li == 3 ? 0.25 : 0.3)));
 }
 
 void main() {
@@ -83,17 +101,39 @@ void main() {
         return;
     }
 
-    float size = max(uSize, 1.0);
+    float sizeSet = max(uSize, 1.0);
     float minDim = max(min(rectSize.x, rectSize.y), 1.0);
     float t = uTime;
 
+    // A large rect is a window onto a wider field: discs slide in past
+    // its edges. A text line is not — a disc or glow cut by the line box
+    // draws that box, so in tight rects everything stays inside it.
+    float tight = 1.0 - smoothstep(60.0, 160.0, minDim);
+    // A text line proper is a strip — see kStripFocal.
+    float strip = 1.0 - smoothstep(36.0, 96.0, minDim);
+
     // density -> cell edge in disc diameters. The floor keeps every
-    // disc's reach (glint arms included) inside the 3x3 cell search.
-    float ratio = clamp(
-        sqrt(kDensityNorm / max(uDensity, 0.000001)) / size, 2.6, 14.0);
+    // disc's reach (glint arms included) inside the 3x3 cell search; a
+    // strip packs closer and shortens the glints instead (see `room`).
+    float airiness =
+        sqrt(kDensityNorm / max(uDensity, 0.000001)) / sizeSet;
+    float ratio = mix(
+        clamp(airiness, 2.6, 14.0),
+        clamp(airiness * kStripPack, kStripRatioMin, 14.0),
+        strip);
+    // A one-character run is narrower than its line is high. It keeps
+    // most of the line's disc size rather than shrinking to dust, and
+    // holds fewer discs — they all end up on its centre line.
+    float stripRef = max(minDim, 0.6 * rectSize.y);
+    float narrow = mix(
+        1.0, clamp(rectSize.x / max(rectSize.y, 1.0), 0.4, 1.0), strip);
+    float size = mix(sizeSet, min(sizeSet, kStripFocal * stripRef), strip);
+    float speed = uSpeed * mix(1.0, kStripSpeed * size / sizeSet, strip);
 
     vec3 light = normalize(vec3(-0.55, -0.65, 0.5));
-    vec3 shade = uColor * 0.1;
+    // (a strip sits on any backdrop, dark ones included: its shadowed
+    // faces stay a dim tone of the color instead of sinking into black)
+    vec3 shade = uColor * mix(0.1, 0.24, strip);
     // Glints are light. A dark sequin color means a light backdrop, where
     // a whitened glint would only read as gray haze — so they fade out
     // with the color's brightness.
@@ -101,10 +141,6 @@ void main() {
         0.25, 0.7, max(uColor.r, max(uColor.g, uColor.b)));
     vec3 hot = mix(uColor, vec3(1.0), 0.65 * glintGain);
     float edgeBand = max(uEdgeThickness, 1.0);
-    // A large rect is a window onto a wider field: discs slide in past
-    // its edges. A text line is not — a disc or glow cut by the line box
-    // draws that box, so in tight rects everything stays inside it.
-    float tight = 1.0 - smoothstep(60.0, 160.0, minDim);
 
     // premultiplied accumulator, composited far to near
     vec4 acc = vec4(0.0);
@@ -115,17 +151,24 @@ void main() {
         float d = size * s;
 
         // Layers whose discs can't fit the rect (text lines) drop out.
-        float fit = 1.0 - smoothstep(0.45, 0.9, d * 1.5 / minDim);
+        // In a strip every disc is held inside the rect anyway, so
+        // larger ones may stay.
+        float fit = 1.0 - smoothstep(
+            mix(0.45, 0.9, strip), mix(0.9, 1.3, strip), d * 1.5 / minDim);
         if (fit <= 0.0) {
             continue;
         }
 
-        float cell = d * ratio * layerSpread(li);
-        float exist = layerExist(li);
+        // The near layers defocus: their blur has to stay inside the
+        // 3x3 cell search however close a strip packs.
+        float cell = max(
+            d * ratio * layerSpread(li),
+            d * (li == 3 ? 1.4 : (li == 4 ? 2.2 : 0.0)));
+        float exist = mix(layerExist(li), layerExistStrip(li), strip) * narrow;
         vec2 lseed = vec2(uSeed) + fl * vec2(37.17, 91.31);
 
         // parallax: nearer layers fall faster
-        float fall = uSpeed * pow(s, 0.8);
+        float fall = speed * pow(s, 0.8);
         float qx = (p.x + 0.22 * fall * t) / cell;
         float colBase = floor(qx);
 
@@ -271,13 +314,16 @@ void main() {
                 float starI =
                     (0.45 * lit * sparkle + flash * glinty) * glintGain;
                 float haloI = ((0.2 + 0.35 * sparkle) * lit + 0.9 * flash) *
-                    glinty * glintGain;
+                    glinty * glintGain * mix(1.0, 0.6, strip);
                 // in a tight rect the glint shrinks to the room around
                 // its disc, so its glow never reaches the rect edge
                 float room = mix(
                     1.0,
                     clamp(edgeDist / (0.9 * r * glintReach), 0.0, 1.0),
                     tight);
+                // ...and never outgrows the 3x3 cell search, however
+                // close the cells pack (a strip)
+                room = min(room, 1.03 * cell / (r * glintReach));
                 if (haloI > 0.01 && room > 0.02) {
                     float rg = r * room;
                     vec2 ad = abs(delta);

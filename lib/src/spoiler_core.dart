@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:spoiler_widget/src/models/spoiler_configs.dart';
 import 'package:spoiler_widget/src/models/spoiler_controller.dart';
+import 'package:spoiler_widget/src/models/spoiler_drawing_strategy.dart';
 import 'package:spoiler_widget/src/models/spoiler_range_set.dart';
 import 'package:spoiler_widget/src/widgets/spoiler_render_object.dart';
 
@@ -23,6 +24,7 @@ Widget buildSpoilerCore({
     textSelection: textSelection,
     textRanges: textRanges,
     editableMasks: editableMasks,
+    coverLineRuns: ShaderSpoilerDrawer.coversLineRuns(config.shaderConfig),
     onPaint: (canvas, size) {
       if (controller.isEnabled) {
         controller.drawParticles(canvas);

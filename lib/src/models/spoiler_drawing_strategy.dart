@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:spoiler_widget/src/extension/rect_x.dart';
 import 'package:spoiler_widget/src/models/particle.dart';
 import 'package:spoiler_widget/src/models/spoiler_configs.dart';
 import 'package:spoiler_widget/src/utils/image_factory.dart';
@@ -248,6 +249,13 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
   static bool _isSequinShader(String? path) =>
       path != null && path.split('/').last == 'sequins.frag';
 
+  /// Whether [config]'s shader covers a text range as one run per line,
+  /// spaces included, rather than word by word. Dust is uniform noise and
+  /// reads fine in word-sized pieces; a sequin needs room, and a field
+  /// that restarts at every space leaves the words as separate islands.
+  static bool coversLineRuns(ShaderConfig? config) =>
+      _isSequinShader(config?.customShaderPath);
+
   /// Float count `ShaderConfig.sequins` emits — a shorter list is some
   /// other layout and is left untouched.
   static const int _sequinFloatCount = 34;
@@ -445,9 +453,17 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
       return;
     }
 
+    // The sequin field is made of discs large enough to follow by eye:
+    // it runs through the boxes that touch along a line, and its seed
+    // does not move with them (see [_sequinSeed]).
+    final isSequins = _isSequinShader(shaderConfig?.customShaderPath);
+    final drawRects = isSequins ? _lineRunsFor(spoilerRects) : spoilerRects;
+
     int i = 0;
-    for (final rect in spoilerRects) {
-      final seed = i * 123.45 + rect.left + rect.top;
+    for (final rect in drawRects) {
+      final seed = isSequins
+          ? _sequinSeed(i, drawRects.first)
+          : i * 123.45 + rect.left + rect.top;
 
       canvas.save();
       canvas.clipRect(rect);
@@ -482,6 +498,35 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
       canvas.restore();
       i++;
     }
+  }
+
+  double? _sequinSeedSalt;
+
+  /// Seed of the [index]-th sequin run. The usual seed follows the rect's
+  /// position, which re-deals the whole field whenever the rect moves —
+  /// every frame of a scroll inside a text field. Dust hides that;
+  /// sequins would flicker. So the position is sampled once, from the
+  /// [first] run of the first frame, and kept: the field then travels
+  /// with its rect, and still differs from one spoiler to the next.
+  double _sequinSeed(int index, Rect first) {
+    final salt = _sequinSeedSalt ??=
+        first.left + first.top + first.width * 0.37 + first.height * 0.11;
+    return index * 123.45 + salt;
+  }
+
+  List<Rect>? _lineRunSource;
+  List<Rect> _lineRuns = const [];
+
+  /// [rects] with the boxes that touch along a text line joined into
+  /// runs. A hidden range arrives as a box per word and per punctuation
+  /// mark, plus the whitespace between the words of a line; a field drawn
+  /// box by box would restart at every one of those seams.
+  List<Rect> _lineRunsFor(List<Rect> rects) {
+    if (!identical(rects, _lineRunSource)) {
+      _lineRunSource = rects;
+      _lineRuns = rects.joinLineRuns();
+    }
+    return _lineRuns;
   }
 
   @override

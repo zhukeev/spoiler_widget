@@ -8,8 +8,14 @@ import 'package:spoiler_widget/src/models/particle.dart';
 import 'package:spoiler_widget/src/models/spoiler_configs.dart';
 import 'package:spoiler_widget/src/models/spoiler_controller.dart';
 import 'package:spoiler_widget/src/models/spoiler_drawing_strategy.dart';
+import 'package:spoiler_widget/src/models/spoiler_range_set.dart';
+import 'package:spoiler_widget/src/models/text_spoiler_configs.dart';
 import 'package:spoiler_widget/src/models/widget_spoiler_config.dart';
+import 'package:spoiler_widget/src/spoiler_editing_controller.dart';
 import 'package:spoiler_widget/src/spoiler_overlay_widget.dart';
+import 'package:spoiler_widget/src/spoiler_text_field_wrapper.dart';
+import 'package:spoiler_widget/src/spoiler_text_wrapper.dart';
+import 'package:spoiler_widget/src/widgets/spoiler_render_object.dart';
 
 // Float offsets of the sequin layout (see shaders/sequins.frag): the
 // shared 11-float core, then density/size/speed, the fade block, the
@@ -72,6 +78,41 @@ SpoilerContext _context(
     attractor: attractor,
     ripples: ripples,
   );
+}
+
+/// The sequin shader by its path in this package — the package's own
+/// assets are not prefixed when it is the app under test. [onDraw] sees
+/// every rect the drawer paints, with its seed.
+ShaderConfig _localSequins({void Function(Rect rect, double seed)? onDraw}) {
+  final uniforms = ShaderConfig.sequins().onGetShaderUniforms!;
+  return ShaderConfig(
+    customShaderPath: 'shaders/sequins.frag',
+    onGetShaderUniforms: onDraw == null
+        ? uniforms
+        : (rect, time, seed, fadeCenter, isFading, fadeRadius, config) {
+            onDraw(rect, seed);
+            return uniforms(
+              rect,
+              time,
+              seed,
+              fadeCenter,
+              isFading,
+              fadeRadius,
+              config,
+            );
+          },
+  );
+}
+
+/// Lets the fragment program load, then runs the field for a moment.
+Future<void> _startField(WidgetTester tester) async {
+  await tester.pump(const Duration(milliseconds: 16));
+  await tester.runAsync(
+    () => Future<void>.delayed(const Duration(milliseconds: 200)),
+  );
+  for (var i = 0; i < 4; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
 }
 
 void main() {
@@ -417,8 +458,8 @@ void main() {
       addTearDown(tester.view.reset);
 
       const background = Color(0xFF000000);
-      // one line of ~20px text, with the discs sized the way the docs
-      // recommend for it
+      // one line of ~20px text, under fine glitter tuned by hand: small
+      // discs at a density well past the default
       const line = Rect.fromLTWH(40, 30, 320, 24);
       const discSize = 5.0;
 
@@ -515,5 +556,311 @@ void main() {
         reason: 'cut at the bottom edge',
       );
     });
+  });
+
+  group('text spoilers', () {
+    late List<String> logs;
+
+    setUp(() {
+      logs = <String>[];
+      final previousLogger = debugSpoilerLogger;
+      debugSpoilerLogger = logs.add;
+      addTearDown(() => debugSpoilerLogger = previousLogger);
+    });
+
+    bool shaderLoaded() =>
+        logs.any((line) => line.contains('Switched to ShaderSpoiler'));
+
+    test('only the sequin shader covers a range as line runs', () {
+      expect(
+        ShaderSpoilerDrawer.coversLineRuns(ShaderConfig.sequins()),
+        isTrue,
+      );
+      // by filename, like the uniform patch: a copy of the asset counts
+      expect(ShaderSpoilerDrawer.coversLineRuns(_localSequins()), isTrue);
+
+      expect(ShaderSpoilerDrawer.coversLineRuns(null), isFalse);
+      expect(
+        ShaderSpoilerDrawer.coversLineRuns(ShaderConfig.particles()),
+        isFalse,
+      );
+      expect(
+        ShaderSpoilerDrawer.coversLineRuns(ShaderConfig.bokehCover()),
+        isFalse,
+      );
+    });
+
+    testWidgets('the text wrappers switch line runs on for sequins only', (
+      tester,
+    ) async {
+      final controller = SpoilerEditingController(
+        text: 'my secret code',
+        mask: SpoilerRangeSet([const TextRange(start: 3, end: 14)]),
+      );
+      addTearDown(controller.dispose);
+
+      Future<List<bool>> coverLineRuns(ShaderConfig? shader) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Column(
+                children: [
+                  SpoilerTextWrapper(
+                    config: TextSpoilerConfig(
+                      shaderConfig: shader,
+                      particleConfig: const ParticleConfig.sequins(),
+                    ),
+                    child: const Text('my secret code'),
+                  ),
+                  SpoilerTextFieldWrapper(
+                    config: SpoilerConfig(
+                      isEnabled: true,
+                      enableGestureReveal: true,
+                      shaderConfig: shader,
+                      particleConfig: const ParticleConfig.sequins(),
+                    ),
+                    controller: controller,
+                    builder: (context, contextMenuBuilder) => TextField(
+                      controller: controller,
+                      contextMenuBuilder: contextMenuBuilder,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        return [
+          for (final widget in tester.widgetList<SpoilerRenderObjectWidget>(
+            find.byType(SpoilerRenderObjectWidget),
+          ))
+            widget.coverLineRuns,
+        ];
+      }
+
+      // No fragment program is needed for this: the switch is made from
+      // the config, so the CPU fallback covers the same region.
+      expect(await coverLineRuns(ShaderConfig.sequins()), [true, true]);
+      expect(await coverLineRuns(ShaderConfig.particles()), [false, false]);
+      expect(await coverLineRuns(null), [false, false]);
+    });
+
+    testWidgets('boxes that touch are one draw, seeded once', (tester) async {
+      tester.view.devicePixelRatio = 1.0;
+      tester.view.physicalSize = const Size(480, 200);
+      addTearDown(tester.view.reset);
+
+      final draws = <(Rect, double)>[];
+      final shader = _localSequins(
+        onDraw: (rect, seed) => draws.add((rect, seed)),
+      );
+
+      Widget scene({required double top, required double gap}) =>
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: SpoilerTextWrapper(
+                config: TextSpoilerConfig(
+                  particleConfig: const ParticleConfig.sequins(),
+                  shaderConfig: shader,
+                ),
+                child: Padding(
+                  padding: EdgeInsets.only(top: top, left: 10),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text('aa bb', style: TextStyle(fontSize: 20)),
+                      SizedBox(width: gap),
+                      const Text('cc', style: TextStyle(fontSize: 20)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+
+      Future<List<(Rect, double)>> frame() async {
+        draws.clear();
+        await tester.pump(const Duration(milliseconds: 50));
+        return List.of(draws);
+      }
+
+      await tester.pumpWidget(scene(top: 0, gap: 0));
+      await _startField(tester);
+      if (!shaderLoaded()) {
+        markTestSkipped('fragment shaders are unavailable on this host: $logs');
+        return;
+      }
+
+      // Two words, the space between them and a second paragraph that
+      // starts where the first ends: four boxes, one field.
+      final joined = await frame();
+      expect(joined.map((draw) => draw.$1), [
+        const Rect.fromLTRB(10, 0, 150, 20),
+      ]);
+
+      // The text moves inside the spoiler (a scroll inside a field does
+      // this every frame): the field goes with it instead of re-dealing.
+      await tester.pumpWidget(scene(top: 13, gap: 0));
+      await tester.pump(const Duration(milliseconds: 50));
+      final moved = await frame();
+      expect(moved.map((draw) => draw.$1), [
+        const Rect.fromLTRB(10, 13, 150, 33),
+      ]);
+      expect(moved.single.$2, joined.single.$2);
+
+      // A gap between the paragraphs is not text: the runs stay apart,
+      // each with its own field.
+      await tester.pumpWidget(scene(top: 13, gap: 8));
+      await tester.pump(const Duration(milliseconds: 50));
+      final apart = await frame();
+      expect(apart.map((draw) => draw.$1), [
+        const Rect.fromLTRB(10, 13, 110, 33),
+        const Rect.fromLTRB(118, 13, 158, 33),
+      ]);
+      expect(apart[0].$2, joined.single.$2);
+      expect(apart[1].$2, isNot(apart[0].$2));
+    });
+
+    for (final fontSize in [14.0, 24.0]) {
+      testWidgets('default discs fill a ${fontSize.toInt()}px text line', (
+        tester,
+      ) async {
+        tester.view.devicePixelRatio = 1.0;
+        tester.view.physicalSize = const Size(480, 120);
+        addTearDown(tester.view.reset);
+
+        const background = Color(0xFF000000);
+        // two words a long way apart: half of the line is whitespace
+        const text = 'aaaa        bbbb';
+
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: RepaintBoundary(
+              key: const ValueKey('line'),
+              child: ColoredBox(
+                color: background,
+                child: Center(
+                  child: SpoilerTextWrapper(
+                    config: TextSpoilerConfig(
+                      // nothing tuned to the font: the discs fit the line
+                      particleConfig: const ParticleConfig.sequins(),
+                      shaderConfig: _localSequins(),
+                    ),
+                    // same color as the backdrop: every bright pixel
+                    // below is a sequin, never a glyph
+                    child: Text(
+                      text,
+                      style: TextStyle(fontSize: fontSize, color: background),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await _startField(tester);
+        if (!shaderLoaded()) {
+          markTestSkipped(
+            'fragment shaders are unavailable on this host: $logs',
+          );
+          return;
+        }
+
+        final paragraph = tester.renderObject<RenderParagraph>(
+          find.byType(RichText),
+        );
+        final origin = paragraph.localToGlobal(Offset.zero);
+        Rect boxOf(int start, int end) => paragraph
+            .getBoxesForSelection(
+              TextSelection(baseOffset: start, extentOffset: end),
+            )
+            .single
+            .toRect()
+            .shift(origin);
+        final line = boxOf(0, text.length);
+        final words = [boxOf(0, 4).deflate(1), boxOf(12, 16).deflate(1)];
+        final spaces = boxOf(4, 12).deflate(1);
+
+        final boundary = tester.renderObject<RenderRepaintBoundary>(
+          find.byKey(const ValueKey('line')),
+        );
+        const width = 480;
+        const height = 120;
+        const frames = 10;
+        final rowCount = line.height.round();
+        // mean brightness of each pixel row of the line, over two
+        // seconds of the fall
+        final rows = List<double>.filled(rowCount, 0);
+        var lit = 0;
+        var overWords = 0;
+        var overSpaces = 0;
+        var outside = 0;
+        for (var frame = 0; frame < frames; frame++) {
+          for (var i = 0; i < 4; i++) {
+            await tester.pump(const Duration(milliseconds: 50));
+          }
+          final ByteData pixels = (await tester.runAsync(() async {
+            final image = await boundary.toImage();
+            final data = await image.toByteData(
+              format: ui.ImageByteFormat.rawRgba,
+            );
+            image.dispose();
+            return data!;
+          }))!;
+          for (var y = 0; y < height; y++) {
+            for (var x = 0; x < width; x++) {
+              final value = pixels.getUint8((y * width + x) * 4);
+              final point = Offset(x + 0.5, y + 0.5);
+              if (!line.contains(point)) {
+                if (value > 8) outside++;
+                continue;
+              }
+              rows[y - line.top.round()] += value / (line.width * 255 * frames);
+              if (value > 40) lit++;
+              if (value > 96) {
+                if (spaces.contains(point)) overSpaces++;
+                if (words.any((word) => word.contains(point))) overWords++;
+              }
+            }
+          }
+        }
+
+        // The discs are sized and packed for the line: a filled ribbon.
+        // (Laid out as on a full screen — 12px discs, a few per 100px —
+        // the same line lights about one pixel in a hundred.)
+        expect(
+          lit / (line.width * line.height * frames),
+          greaterThan(0.12),
+          reason: 'the line is nearly empty',
+        );
+        final middle = (rows[rowCount ~/ 2 - 1] + rows[rowCount ~/ 2]) / 2;
+        expect(middle, greaterThan(0.12));
+
+        // The field runs through the whitespace between the words…
+        expect(
+          overSpaces / (spaces.width * spaces.height * frames),
+          greaterThan(0.06),
+          reason: 'no sequins over the spaces',
+        );
+        // …the same field that covers the words themselves.
+        expect(
+          overWords /
+              (words.fold<double>(0, (sum, w) => sum + w.width * w.height) *
+                  frames),
+          greaterThan(0.06),
+          reason: 'no sequins over the words',
+        );
+
+        // It dies out before the line box, on every side: a disc or glow
+        // cut by the box edge would draw the box.
+        expect(rows.first, lessThan(middle * 0.05), reason: 'cut at the top');
+        expect(rows.last, lessThan(middle * 0.05), reason: 'cut at the bottom');
+        expect(outside, 0, reason: 'field leaked outside the line');
+      });
+    }
   });
 }
