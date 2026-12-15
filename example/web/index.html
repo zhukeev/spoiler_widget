@@ -41,6 +41,14 @@
 </head>
 <body>
   <script>
+    // Repeat visits load the engine and bundle from the cache (sw.js).
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function() {
+        navigator.serviceWorker.register('sw.js');
+      });
+    }
+  </script>
+  <script>
     window.addEventListener('load', function(ev) {
       // Download main.dart.js
       _flutter.loader.loadEntrypoint({

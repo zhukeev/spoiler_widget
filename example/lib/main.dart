@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 // ignore: depend_on_referenced_packages — driver extension is a dev-only debug hook
 import 'package:flutter_driver/driver_extension.dart';
-import 'pages/media_feed_page.dart';
-import 'pages/playground/playground_page.dart';
-import 'pages/secret_field_page.dart';
-import 'pages/spoiler_benchmark_page.dart';
-import 'pages/spoiler_chat_page.dart';
+// Each demo is a deferred import: on the web its code is a separate file
+// that downloads the first time the demo is opened, so the list loads fast.
+import 'pages/media_feed_page.dart' deferred as media_feed;
+import 'pages/playground/playground_page.dart' deferred as playground;
+import 'pages/secret_field_page.dart' deferred as secret_field;
+import 'pages/spoiler_benchmark_page.dart' deferred as benchmark;
+import 'pages/spoiler_chat_page.dart' deferred as chat;
 
 const bool _benchAuto =
     String.fromEnvironment('SPOILER_BENCH_AUTO') == 'true' ||
@@ -44,7 +46,7 @@ class _MainAppState extends State<MainApp> {
       // auto-runs there). Read as String: bool.fromEnvironment only accepts
       // the literal 'true', so the common `=1` flag would silently boot the
       // demo list instead.
-      home: _benchAuto ? SpoilerBenchmarkPage() : _DemoListPage(),
+      home: _benchAuto ? _DeferredPage(_loadBenchmark) : _DemoListPage(),
     );
   }
 }
@@ -60,34 +62,34 @@ class _DemoListPage extends StatelessWidget {
         'Any content, any effect, any behavior — tune it and copy the '
             'code.',
         Icons.tune,
-        () => const PlaygroundPage(),
+        _loadPlayground,
       ),
       _DemoEntry(
         'Chat',
         '||Markup|| messages, spoilers that reveal one by one, a compose '
             'box that marks them.',
         Icons.chat_bubble_outline,
-        () => const SpoilerChatPage(),
+        _loadChat,
       ),
       _DemoEntry(
         'Media feed',
         'Covered photos in a scrolling list: tap, hold, scratch, hover, '
             'auto-hide.',
         Icons.photo_library_outlined,
-        () => const MediaFeedPage(),
+        _loadMediaFeed,
       ),
       _DemoEntry(
         'Secret fields',
         'Card numbers and codes: hold to look, hidden in background, no '
             'copying from under the cover.',
         Icons.password,
-        () => const SecretFieldPage(),
+        _loadSecretFields,
       ),
       _DemoEntry(
         'Performance benchmark',
         'Frame cost of each render backend on this device.',
         Icons.speed,
-        () => SpoilerBenchmarkPage(),
+        _loadBenchmark,
       ),
     ];
 
@@ -108,9 +110,11 @@ class _DemoListPage extends StatelessWidget {
                 subtitle: Text(demo.description),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
-                  Navigator.of(
-                    context,
-                  ).push(MaterialPageRoute(builder: (_) => demo.builder()));
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => _DeferredPage(demo.builder),
+                    ),
+                  );
                 },
               );
             },
@@ -126,5 +130,65 @@ class _DemoEntry {
   final String title;
   final String description;
   final IconData icon;
-  final Widget Function() builder;
+  final Future<Widget> Function() builder;
+}
+
+Future<Widget> _loadPlayground() async {
+  await playground.loadLibrary();
+  return playground.PlaygroundPage();
+}
+
+Future<Widget> _loadChat() async {
+  await chat.loadLibrary();
+  return chat.SpoilerChatPage();
+}
+
+Future<Widget> _loadMediaFeed() async {
+  await media_feed.loadLibrary();
+  return media_feed.MediaFeedPage();
+}
+
+Future<Widget> _loadSecretFields() async {
+  await secret_field.loadLibrary();
+  return secret_field.SecretFieldPage();
+}
+
+Future<Widget> _loadBenchmark() async {
+  await benchmark.loadLibrary();
+  return benchmark.SpoilerBenchmarkPage();
+}
+
+/// Shows a spinner until the demo's code has downloaded, then the demo.
+class _DeferredPage extends StatefulWidget {
+  const _DeferredPage(this.load);
+
+  final Future<Widget> Function() load;
+
+  @override
+  State<_DeferredPage> createState() => _DeferredPageState();
+}
+
+class _DeferredPageState extends State<_DeferredPage> {
+  late final Future<Widget> _page = widget.load();
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<Widget>(
+      future: _page,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Scaffold(
+            appBar: AppBar(),
+            body: Center(child: Text('Could not load this demo.')),
+          );
+        }
+        if (!snapshot.hasData) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        return snapshot.data!;
+      },
+    );
+  }
 }
