@@ -31,6 +31,26 @@
 
   <title>example</title>
   <link rel="manifest" href="manifest.json">
+  <!-- Start the 800 KB app bundle in parallel with the engine download. -->
+  <link rel="preload" href="main.dart.js" as="script">
+
+  <style>
+    /* Shown until Flutter paints its first frame, so a slow download
+       reads as loading rather than a blank page. */
+    html, body { margin: 0; height: 100%; background: #fff; }
+    #splash {
+      position: fixed; inset: 0; display: flex;
+      align-items: center; justify-content: center;
+      background: #fff; transition: opacity 0.3s ease;
+    }
+    #splash.hide { opacity: 0; pointer-events: none; }
+    #splash .spinner {
+      width: 28px; height: 28px; box-sizing: border-box;
+      border: 3px solid #e0e0e0; border-top-color: #5c6bc0;
+      border-radius: 50%; animation: spin 0.9s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
 
   <script>
     // The value below is injected by flutter build, do not touch.
@@ -40,6 +60,15 @@
   <script src="flutter.js" defer></script>
 </head>
 <body>
+  <div id="splash" aria-hidden="true"><div class="spinner"></div></div>
+  <script>
+    // Flutter dispatches this once the first frame is painted.
+    window.addEventListener('flutter-first-frame', function() {
+      var splash = document.getElementById('splash');
+      splash.classList.add('hide');
+      setTimeout(function() { splash.remove(); }, 400);
+    });
+  </script>
   <script>
     window.addEventListener('load', function(ev) {
       // Download main.dart.js
