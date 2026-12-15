@@ -2,6 +2,7 @@ import 'package:example/pages/media_feed_page.dart';
 import 'package:example/pages/playground/playground_model.dart';
 import 'package:example/pages/playground/playground_page.dart';
 import 'package:example/pages/secret_field_page.dart';
+import 'package:example/pages/spoiler_chat_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -96,6 +97,43 @@ void main() {
       final state = PlaygroundState()..effect = PlaygroundEffect.shapes;
       expect(state.code, contains('particleConfig: ParticleConfig('));
       expect(state.code, contains('shapePreset: ParticlePathPreset.star,'));
+    });
+  });
+
+  group('chat compose box', () {
+    String send(String markup, {String? typed}) {
+      final controller = SpoilerEditingController.fromMarkup(markup);
+      addTearDown(controller.dispose);
+      if (typed != null) controller.text = controller.text + typed;
+      return composeToMarkup(controller);
+    }
+
+    test('keeps spoilers marked from the menu', () {
+      expect(send('code is ||4921||'), 'code is ||4921||');
+    });
+
+    test('takes markup typed by hand', () {
+      final controller = SpoilerEditingController(text: 'menu ||spoiler||');
+      addTearDown(controller.dispose);
+      final sent = composeToMarkup(controller);
+      expect(sent, 'menu ||spoiler||');
+      expect(SpoilerMarkup.parse(sent).text, 'menu spoiler');
+      expect(SpoilerMarkup.parse(sent).mask.ranges, [
+        const TextRange(start: 5, end: 12),
+      ]);
+    });
+
+    test('mixes both in one message', () {
+      final sent = send('a ||b|| c', typed: ' ||d||');
+      expect(SpoilerMarkup.parse(sent).text, 'a b c d');
+      expect(SpoilerMarkup.parse(sent).mask.ranges, hasLength(2));
+    });
+
+    test('a stray pair of bars stays literal text', () {
+      final sent = send('a ||b||', typed: ' || c');
+      final parsed = SpoilerMarkup.parse(sent);
+      expect(parsed.text, 'a b || c');
+      expect(parsed.mask.ranges, [const TextRange(start: 2, end: 3)]);
     });
   });
 
