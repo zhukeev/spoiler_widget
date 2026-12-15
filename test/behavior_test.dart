@@ -187,6 +187,7 @@ void main() {
           enableGestureReveal: true,
           particleConfig: _particles,
           fadeConfig: _fade,
+          behavior: const SpoilerBehavior(reduceMotion: null),
         ),
       );
       expect(controller.reducedMotion, isTrue);
@@ -220,6 +221,21 @@ void main() {
       expect(controller.debugIsTicking, isTrue);
     });
 
+    _testWidgets('motion is kept by default, as in 2.0', (tester) async {
+      final controller = _track(SpoilerController(vsync: tester))
+        ..platformReduceMotion = true;
+      controller.initializeParticles(
+        _rect(),
+        SpoilerConfig(
+          isEnabled: true,
+          enableGestureReveal: true,
+          particleConfig: _particles,
+        ),
+      );
+      expect(controller.reducedMotion, isFalse);
+      expect(controller.debugIsTicking, isTrue);
+    });
+
     _testWidgets('widgets follow MediaQuery.disableAnimations', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
@@ -227,7 +243,9 @@ void main() {
             data: const MediaQueryData(disableAnimations: true),
             child: Center(
               child: SpoilerOverlay(
-                config: WidgetSpoilerConfig.defaultConfig(),
+                config: WidgetSpoilerConfig.defaultConfig().copyWith(
+                  behavior: const SpoilerBehavior(reduceMotion: null),
+                ),
                 child: const SizedBox(width: 100, height: 100),
               ),
             ),
@@ -306,7 +324,9 @@ void main() {
             cacheExtent: 2000,
             children: [
               SpoilerOverlay(
-                config: WidgetSpoilerConfig.defaultConfig(),
+                config: WidgetSpoilerConfig.defaultConfig().copyWith(
+                  behavior: const SpoilerBehavior(pauseWhenOffscreen: true),
+                ),
                 child: const SizedBox(height: 100),
               ),
               const SizedBox(height: 2000),
@@ -923,6 +943,7 @@ void main() {
       reduceMotion: null,
       freezeAfter: null,
     );
-    expect(cleared, const SpoilerBehavior());
+    expect(cleared, const SpoilerBehavior(reduceMotion: null));
+    expect(const SpoilerBehavior().pauseWhenOffscreen, isFalse);
   });
 }

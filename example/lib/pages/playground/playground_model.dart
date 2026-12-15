@@ -159,10 +159,10 @@ class PlaygroundState {
   bool autoHide = false;
   double autoHideSeconds = 3;
   bool hideOnAppBackground = false;
-  PlaygroundReduceMotion reduceMotion = PlaygroundReduceMotion.system;
+  PlaygroundReduceMotion reduceMotion = PlaygroundReduceMotion.off;
   bool freeze = false;
   double freezeSeconds = 10;
-  bool pauseWhenOffscreen = true;
+  bool pauseWhenOffscreen = false;
   bool haptics = false;
   bool keyboardReveal = false;
   bool disableSelection = false;
@@ -537,10 +537,11 @@ class PlaygroundState {
       'autoHideAfter: Duration(milliseconds: '
           '${(autoHideSeconds * 1000).round()})',
     if (hideOnAppBackground) 'hideOnAppBackground: true',
-    if (reduceMotion.value != null) 'reduceMotion: ${reduceMotion.value}',
+    if (reduceMotion != PlaygroundReduceMotion.off)
+      'reduceMotion: ${reduceMotion.value}',
     if (freeze)
       'freezeAfter: Duration(milliseconds: ${(freezeSeconds * 1000).round()})',
-    if (!pauseWhenOffscreen) 'pauseWhenOffscreen: false',
+    if (pauseWhenOffscreen) 'pauseWhenOffscreen: true',
     if (haptics) 'hapticFeedback: true',
     if (keyboardReveal) 'keyboardReveal: true',
   ];

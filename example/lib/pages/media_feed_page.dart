@@ -50,9 +50,10 @@ class MediaFeedPage extends StatelessWidget {
     ),
     _Post(
       author: 'Noor',
-      caption: 'Covers below the fold do not tick until you get to them.',
+      caption:
+          'Covers below the fold keep ticking unless pauseWhenOffscreen is on.',
       gesture: SpoilerRevealGesture.tapOnce,
-      note: 'pauseWhenOffscreen is on by default',
+      note: 'pauseWhenOffscreen is off by default',
     ),
     _Post(
       author: 'Theo',
