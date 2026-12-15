@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 // ignore: depend_on_referenced_packages — driver extension is a dev-only debug hook
 import 'package:flutter_driver/driver_extension.dart';
+import 'package:spoiler_widget/spoiler_widget.dart';
 // Each demo is a deferred import: on the web its code is a separate file
 // that downloads the first time the demo is opened, so the list loads fast.
 import 'pages/media_feed_page.dart' deferred as media_feed;
@@ -27,6 +28,13 @@ void main() {
   // the benchmark page on a physical device.
   enableFlutterDriverExtension(enableTextEntryEmulation: _textEntryEmulation);
   runApp(const MainApp());
+  // Compile the shaders once the list is on screen, so the first demo that
+  // uses one starts on it. The benchmark measures cold starts itself.
+  if (!_benchAuto) {
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => ShaderConfig.precache(),
+    );
+  }
 }
 
 class MainApp extends StatefulWidget {

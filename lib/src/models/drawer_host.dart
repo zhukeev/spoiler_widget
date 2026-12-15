@@ -111,6 +111,21 @@ class SpoilerDrawerHost {
     }
     _lastShaderPath = nextShaderPath;
 
+    // A program that is already loaded is used at once: no frame of the
+    // particle fallback, and no particles spawned only to be thrown away.
+    if (nextShaderPath != null &&
+        !_shaderInitAttempted &&
+        _drawer is! ShaderSpoilerDrawer) {
+      final ready = ShaderSpoilerDrawer.createIfLoaded(nextShaderPath);
+      if (ready != null) {
+        _shaderInitAttempted = true;
+        _replaceDrawer(ready, disposeCurrent: true);
+        debugSpoilerLogger(
+          'SpoilerController: Switched to ShaderSpoilerDrawer',
+        );
+      }
+    }
+
     if (_drawer is! ShaderSpoilerDrawer) {
       final particleDrawer = _ensureDrawer();
       // Skip the full respawn + point-pool rebuild when only non-particle
@@ -168,7 +183,12 @@ class SpoilerDrawerHost {
   Future<void> _loadShader(String path) async {
     try {
       final shaderDrawer = await ShaderSpoilerDrawer.create(path);
-      if (_isDisposed) return;
+      // The config may have moved on to another shader (or none) while
+      // this one loaded; a late load must not replace the current drawer.
+      if (_isDisposed || _lastShaderPath != path) {
+        shaderDrawer.dispose();
+        return;
+      }
       _replaceDrawer(shaderDrawer, disposeCurrent: true);
       onBackendChanged?.call();
       debugSpoilerLogger('SpoilerController: Switched to ShaderSpoilerDrawer');

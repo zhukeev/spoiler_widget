@@ -295,6 +295,48 @@ class ShaderConfig {
     onGetShaderUniforms: _baseUniforms,
   );
 
+  /// Loads and compiles the shaders of [configs] ahead of time; omit
+  /// [configs] for every bundled shader.
+  ///
+  /// A shader is loaded when the first spoiler that uses it appears, so
+  /// that spoiler shows the particle effect for a frame or two before its
+  /// shader takes over, and on the web the first frame that draws a
+  /// shader also compiles it (tens of milliseconds in CanvasKit). Call
+  /// this at startup, or before a screen with shader spoilers, and every
+  /// spoiler starts on its shader:
+  ///
+  /// ```dart
+  /// await ShaderConfig.precache([ShaderConfig.sequins()]);
+  /// ```
+  ///
+  /// Spoilers after the first one of a shader start on it either way, as
+  /// a loaded shader is kept for the app's lifetime. A shader that fails
+  /// to load is skipped; the spoilers that use it fall back to particles
+  /// as before.
+  static Future<void> precache([Iterable<ShaderConfig>? configs]) async {
+    final all =
+        configs ??
+        [
+          ShaderConfig.particles(),
+          ShaderConfig.sequins(),
+          ShaderConfig.bokehCover(),
+          ShaderConfig.liquidMetal(),
+          ShaderConfig.glitchStripes(),
+          ShaderConfig.mosaicCensor(),
+          ShaderConfig.liquidSpectrum(),
+        ];
+    await Future.wait([
+      for (final config in all)
+        if (config.customShaderPath case final path?)
+          SpoilerShaderRenderer.warmUp(
+            path,
+            usesSampler:
+                config.usesSpriteSampler ??
+                path.split('/').last == 'particles.frag',
+          ),
+    ]);
+  }
+
   @override
   int get hashCode =>
       Object.hash(customShaderPath, onGetShaderUniforms, usesSpriteSampler);

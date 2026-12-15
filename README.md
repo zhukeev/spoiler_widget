@@ -466,6 +466,25 @@ Notes:
 - `lifetime` and `shapePreset` do not apply — discs never respawn, and a shape preset routes rendering to the CPU backends.
 - If the fragment program cannot be loaded, the regular CPU particles are drawn with the same `ParticleConfig`.
 
+### 6. Preloading shaders
+
+A shader is loaded when the first spoiler that uses it appears, so that
+spoiler shows CPU particles for a frame or two before its shader takes over.
+On the web, the first frame that draws a shader also compiles it. Preload the
+shaders at startup, or before a screen that uses them, and every spoiler
+starts on its shader:
+
+```dart
+void main() {
+  runApp(const MyApp());
+  // every bundled shader; or pass the ones you use: [ShaderConfig.sequins()]
+  WidgetsBinding.instance.addPostFrameCallback((_) => ShaderConfig.precache());
+}
+```
+
+A loaded shader is kept for the app's lifetime, so only the first spoiler of
+each shader is affected when you skip this.
+
 ## What's new in 2.1
 
 Everything below is opt-in — existing 2.0 code behaves the same.
