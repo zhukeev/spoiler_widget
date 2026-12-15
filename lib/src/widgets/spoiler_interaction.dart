@@ -1,0 +1,309 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:spoiler_widget/src/models/spoiler_configs.dart';
+import 'package:spoiler_widget/src/models/spoiler_controller.dart';
+
+/// The pointer / keyboard / semantics shell the spoiler widgets share.
+///
+/// Wraps the render object built for [controllers] — every one of them
+/// paints in the same coordinate space as [child], so a local pointer
+/// position can be hit-tested against each in turn. One controller is
+/// the usual case; several means individually revealed ranges.
+///
+/// Must be built inside a builder that already listens to the
+/// controllers: what it installs depends on their state.
+class SpoilerInteraction extends StatefulWidget {
+  const SpoilerInteraction({
+    super.key,
+    required this.controllers,
+    required this.config,
+    required this.child,
+    this.semanticsLabel,
+    this.hitTestBehavior = HitTestBehavior.translucent,
+    this.supportsScratch = false,
+  });
+
+  final List<SpoilerController> controllers;
+  final SpoilerConfig config;
+  final Widget child;
+
+  /// Replaces the subtree's semantics while anything is masked.
+  final String? semanticsLabel;
+
+  final HitTestBehavior hitTestBehavior;
+
+  /// Whether the render pipeline underneath can show a scratched cover.
+  /// Without it [SpoilerRevealGesture.scratch] behaves like a tap.
+  final bool supportsScratch;
+
+  /// Whether [config]'s gesture needs the content underneath to stay out
+  /// of the gesture arena while it is covered. A tappable child would
+  /// otherwise win quick taps over the cover (the innermost recognizer
+  /// takes the arena), and a scratch drag would scroll or drag it.
+  ///
+  /// [SpoilerRevealGesture.tap] keeps its long-standing behavior of
+  /// sharing pointers with the child; hover needs the child clickable.
+  static bool shieldsChild(SpoilerConfig config) {
+    if (!config.enableGestureReveal) return false;
+    return switch (config.behavior.revealGesture) {
+      SpoilerRevealGesture.tapOnce ||
+      SpoilerRevealGesture.hold ||
+      SpoilerRevealGesture.scratch => true,
+      SpoilerRevealGesture.tap || SpoilerRevealGesture.hover => false,
+    };
+  }
+
+  /// Wraps [child] so it ignores pointers while any of [controllers]
+  /// still covers it — a no-op unless [shieldsChild]. The wrapper stays
+  /// in the tree either way a config asks for it, so the child keeps
+  /// its state across reveals.
+  static Widget shieldChild({
+    required SpoilerConfig config,
+    required List<SpoilerController> controllers,
+    required Widget child,
+  }) {
+    if (!shieldsChild(config)) return child;
+    return AbsorbPointer(
+      absorbing: controllers.any((c) => c.isEnabled),
+      child: child,
+    );
+  }
+
+  @override
+  State<SpoilerInteraction> createState() => _SpoilerInteractionState();
+}
+
+class _SpoilerInteractionState extends State<SpoilerInteraction> {
+  /// Controllers revealed by a hold or hover that must be covered again
+  /// when the pointer lifts or leaves.
+  final Set<SpoilerController> _peeking = Set<SpoilerController>.identity();
+
+  bool _showFocusRing = false;
+
+  SpoilerBehavior get _behavior => widget.config.behavior;
+
+  SpoilerRevealGesture get _gesture {
+    final gesture = _behavior.revealGesture;
+    if (gesture == SpoilerRevealGesture.scratch && !widget.supportsScratch) {
+      return SpoilerRevealGesture.tap;
+    }
+    return gesture;
+  }
+
+  void _haptic() {
+    if (_behavior.hapticFeedback) HapticFeedback.selectionClick();
+  }
+
+  // ---- tap ---------------------------------------------------------------
+
+  void _onTapDown(TapDownDetails details) {
+    final position = details.localPosition;
+    final revealOnly = _gesture == SpoilerRevealGesture.tapOnce;
+    for (final controller in widget.controllers) {
+      if (revealOnly) {
+        if (controller.isHiddenOrHiding && controller.hitTest(position)) {
+          controller.reveal(from: position);
+          _haptic();
+        }
+      } else if (controller.toggle(position)) {
+        _haptic();
+      }
+    }
+  }
+
+  // ---- hold / hover ------------------------------------------------------
+
+  void _peekAt(Offset position) {
+    for (final controller in widget.controllers) {
+      if (controller.hitTest(position)) {
+        if (controller.isHiddenOrHiding) {
+          controller.reveal(from: position);
+          _peeking.add(controller);
+          _haptic();
+        }
+      } else if (_peeking.remove(controller)) {
+        controller.hide(from: position);
+      }
+    }
+  }
+
+  void _endPeek([Offset? position]) {
+    for (final controller in _peeking) {
+      controller.hide(from: position);
+    }
+    _peeking.clear();
+  }
+
+  // ---- scratch -----------------------------------------------------------
+
+  void _scratch(Offset position, {required bool continueStroke}) {
+    for (final controller in widget.controllers) {
+      final wasHidden = controller.phase == SpoilerPhase.hidden;
+      controller.scratchAt(position, continueStroke: continueStroke);
+      if (wasHidden && controller.phase != SpoilerPhase.hidden) _haptic();
+    }
+  }
+
+  // ---- keyboard / semantics ---------------------------------------------
+
+  /// Reveals everything still hidden; with nothing left to reveal, hides
+  /// everything again (unless the gesture is reveal-only).
+  void _activateAll() {
+    final hidden = widget.controllers
+        .where((c) => c.isHiddenOrHiding)
+        .toList(growable: false);
+    if (hidden.isNotEmpty) {
+      for (final controller in hidden) {
+        controller.reveal(from: controller.revealAnchor);
+      }
+    } else if (_gesture != SpoilerRevealGesture.tapOnce) {
+      for (final controller in widget.controllers) {
+        controller.hide(from: controller.revealAnchor);
+      }
+    } else {
+      return;
+    }
+    _haptic();
+  }
+
+  @override
+  void didUpdateWidget(covariant SpoilerInteraction oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _peeking.removeWhere((c) => !widget.controllers.contains(c));
+  }
+
+  static const Set<PointerDeviceKind> _touchKinds = {
+    PointerDeviceKind.touch,
+    PointerDeviceKind.stylus,
+    PointerDeviceKind.invertedStylus,
+    PointerDeviceKind.unknown,
+  };
+
+  Widget _wrapGesture(Widget child) {
+    switch (_gesture) {
+      case SpoilerRevealGesture.tap:
+        return GestureDetector(
+          behavior: widget.hitTestBehavior,
+          onTapDown: _onTapDown,
+          child: child,
+        );
+      case SpoilerRevealGesture.tapOnce:
+        // Once everything is revealed the detector stops recognizing
+        // (it stays in the tree so the child keeps its state), and taps
+        // reach the content underneath.
+        return GestureDetector(
+          behavior: widget.hitTestBehavior,
+          onTapDown: widget.controllers.any((c) => c.isHiddenOrHiding)
+              ? _onTapDown
+              : null,
+          child: child,
+        );
+      case SpoilerRevealGesture.hold:
+        return Listener(
+          behavior: widget.hitTestBehavior,
+          onPointerDown: (event) => _peekAt(event.localPosition),
+          onPointerUp: (event) => _endPeek(event.localPosition),
+          onPointerCancel: (event) => _endPeek(event.localPosition),
+          child: child,
+        );
+      case SpoilerRevealGesture.hover:
+        return MouseRegion(
+          opaque: false,
+          onEnter: (event) => _peekAt(event.localPosition),
+          onHover: (event) => _peekAt(event.localPosition),
+          onExit: (event) => _endPeek(event.localPosition),
+          // Touch can't hover — it toggles instead.
+          child: GestureDetector(
+            behavior: widget.hitTestBehavior,
+            supportedDevices: _touchKinds,
+            onTapDown: _onTapDown,
+            child: child,
+          ),
+        );
+      case SpoilerRevealGesture.scratch:
+        return GestureDetector(
+          behavior: widget.hitTestBehavior,
+          onTapDown: (d) => _scratch(d.localPosition, continueStroke: false),
+          onPanStart: (d) => _scratch(d.localPosition, continueStroke: false),
+          onPanUpdate: (d) => _scratch(d.localPosition, continueStroke: true),
+          child: child,
+        );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    var result = widget.child;
+    final interactive = widget.config.enableGestureReveal;
+
+    if (interactive) {
+      result = _wrapGesture(result);
+
+      if (_behavior.keyboardReveal) {
+        result = FocusableActionDetector(
+          shortcuts: const <ShortcutActivator, Intent>{
+            SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+            SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+          },
+          actions: <Type, Action<Intent>>{
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) {
+                _activateAll();
+                return null;
+              },
+            ),
+          },
+          onShowFocusHighlight: (show) {
+            if (show != _showFocusRing) setState(() => _showFocusRing = show);
+          },
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              border: _showFocusRing
+                  ? Border.all(
+                      color: Theme.of(context).colorScheme.primary,
+                      width: 2,
+                    )
+                  : null,
+              borderRadius: const BorderRadius.all(Radius.circular(4)),
+            ),
+            child: result,
+          ),
+        );
+      }
+    }
+
+    final label = widget.semanticsLabel;
+    // Masked == enabled and not mid-reveal — same boundary as
+    // SpoilerEditingController.isRevealed (!isEnabled || isTransitioning).
+    final anyMasked = widget.controllers.any(
+      (c) => c.isEnabled && !c.isTransitioning,
+    );
+    if (label != null) {
+      // Always in the tree while a label is configured — toggling the
+      // wrapper itself would remount the whole child subtree.
+      result = Semantics(
+        label: anyMasked ? label : null,
+        excludeSemantics: anyMasked,
+        // Semantics exclusion removes the reveal gesture from a11y
+        // reach — re-expose it as a tap action so screen-reader users
+        // can still unspoiler.
+        onTap: anyMasked && interactive
+            ? () {
+                for (final controller in widget.controllers) {
+                  if (!controller.isEnabled || controller.isTransitioning) {
+                    continue;
+                  }
+                  final anchor = controller.revealAnchor;
+                  if (anchor != null) controller.toggle(anchor);
+                }
+              }
+            : null,
+        child: result,
+      );
+    }
+
+    return result;
+  }
+}

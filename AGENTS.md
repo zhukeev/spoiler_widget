@@ -125,6 +125,63 @@ clip repros as exoneration.
 - Multiple `SpoilerEditingController`s may `attachSpoiler` the same
   `SpoilerController` (multi-field wrappers) — shared enable/reveal state
   re-derives `isRevealed` on every attached controller.
+- `RenderSpoiler` reads an EMPTY clip path as "no clip"
+  (`_normalizeClipPath`). Both controller clippers therefore substitute
+  a 0.01px rect when their result is empty while something is hidden
+  (`createClipPath`, `createSplashPathMaskClipper`). Without it a hidden
+  region covering the whole box — a `Text` exactly the size of its
+  spoiler, always the case with the Ahem test font — paints the child in
+  full over its own particles.
+- Sequin text spoilers cover line runs, every other preset stays word by
+  word: `buildSpoilerCore` sets `coverLineRuns` from
+  `ShaderSpoilerDrawer.coversLineRuns` (sequins.frag, by filename).
+  `buildSelectionPath(lineRuns: true)` adds the whitespace box between
+  two words of one line — never whitespace that leads, trails or hangs at
+  a line break (the engine's raw boxes reach past the paragraph's right
+  edge there). `ShaderSpoilerDrawer` then joins touching boxes
+  (`ListRectX.joinLineRuns`) and seeds each run by index + a salt sampled
+  once, never by rect position: a position seed re-deals the whole field
+  on every frame of a scroll.
+- `sequins.frag` strip mode (rect short side < 96px: discs capped to the
+  line, packed, slowed) is written as mixes that reduce to the
+  full-field arithmetic at `strip == 0`. Keep it so — rects of 96px and
+  up must stay bit-identical; check with a pixel diff against the
+  previous shader file, not by eye.
+- A strip keeps its discs whole — anything half there reads as dirt at
+  that size. Near the edge a disc SHRINKS (`kStripTaper`), it does not
+  fade; a saturated color's shadow face is a dark, nearly opaque tone of
+  the color (`kStripTint`), not a translucent film. Discs and glints end
+  at one margin (`kStripFeather`): shrink a disc to exactly what fits
+  and the discs line up along the edge and trace it; let glints run past
+  the discs and the row next to the edge lights up. Both are caught by
+  'keeps discs and glints inside a text-line rect' in
+  `test/sequins_test.dart`.
+
+## 2.1 additions — invariants
+
+- Per-range reveal (`SpoilerRevealMode.individual`) NESTS one render
+  object + one `SpoilerController` per range in `SpoilerTextWrapper`.
+  Don't merge them into one controller with several fade circles — that
+  needs multi-hole clips, i.e. the nested-boolean corruption above.
+- Scratch-off is boolean-free: a cell grid in `SpoilerController`
+  (`scratchAt`), cover path built from plain rects. `Path.combine` with
+  many overlapping ovals mis-rasterizes on CanvasKit.
+- `SpoilerController._combine` is the only place that calls
+  `Path.combine`: on the web it tags the result `evenOdd` (Skia PathOps
+  output is even-odd geometry; Flutter web tags it nonZero and holes
+  fill in). Native keeps nonZero — Impeller ignores evenOdd in clips.
+- Non-circle transition shapes (`FadeConfig.shape`) are hard-edged;
+  drawers only get `isFading` (feathering) for the circle.
+- `SpoilerInteraction` keeps one stable widget tree across gesture
+  modes and phases (no conditional wrappers) so the child's state and
+  the render object survive config changes.
+- Controllers created with `vsync: tester` must be disposed inside the
+  test body (`_track`/`_testWidgets` in `test/behavior_test.dart`).
+- Native/Impeller rendering of the 2.1 features (shapes, scratch,
+  per-range reveal) was only exercised through VM tests and the web
+  build when written — verify on a device before trusting it.
+- `tool/benchmark/` holds the CI frame-cost benchmark (not published —
+  `tool/` is in `.pubignore`).
 
 ## OPEN ISSUE — inverse clip corruption (handoff, 2026-12-04)
 

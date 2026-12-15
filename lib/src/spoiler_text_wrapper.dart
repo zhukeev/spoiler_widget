@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import 'package:spoiler_widget/src/models/spoiler_controller.dart';
 import 'package:spoiler_widget/src/models/text_spoiler_configs.dart';
 import 'package:spoiler_widget/src/spoiler_core.dart';
+import 'package:spoiler_widget/src/widgets/spoiler_interaction.dart';
 
 /// High-level wrapper that:
 ///  - hides all text widgets in the subtree (Text / RichText),
@@ -11,6 +13,22 @@ import 'package:spoiler_widget/src/spoiler_core.dart';
 ///
 /// You can wrap *any* widget tree (e.g. Column, ListView, custom layouts),
 /// and all text inside will be "spoilered" without changing the tree manually.
+///
+/// To hide several parts of a message and let each be revealed on its
+/// own, pass [TextSpoilerConfig.textRanges] with
+/// [SpoilerRevealMode.individual]:
+///
+/// ```dart
+/// final parsed = SpoilerMarkup.parse('It was ||the butler|| in ||the library||.');
+/// SpoilerTextWrapper(
+///   config: TextSpoilerConfig(
+///     textRanges: parsed.mask.ranges,
+///     revealMode: SpoilerRevealMode.individual,
+///     enableGestureReveal: true,
+///   ),
+///   child: Text(parsed.text),
+/// )
+/// ```
 class SpoilerTextWrapper extends StatefulWidget {
   const SpoilerTextWrapper({
     super.key,
@@ -38,9 +56,38 @@ class SpoilerTextWrapper extends StatefulWidget {
 
 class _SpoilerTextWrapperState extends State<SpoilerTextWrapper>
     with TickerProviderStateMixin {
-  late final SpoilerController _spoilerController = SpoilerController(
-    vsync: this,
-  );
+  /// One controller per independently revealed spoiler: a single one in
+  /// [SpoilerRevealMode.together], one per range in
+  /// [SpoilerRevealMode.individual].
+  final List<SpoilerController> _controllers = [];
+
+  /// The config each controller runs — the widget's config, with the
+  /// per-range visibility callback folded in where one is set.
+  List<TextSpoilerConfig> _configs = const [];
+
+  /// The ranges each controller masks; null masks the whole subtree.
+  List<List<TextRange>?> _ranges = const [];
+
+  bool _reduceMotion = false;
+
+  /// Exposes the internal controllers for tests.
+  @visibleForTesting
+  List<SpoilerController> get debugControllers => _controllers;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncControllers(isUpdate: false);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    for (final controller in _controllers) {
+      controller.platformReduceMotion = _reduceMotion;
+    }
+  }
 
   @override
   void didUpdateWidget(covariant SpoilerTextWrapper oldWidget) {
@@ -49,65 +96,145 @@ class _SpoilerTextWrapperState extends State<SpoilerTextWrapper>
     // Only the config drives a re-init — child subtree changes surface
     // through the render object's rect collection → onInit instead.
     if (oldWidget.config != widget.config) {
-      _spoilerController.updateConfiguration(widget.config);
+      _syncControllers(isUpdate: true);
+    }
+  }
+
+  /// Sizes the controller list to the config and pushes config changes
+  /// to the controllers that survive.
+  void _syncControllers({required bool isUpdate}) {
+    final config = widget.config;
+    final explicit =
+        config.textRanges ??
+        (config.textSelection == null
+            ? null
+            : <TextRange>[
+                TextRange(
+                  start: config.textSelection!.start,
+                  end: config.textSelection!.end,
+                ),
+              ]);
+
+    final individual =
+        config.revealMode == SpoilerRevealMode.individual && explicit != null;
+    _ranges = individual
+        ? [
+            for (final range in explicit) [range],
+          ]
+        : [explicit];
+
+    final onRange = config.onRangeVisibilityChanged;
+    _configs = [
+      for (var i = 0; i < _ranges.length; i++)
+        individual && onRange != null
+            ? config.copyWith(
+                onSpoilerVisibilityChanged: (hidden) {
+                  config.onSpoilerVisibilityChanged?.call(hidden);
+                  onRange(i, hidden);
+                },
+              )
+            : config,
+    ];
+
+    while (_controllers.length > _ranges.length) {
+      _controllers.removeLast().dispose();
+    }
+    for (var i = 0; i < _ranges.length; i++) {
+      if (i < _controllers.length) {
+        if (isUpdate) _controllers[i].updateConfiguration(_configs[i]);
+      } else {
+        _controllers.add(
+          SpoilerController(vsync: this)..platformReduceMotion = _reduceMotion,
+        );
+      }
+      if (!config.matchTextColor) _controllers[i].matchedTextColor = null;
     }
   }
 
   @override
   void dispose() {
-    _spoilerController.dispose();
+    for (final controller in _controllers) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: _spoilerController,
+      listenable: Listenable.merge(_controllers),
       child: widget.child,
       builder: (context, child) {
-        var result = buildSpoilerCore(
-          controller: _spoilerController,
-          config: widget.config,
-          textSelection: widget.config.textSelection,
-          child: widget.config.excludeSemantics
-              ? ExcludeSemantics(child: child!)
-              : child!,
+        final config = widget.config;
+        Widget result = config.excludeSemantics
+            ? ExcludeSemantics(child: child!)
+            : child!;
+
+        result = SpoilerInteraction.shieldChild(
+          config: config,
+          controllers: _controllers,
+          child: result,
         );
 
-        if (widget.config.enableGestureReveal) {
-          result = GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onTapDown: (details) {
-              _spoilerController.toggle(details.localPosition);
-            },
+        if (config.disableSelectionWhileHidden) {
+          // Hidden text must not be selectable through the mask.
+          result = _SelectionGate(
+            blocked: _controllers.any((c) => c.isEnabled),
             child: result,
           );
         }
 
-        final label = widget.semanticsLabel;
-        // Masked == enabled and not mid-reveal — same boundary as
-        // SpoilerEditingController.isRevealed (!isEnabled || isTransitioning).
-        if (label != null &&
-            _spoilerController.isEnabled &&
-            !_spoilerController.isTransitioning) {
-          result = Semantics(
-            label: label,
-            excludeSemantics: true,
-            // Semantics exclusion removes the reveal gesture from a11y
-            // reach — re-expose it as a tap action so screen-reader users
-            // can still unspoiler.
-            onTap: widget.config.enableGestureReveal
-                ? () {
-                    final anchor = _spoilerController.revealAnchor;
-                    if (anchor != null) _spoilerController.toggle(anchor);
-                  }
-                : null,
+        // One render object per controller, nested: each clips the child
+        // around its own hidden region with a single-level clip, so
+        // independent reveals never need a combined (nested-boolean)
+        // clip path.
+        for (var i = _controllers.length - 1; i >= 0; i--) {
+          result = buildSpoilerCore(
+            controller: _controllers[i],
+            config: _configs[i],
+            textRanges: _ranges[i],
+            matchTextColor: config.matchTextColor,
             child: result,
           );
         }
 
-        return result;
+        return SpoilerInteraction(
+          controllers: _controllers,
+          config: config,
+          semanticsLabel: widget.semanticsLabel,
+          child: result,
+        );
       },
     );
   }
+}
+
+/// Blocks pointer input and `SelectionArea` registration for [child]
+/// while [blocked] — without changing the widget tree's shape, so the
+/// child keeps its state across reveals.
+class _SelectionGate extends StatelessWidget {
+  const _SelectionGate({required this.blocked, required this.child});
+
+  final bool blocked;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final registrar = blocked ? null : SelectionContainer.maybeOf(context);
+    return SelectionRegistrarScope(
+      registrar: registrar ?? const _NoSelectionRegistrar(),
+      child: AbsorbPointer(absorbing: blocked, child: child),
+    );
+  }
+}
+
+/// A registrar that registers nothing — text under it is not selectable.
+class _NoSelectionRegistrar implements SelectionRegistrar {
+  const _NoSelectionRegistrar();
+
+  @override
+  void add(Selectable selectable) {}
+
+  @override
+  void remove(Selectable selectable) {}
 }

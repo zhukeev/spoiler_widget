@@ -122,4 +122,41 @@ extension ListRectX on List<Rect> {
 
     return merged;
   }
+
+  /// Joins consecutive boxes that sit on one text line and touch or
+  /// overlap into runs (editable boxes carry a 2px leading pad, so
+  /// neighbours overlap). Boxes separated by a gap stay apart, and so do
+  /// boxes on different lines — unlike [mergeRects], which only looks at
+  /// the shared edge.
+  ///
+  /// Vertically a run keeps to what all of its boxes cover, so it never
+  /// leaves the region the boxes describe.
+  List<Rect> joinLineRuns() {
+    if (length < 2) return this;
+    final runs = <Rect>[];
+    var run = first;
+    for (var i = 1; i < length; i++) {
+      final next = this[i];
+      final sameLine =
+          (next.top - run.top).abs() <= 0.5 &&
+          (next.bottom - run.bottom).abs() <= 0.5;
+      // Reading order may run either way (RTL boxes come right to left).
+      final gap = next.left >= run.left
+          ? next.left - run.right
+          : run.left - next.right;
+      if (sameLine && gap <= 0.1 && gap >= -3.0) {
+        run = Rect.fromLTRB(
+          min(run.left, next.left),
+          max(run.top, next.top),
+          max(run.right, next.right),
+          min(run.bottom, next.bottom),
+        );
+      } else {
+        runs.add(run);
+        run = next;
+      }
+    }
+    runs.add(run);
+    return runs;
+  }
 }

@@ -42,6 +42,7 @@ void main() {
     'glitch_stripes.frag': ShaderConfig.glitchStripes(),
     'mosaic_censor.frag': ShaderConfig.mosaicCensor(),
     'liquid_spectrum.frag': ShaderConfig.liquidSpectrum(),
+    'sequins.frag': ShaderConfig.sequins(),
   };
 
   final config = WidgetSpoilerConfig.defaultConfig();

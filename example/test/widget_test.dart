@@ -15,6 +15,7 @@ void main() {
 
     // Verify that the demo list is shown.
     expect(find.text('Spoiler Widget Demos'), findsOneWidget);
-    expect(find.text('SpoilerTextWrapper'), findsOneWidget);
+    expect(find.text('Playground'), findsOneWidget);
+    expect(find.text('Chat'), findsOneWidget);
   });
 }

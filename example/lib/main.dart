@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
 // ignore: depend_on_referenced_packages — driver extension is a dev-only debug hook
 import 'package:flutter_driver/driver_extension.dart';
-import 'pages/spoiler_debug_page.dart';
-import 'pages/spoiler_overlay_page.dart';
-import 'pages/spoiler_text_field_page.dart';
-import 'pages/spoiler_text_page.dart';
-import 'pages/spoiler_text_wrapper_page.dart';
+import 'pages/media_feed_page.dart';
+import 'pages/playground/playground_page.dart';
+import 'pages/secret_field_page.dart';
 import 'pages/spoiler_benchmark_page.dart';
+import 'pages/spoiler_chat_page.dart';
 
 const bool _benchAuto =
     String.fromEnvironment('SPOILER_BENCH_AUTO') == 'true' ||
@@ -56,43 +55,76 @@ class _DemoListPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final demos = <_DemoEntry>[
-      _DemoEntry('SpoilerText', () => const SpoilerTextPage()),
-      _DemoEntry('SpoilerTextField', () => const SpoilerTextFieldPage()),
-      _DemoEntry('SpoilerTextWrapper', () => const SpoilerTextWrapperPage()),
-      _DemoEntry('SpoilerOverlay', () => const SpoilerOverlayPage()),
       _DemoEntry(
-        'SpoilerOverlay Full',
-        () => const SpoilerOverlayPage(fullPage: true),
+        'Playground',
+        'Any content, any effect, any behavior — tune it and copy the '
+            'code.',
+        Icons.tune,
+        () => const PlaygroundPage(),
       ),
-      _DemoEntry('Debug Playground', () => const SpoilerDebugPage()),
-      _DemoEntry('Performance Benchmark', () => SpoilerBenchmarkPage()),
+      _DemoEntry(
+        'Chat',
+        '||Markup|| messages, spoilers that reveal one by one, a compose '
+            'box that marks them.',
+        Icons.chat_bubble_outline,
+        () => const SpoilerChatPage(),
+      ),
+      _DemoEntry(
+        'Media feed',
+        'Covered photos in a scrolling list: tap, hold, scratch, hover, '
+            'auto-hide.',
+        Icons.photo_library_outlined,
+        () => const MediaFeedPage(),
+      ),
+      _DemoEntry(
+        'Secret fields',
+        'Card numbers and codes: hold to look, hidden in background, no '
+            'copying from under the cover.',
+        Icons.password,
+        () => const SecretFieldPage(),
+      ),
+      _DemoEntry(
+        'Performance benchmark',
+        'Frame cost of each render backend on this device.',
+        Icons.speed,
+        () => SpoilerBenchmarkPage(),
+      ),
     ];
 
     return Scaffold(
       appBar: AppBar(title: const Text('Spoiler Widget Demos')),
       backgroundColor: Colors.white,
-      body: ListView.separated(
-        itemCount: demos.length,
-        separatorBuilder: (_, __) => const Divider(height: 1),
-        itemBuilder: (context, index) {
-          final demo = demos[index];
-          return ListTile(
-            title: Text(demo.title),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () {
-              Navigator.of(
-                context,
-              ).push(MaterialPageRoute(builder: (_) => demo.builder()));
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: ListView.separated(
+            itemCount: demos.length,
+            separatorBuilder: (_, _) => const Divider(height: 1),
+            itemBuilder: (context, index) {
+              final demo = demos[index];
+              return ListTile(
+                leading: Icon(demo.icon),
+                title: Text(demo.title),
+                subtitle: Text(demo.description),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.of(
+                    context,
+                  ).push(MaterialPageRoute(builder: (_) => demo.builder()));
+                },
+              );
             },
-          );
-        },
+          ),
+        ),
       ),
     );
   }
 }
 
 class _DemoEntry {
-  _DemoEntry(this.title, this.builder);
+  _DemoEntry(this.title, this.description, this.icon, this.builder);
   final String title;
+  final String description;
+  final IconData icon;
   final Widget Function() builder;
 }

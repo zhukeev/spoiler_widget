@@ -1,5 +1,38 @@
 # Changelog
 
+## 2.1.0
+
+Everything here is opt-in; 2.0 code needs no changes.
+
+* **New — content:**
+  * `SpoilerMarkup.parse` / `SpoilerMarkup.format` — `||hidden||` markup to plain text + `SpoilerRangeSet` and back, with a configurable delimiter and backslash escaping. `SpoilerEditingController.fromMarkup` / `toMarkup` do the same for fields.
+  * `SpoilerEditingController.convertTypedMarkup` — a `||pair||` typed or pasted into a field becomes a spoiler as it closes (opt-in; waits for the IME, respects `\||`, never rewrites text that was already there).
+  * `SpoilerRangeSet.fromOffsetLengths` / `toOffsetLengths` for offset/length entity formats.
+  * `TextSpoilerConfig.textRanges` + `revealMode: SpoilerRevealMode.individual` — each masked range is its own spoiler and reveals on its own; `onRangeVisibilityChanged` reports which one.
+  * `TextSpoilerConfig.matchTextColor` — particles take the color of the text they hide and follow theme changes.
+  * `TextSpoilerConfig.disableSelectionWhileHidden` — a hidden `SelectableText`/`SelectionArea` subtree can no longer be selected and copied through the mask.
+  * `WidgetSpoilerConfig.media()` — preset for photos and video thumbnails.
+* **New — behavior (`SpoilerBehavior`, on every config):**
+  * `revealGesture`: `tap`, `tapOnce`, `hold`, `hover`, `scratch` (scratch-off on `SpoilerOverlay`).
+  * `autoHideAfter`, `hideOnAppBackground`, and `onPhaseChanged` with the full `SpoilerPhase` lifecycle.
+  * `reduceMotion` — follows the platform's reduce-motion setting by default: still particles, instant transitions.
+  * `pauseWhenOffscreen` (on by default) and `freezeAfter` — spoilers stop ticking when scrolled out of view or idle.
+  * `hapticFeedback`, `keyboardReveal` (focusable, Enter/Space).
+* **New — visuals:**
+  * `FadeConfig.shape` — `circle`, `horizontalCurtain`, `verticalCurtain`, `diamond`, `square` transitions.
+  * `ShaderConfig.sequins()` — a pseudo-3D sequin field (`shaders/sequins.frag`): flat discs tumbling through five depth layers under one light, with lit and shadowed faces, four-point glints and out-of-focus bokeh. Fully procedural (no sampler), so the same asset runs in debug and release. Ripples tip and flash the discs they pass over instead of displacing them.
+  * Sequins over text need no tuning: inside a text line the shader fits the discs to the line height, packs them into a ribbon and slows the fall, and every disc and glint stays inside the line box, so the boxes never show. A disc near the edge of the line is drawn smaller rather than fainter, and the shadowed face of a saturated color is a dark, nearly opaque tone of that color — gold turns to bronze — so the ribbon stays crisp and keeps its hue on a light backdrop too. A hidden range is one ribbon per line, from its first word to its last with the spaces between them — dust and the other presets are still drawn word by word. Boxes that touch along a line — the pieces of a hyphenated word, adjacent paragraphs — share one field, and the field keeps its pattern when the text moves inside the spoiler.
+  * `ParticleConfig.sequins()` — defaults at sequin scale: disc diameter at the focal plane, `density` as a 0..1 fill of the field (independent of the disc size), fall speed; ambient ripples off.
+* **New — controller:** `SpoilerController.reveal` / `hide` (idempotent, optional `animate: false`), `pause` / `resume`, `phase`; `enable` / `disable` accept `animate`.
+* **Fixes:**
+  * Web: masked text that left a hole in the wrapper's bounds showed through the particles — boolean path results are now tagged even-odd on the web, where the renderer otherwise fills the hole.
+  * `pubspec.yaml` listed two shaders twice.
+  * `SpoilerTextFieldWrapper` remounted its field when the first spoiler was marked, so the field lost focus, the keyboard and its undo history at that moment. The tap listener now stays in the tree and is inert until there is a mask.
+  * Undo and redo in a spoiler field now restore the mask with the text: a spoiler that was undone no longer comes back from redo as plain text.
+  * A text exactly the size of its spoiler (a lone word with integer glyph metrics, no padding) was painted in full over its own particles. The child is clipped to the surround of the hidden region, that surround was empty, and an empty clip path was read as "no clip".
+  * Web: a shader spoiler over several rects (multi-word text) painted only the last one. CanvasKit keeps reading a `FragmentShader`'s live uniforms instead of snapshotting them at each draw, so every rect was rasterized with the last rect's `uRect`. Each rect now draws with its own shader instance.
+* **Docs & tooling:** README refreshed for 2.x with a 1.x → 2.x migration guide; `doc/recipes.md` (markdown, delta editors, chat kits, entities, screenshot protection); example rebuilt around one playground (any content, effect and behavior, with "Copy code") and three scenarios — Chat, Media feed, Secret fields; web demo deployed to GitHub Pages; CPU frame-cost benchmark compared on pull requests.
+
 ## 2.0.0
 
 * **Fixes — render corruption (macOS/Impeller):**

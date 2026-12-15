@@ -27,6 +27,17 @@ class SpoilerConfig {
   /// Fade configuration.
   final FadeConfig? fadeConfig;
 
+  /// Interaction and lifecycle behavior — reveal gesture, auto-hide,
+  /// reduce-motion handling and power saving.
+  final SpoilerBehavior behavior;
+
+  /// Called whenever the spoiler moves between [SpoilerPhase]s — on
+  /// taps, programmatic changes and automatic re-hides alike. Use it to
+  /// react to the *end* of a transition ([SpoilerPhase.revealed],
+  /// [SpoilerPhase.hidden]); [onSpoilerVisibilityChanged] only reports
+  /// the moment a gesture starts one.
+  final ValueChanged<SpoilerPhase>? onPhaseChanged;
+
   static const FadeConfig _defaultFadeConfig = FadeConfig(
     padding: 3.0,
     edgeThickness: 20.0,
@@ -45,6 +56,8 @@ class SpoilerConfig {
     this.maskConfig,
     this.onSpoilerVisibilityChanged,
     this.shaderConfig,
+    this.behavior = const SpoilerBehavior(),
+    this.onPhaseChanged,
   }) : particleConfig = particleConfig ?? ParticleConfig.defaultConfig();
 
   /// Returns a default configuration for the spoiler effect.
@@ -65,6 +78,8 @@ class SpoilerConfig {
     SpoilerMask? maskConfig,
     ValueChanged<bool>? onSpoilerVisibilityChanged,
     ShaderConfig? shaderConfig,
+    SpoilerBehavior? behavior,
+    ValueChanged<SpoilerPhase>? onPhaseChanged,
   }) {
     return SpoilerConfig(
       isEnabled: isEnabled ?? this.isEnabled,
@@ -77,6 +92,8 @@ class SpoilerConfig {
       onSpoilerVisibilityChanged:
           onSpoilerVisibilityChanged ?? this.onSpoilerVisibilityChanged,
       shaderConfig: shaderConfig ?? this.shaderConfig,
+      behavior: behavior ?? this.behavior,
+      onPhaseChanged: onPhaseChanged ?? this.onPhaseChanged,
     );
   }
 
@@ -89,6 +106,8 @@ class SpoilerConfig {
     maskConfig,
     onSpoilerVisibilityChanged,
     shaderConfig,
+    behavior,
+    onPhaseChanged,
   );
 
   @override
@@ -101,5 +120,7 @@ class SpoilerConfig {
           fadeConfig == other.fadeConfig &&
           maskConfig == other.maskConfig &&
           onSpoilerVisibilityChanged == other.onSpoilerVisibilityChanged &&
-          shaderConfig == other.shaderConfig;
+          shaderConfig == other.shaderConfig &&
+          behavior == other.behavior &&
+          onPhaseChanged == other.onPhaseChanged;
 }

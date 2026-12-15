@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:spoiler_widget/src/models/spoiler_configs.dart';
 import 'package:spoiler_widget/src/models/spoiler_controller.dart';
+import 'package:spoiler_widget/src/models/spoiler_drawing_strategy.dart';
 import 'package:spoiler_widget/src/models/spoiler_range_set.dart';
 import 'package:spoiler_widget/src/widgets/spoiler_render_object.dart';
 
@@ -17,17 +18,26 @@ Widget buildSpoilerCore({
   TextSelection? textSelection,
   List<TextRange>? textRanges,
   List<SpoilerRangeSet>? editableMasks,
+  bool matchTextColor = false,
 }) {
   return SpoilerRenderObjectWidget(
     repaintListenable: controller.repaintListenable,
     textSelection: textSelection,
     textRanges: textRanges,
     editableMasks: editableMasks,
+    coverLineRuns: ShaderSpoilerDrawer.coversLineRuns(config.shaderConfig),
     onPaint: (canvas, size) {
       if (controller.isEnabled) {
         controller.drawParticles(canvas);
       }
     },
+    onVisibilityChanged: (visible) {
+      if (!config.behavior.pauseWhenOffscreen) return;
+      visible ? controller.resume() : controller.pause();
+    },
+    onTextColor: matchTextColor
+        ? (color) => controller.matchedTextColor = color
+        : null,
     onClipPath: controller.createSplashPathMaskClipper,
     onParticleClipPath: controller.particleClipPathFor,
     onInit: (rects) {

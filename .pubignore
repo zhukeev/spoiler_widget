@@ -47,3 +47,6 @@ example/lib/*.gif
 # Local audit notes and golden-test failure diffs
 AUDIT.md
 test/failures/
+
+# Repository tooling (benchmarks)
+tool/

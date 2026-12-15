@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:spoiler_widget/src/models/spoiler_configs.dart';
 
 import 'package:spoiler_widget/src/models/spoiler_controller.dart';
@@ -128,6 +129,13 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _spoilerController.platformReduceMotion =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+  }
+
+  @override
   void didUpdateWidget(covariant SpoilerTextFieldWrapper oldWidget) {
     super.didUpdateWidget(oldWidget);
 
@@ -238,6 +246,9 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
         (event.localPosition - down).distance <= kTouchSlop;
     if (isTap && widget.controller.toggle(down)) {
       _lastToggleConsumedAt = DateTime.now();
+      if (widget.config.behavior.hapticFeedback) {
+        HapticFeedback.selectionClick();
+      }
     }
   }
 
@@ -276,23 +287,27 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
           child: child,
         );
 
-        // The Listener is only needed for tap-reveal, which requires a mask.
-        // Without a mask, toggle() is a no-op, so the Listener would only add
-        // an extra hit-test layer that can interfere with the field receiving
-        // focus (notably on macOS desktop — taps never reach the TextField,
-        // so no keyboard appears and typing produces the decline beep).
-        if (widget.config.enableGestureReveal && mask.isNotEmpty) {
-          return Listener(
-            behavior: HitTestBehavior.translucent,
-            onPointerDown: _onPointerDown,
-            onPointerMove: _onPointerMove,
-            onPointerUp: _onPointerUp,
-            onPointerCancel: _onPointerCancel,
-            child: spoiler,
-          );
-        }
-
-        return spoiler;
+        // Tap-reveal needs a mask: without one toggle() is a no-op, and
+        // a listening layer over the field can keep taps from focusing
+        // it (notably on macOS desktop — no keyboard, and typing only
+        // beeps). So the Listener is inert until there is a mask.
+        //
+        // It stays in the tree either way. Adding it when the first
+        // spoiler appears would change the tree's shape above the field
+        // and remount it: the field would drop focus, the keyboard and
+        // its undo history at the very moment the user marks — or types
+        // — a spoiler.
+        final listens = widget.config.enableGestureReveal && mask.isNotEmpty;
+        return Listener(
+          behavior: listens
+              ? HitTestBehavior.translucent
+              : HitTestBehavior.deferToChild,
+          onPointerDown: listens ? _onPointerDown : null,
+          onPointerMove: listens ? _onPointerMove : null,
+          onPointerUp: listens ? _onPointerUp : null,
+          onPointerCancel: listens ? _onPointerCancel : null,
+          child: spoiler,
+        );
       },
     );
   }

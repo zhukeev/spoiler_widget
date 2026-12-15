@@ -27,6 +27,24 @@ class SpoilerRangeSet {
   /// A mask covering the whole document.
   const SpoilerRangeSet.all() : this._(const [], coversAll: true);
 
+  /// Builds a mask from `(offset, length)` pairs — the shape messaging
+  /// APIs use for message entities (e.g. Telegram's `spoiler` entities,
+  /// whose offsets are UTF-16 code units, the same unit Dart strings
+  /// index by).
+  factory SpoilerRangeSet.fromOffsetLengths(
+    Iterable<(int offset, int length)> entities,
+  ) => SpoilerRangeSet([
+    for (final (offset, length) in entities)
+      TextRange(start: offset, end: offset + length),
+  ]);
+
+  /// The mask as `(offset, length)` pairs — the inverse of
+  /// [SpoilerRangeSet.fromOffsetLengths]. Empty for [coversAll], which
+  /// has no length without a document.
+  List<(int offset, int length)> toOffsetLengths() => [
+    for (final r in ranges) (r.start, r.end - r.start),
+  ];
+
   /// Sorted, non-overlapping ranges. Empty when [coversAll].
   final List<TextRange> ranges;
 

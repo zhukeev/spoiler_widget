@@ -1,5 +1,17 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:spoiler_widget/src/models/spoiler_configs.dart';
+
+/// How the ranges of a [TextSpoilerConfig] reveal.
+enum SpoilerRevealMode {
+  /// One shared state: a tap reveals (or hides) every range at once.
+  together,
+
+  /// Each entry of [TextSpoilerConfig.textRanges] is its own spoiler —
+  /// tapping one reveals only that one, the way spoilers in a chat
+  /// message behave.
+  individual,
+}
 
 /// Configuration for the text-based spoiler effect.
 ///
@@ -20,6 +32,34 @@ class TextSpoilerConfig extends SpoilerConfig {
   /// the subtree's document space — the concatenation of every text
   /// fragment's plain text in tree order. `null` covers the whole subtree.
   final TextSelection? textSelection;
+
+  /// Several ranges to mask, in the same document space as
+  /// [textSelection]. When set it wins over [textSelection]. Build it
+  /// from markup with `SpoilerMarkup.parse(source).mask.ranges`.
+  final List<TextRange>? textRanges;
+
+  /// Whether [textRanges] share one reveal state or reveal one by one.
+  /// [SpoilerRevealMode.individual] needs [textRanges]; with a single
+  /// [textSelection] (or none) there is only one spoiler either way.
+  final SpoilerRevealMode revealMode;
+
+  /// With [SpoilerRevealMode.individual]: called with the index of the
+  /// range (into [textRanges]) whose visibility a gesture changed, and
+  /// whether it is now hidden — the per-range companion of
+  /// [onSpoilerVisibilityChanged].
+  final void Function(int index, bool hidden)? onRangeVisibilityChanged;
+
+  /// Tints the particles with the color of the text they cover instead
+  /// of [ParticleConfig.color], so the effect follows light/dark themes
+  /// without configuration. The color is read from the first masked
+  /// text fragment's root style.
+  final bool matchTextColor;
+
+  /// Blocks pointer interaction with the child and opts it out of any
+  /// enclosing `SelectionArea` while the spoiler is hidden — a masked
+  /// `SelectableText` (or text under a `SelectionArea`) can otherwise
+  /// still be selected and copied through the mask.
+  final bool disableSelectionWhileHidden;
 
   /// The alignment of the text within the spoiler widget.
   ///
@@ -66,6 +106,11 @@ class TextSpoilerConfig extends SpoilerConfig {
   TextSpoilerConfig({
     this.textStyle,
     this.textSelection,
+    this.textRanges,
+    this.revealMode = SpoilerRevealMode.together,
+    this.onRangeVisibilityChanged,
+    this.matchTextColor = false,
+    this.disableSelectionWhileHidden = false,
     this.textAlign,
     this.maxLines,
     this.isEllipsis,
@@ -75,6 +120,8 @@ class TextSpoilerConfig extends SpoilerConfig {
     super.maskConfig,
     super.onSpoilerVisibilityChanged,
     super.shaderConfig,
+    super.behavior,
+    super.onPhaseChanged,
     ParticleConfig? particleConfig,
     super.fadeConfig,
   }) : super(
@@ -94,8 +141,15 @@ class TextSpoilerConfig extends SpoilerConfig {
     SpoilerMask? maskConfig,
     ValueChanged<bool>? onSpoilerVisibilityChanged,
     ShaderConfig? shaderConfig,
+    SpoilerBehavior? behavior,
+    ValueChanged<SpoilerPhase>? onPhaseChanged,
     TextStyle? textStyle,
     TextSelection? textSelection,
+    List<TextRange>? textRanges,
+    SpoilerRevealMode? revealMode,
+    void Function(int index, bool hidden)? onRangeVisibilityChanged,
+    bool? matchTextColor,
+    bool? disableSelectionWhileHidden,
     TextAlign? textAlign,
     int? maxLines,
     bool? isEllipsis,
@@ -113,6 +167,15 @@ class TextSpoilerConfig extends SpoilerConfig {
           onSpoilerVisibilityChanged ?? this.onSpoilerVisibilityChanged,
       textStyle: textStyle ?? this.textStyle,
       textSelection: textSelection ?? this.textSelection,
+      textRanges: textRanges ?? this.textRanges,
+      revealMode: revealMode ?? this.revealMode,
+      onRangeVisibilityChanged:
+          onRangeVisibilityChanged ?? this.onRangeVisibilityChanged,
+      matchTextColor: matchTextColor ?? this.matchTextColor,
+      disableSelectionWhileHidden:
+          disableSelectionWhileHidden ?? this.disableSelectionWhileHidden,
+      behavior: behavior ?? this.behavior,
+      onPhaseChanged: onPhaseChanged ?? this.onPhaseChanged,
       textAlign: textAlign ?? this.textAlign,
       maxLines: maxLines ?? this.maxLines,
       isEllipsis: isEllipsis ?? this.isEllipsis,
@@ -136,6 +199,13 @@ class TextSpoilerConfig extends SpoilerConfig {
     maxLines,
     isEllipsis,
     excludeSemantics,
+    behavior,
+    onPhaseChanged,
+    textRanges == null ? null : Object.hashAll(textRanges!),
+    revealMode,
+    onRangeVisibilityChanged,
+    matchTextColor,
+    disableSelectionWhileHidden,
   );
 
   @override
@@ -154,5 +224,12 @@ class TextSpoilerConfig extends SpoilerConfig {
           textAlign == other.textAlign &&
           maxLines == other.maxLines &&
           isEllipsis == other.isEllipsis &&
-          excludeSemantics == other.excludeSemantics;
+          excludeSemantics == other.excludeSemantics &&
+          behavior == other.behavior &&
+          onPhaseChanged == other.onPhaseChanged &&
+          listEquals(textRanges, other.textRanges) &&
+          revealMode == other.revealMode &&
+          onRangeVisibilityChanged == other.onRangeVisibilityChanged &&
+          matchTextColor == other.matchTextColor &&
+          disableSelectionWhileHidden == other.disableSelectionWhileHidden;
 }
