@@ -13,8 +13,9 @@ A Flutter package to create spoiler animations similar to the one used in Telegr
 
 ## Demo
 
-**[Try the live web demo](https://zhukeev.github.io/spoiler_widget/)** — every
-example page, plus a playground that copies the config you tuned as Dart code.
+**[Try the live web demo](https://zhukeev.github.io/spoiler_widget/)** — a
+playground where you pick what to hide, what covers it and how it reacts, then
+copy the result as Dart code, plus chat, media feed and secret-field examples.
 
 <!-- markdownlint-disable MD033 -->
 | Mask Operation | Demo | Mask Operation | Demo |
@@ -359,7 +360,7 @@ particleConfig: ParticleConfig(
 ),
 ```
 
-Besides `ShaderConfig.particles()`, the package bundles full-cover presets: `ShaderConfig.bokehCover()`, `.liquidMetal()`, `.glitchStripes()`, `.mosaicCensor()` and `.liquidSpectrum()`. The example app's *Shader presets* page (also in the web demo) shows them side by side.
+Besides `ShaderConfig.particles()`, the package bundles full-cover presets: `ShaderConfig.bokehCover()`, `.liquidMetal()`, `.glitchStripes()`, `.mosaicCensor()` and `.liquidSpectrum()`. The example app's *Playground* (also in the web demo) lets you try each one over text or a photo.
 
 ### 4. Custom Fragment Shader (particles.frag)
 

@@ -28,7 +28,7 @@ Everything here is opt-in; 2.0 code needs no changes.
   * `pubspec.yaml` listed two shaders twice.
   * A text exactly the size of its spoiler (a lone word with integer glyph metrics, no padding) was painted in full over its own particles. The child is clipped to the surround of the hidden region, that surround was empty, and an empty clip path was read as "no clip".
   * Web: a shader spoiler over several rects (multi-word text) painted only the last one. CanvasKit keeps reading a `FragmentShader`'s live uniforms instead of snapshotting them at each draw, so every rect was rasterized with the last rect's `uRect`. Each rect now draws with its own shader instance.
-* **Docs & tooling:** README refreshed for 2.x with a 1.x → 2.x migration guide; `doc/recipes.md` (markdown, delta editors, chat kits, entities, screenshot protection); example gains Sequins, Chat, Media & gestures and Shader presets pages and a "Copy config" playground; web demo deployed to GitHub Pages; CPU frame-cost benchmark compared on pull requests.
+* **Docs & tooling:** README refreshed for 2.x with a 1.x → 2.x migration guide; `doc/recipes.md` (markdown, delta editors, chat kits, entities, screenshot protection); example rebuilt around one playground (any content, effect and behavior, with "Copy code") and three scenarios — Chat, Media feed, Secret fields; web demo deployed to GitHub Pages; CPU frame-cost benchmark compared on pull requests.
 
 ## 2.0.0
 
