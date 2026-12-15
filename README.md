@@ -36,6 +36,7 @@ example page, plus a playground that copies the config you tuned as Dart code.
 - **Ripple shockwaves**: tap and ambient ripples displace the particle field.
 - **Particle system**: density, size, drift speed, color (or matched to the hidden text), lifetime, shape paths/presets.
 - **Shaders**: GPU particle rendering and bundled cover presets (bokeh, liquid metal, glitch, mosaic, spectrum), or your own fragment shader.
+- **3D sequins**: `ShaderConfig.sequins()` — a pseudo-3D field of tumbling discs with lit and shadowed faces, glints and bokeh, drawn by one procedural fragment shader.
 - **Accessibility**: honors Reduce Motion; semantics labels keep hidden text away from screen readers.
 - **Power-aware**: pauses offscreen, can freeze an idle field.
 - **Masking support**: custom `Path` + `PathOperation` via `maskConfig`.
@@ -381,6 +382,84 @@ SpoilerTextWrapper(
   child: const Text('GPU-driven particles!'),
 );
 ```
+
+### 5. 3D Sequins (sequins.frag)
+
+`ShaderConfig.sequins()` swaps the dust for a pseudo-3D sequin field: flat
+discs tumble through five depth layers under one light. A disc turned to the
+light shows the sequin color, a disc turned away shows a translucent shadow
+of it; small discs throw four-point glints, and the layers nearest the camera
+fall out of focus into soft bokeh.
+
+```dart
+SpoilerOverlay(
+  config: WidgetSpoilerConfig(
+    imageFilter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+    enableGestureReveal: true,
+    shaderConfig: ShaderConfig.sequins(),
+    particleConfig: const ParticleConfig.sequins(),
+  ),
+  child: const ColoredBox(
+    color: Color(0xFFE5100E),
+    child: SizedBox.expand(),
+  ),
+);
+```
+
+The shader reads `ParticleConfig` at a larger scale than dust —
+`ParticleConfig.sequins()` carries matching defaults:
+
+| Field | Default | Meaning for sequins |
+|-------|---------|---------------------|
+| `maxParticleSize` | 12 | Disc diameter at the focal plane in logical pixels. Nearer and farther discs scale from it. |
+| `density` | 0.0015 | Discs per logical pixel², all depth layers together. Saturates at about `0.47 / maxParticleSize²`, where discs would start to crowd each other. |
+| `maxDriftSpeed` | 40 | Fall speed at the focal plane in px/s. Nearer discs fall faster. |
+| `color` | white | The lit face. Shadowed faces are a translucent dark tone of it; glints whiten it. |
+| `rippleInterval` | 0 | Ambient ripples are off by default. Ripples tip and flash the discs they pass over; a tap reveal always sends one from the touch point. |
+
+It covers text as well, and there it needs no tuning. Inside a text line the
+shader re-fits the field to the line: the discs shrink to what the line
+height holds (`maxParticleSize` is then an upper bound), pack into a ribbon
+and fall slowly, and every disc and glint stays within the line box — a disc
+near its edge is drawn smaller, not fainter, so nothing is cut and nothing
+fades to a smudge. The fit follows the line height, not the screen, so the
+same `ParticleConfig.sequins()` works from a caption to a headline:
+
+```dart
+SpoilerTextWrapper(
+  config: TextSpoilerConfig(
+    enableGestureReveal: true,
+    shaderConfig: ShaderConfig.sequins(),
+    particleConfig: const ParticleConfig.sequins(color: Color(0xFFFFC94D)),
+  ),
+  child: const Text('Glitter over text'),
+);
+```
+
+A hidden range is covered as one ribbon per line, from its first word to its
+last, the spaces between the words included — unlike dust, which is drawn
+word by word. A sequin is an object the eye follows, and a field that
+restarts at every space would leave the words as separate islands.
+`SpoilerTextFieldWrapper` covers its masked ranges the same way.
+
+To change the look, start with `color` — in a line it does most of the
+styling. A saturated color shows as two tones of itself: the lit face in the
+color, the shadowed face in a dark, nearly opaque tone of it — gold and
+bronze. White and grays keep a translucent gray shadow.
+
+A smaller `maxParticleSize` gives finer glitter; raise `density` with it —
+about `0.2 / maxParticleSize²` keeps the ribbon as full as the default. A
+lower `density` thins the ribbon out to a scatter.
+
+Always pass `ParticleConfig.sequins` along with the shader: the text
+default is dust-scale and would shrink the discs to pin-pricks.
+
+Notes:
+
+- Bright colors suit dark or saturated backdrops. On a light backdrop pick a dark `color` — the shader then drops its glints, which would only read as gray haze there.
+- The shader is fully procedural (no sampler): the same asset runs in debug and release builds, and its cost depends on the covered area, not on the number of discs.
+- `lifetime` and `shapePreset` do not apply — discs never respawn, and a shape preset routes rendering to the CPU backends.
+- If the fragment program cannot be loaded, the regular CPU particles are drawn with the same `ParticleConfig`.
 
 ## What's new in 2.1
 

@@ -49,6 +49,54 @@ void main() {
     expect(calls.last, isFalse);
   });
 
+  test('a hidden region covering the whole box still clips the child', () {
+    for (final fadeConfig in [
+      null,
+      const FadeConfig(padding: 3.0, edgeThickness: 20.0),
+    ]) {
+      final controller = SpoilerController(vsync: const TestVSync());
+      addTearDown(controller.dispose);
+
+      // a text exactly the size of its spoiler: the region is the box
+      const box = Rect.fromLTWH(0, 0, 96, 24);
+      controller.initializeParticles(
+        Path()..addRect(box),
+        SpoilerConfig(
+          isEnabled: true,
+          enableGestureReveal: false,
+          fadeConfig: fadeConfig,
+          particleConfig: const ParticleConfig(),
+        ),
+        rects: const [box],
+      );
+      expect(controller.isEnabled, isTrue);
+      expect(controller.isInitialized, isTrue);
+
+      // The surround of the region is empty here, and the render object
+      // reads an empty path as "no clip" — the child would paint in full.
+      final clip = controller.createSplashPathMaskClipper(box.size);
+      expect(clip.computeMetrics().isNotEmpty, isTrue);
+      // What the clip does leave is nothing a pixel can show.
+      final left = clip.getBounds();
+      expect(left.width * left.height, lessThan(0.001));
+      expect(clip.contains(const Offset(48, 12)), isFalse);
+
+      // With room around the region the surround is the real thing.
+      final roomy = controller.createSplashPathMaskClipper(const Size(120, 40));
+      expect(roomy.contains(const Offset(110, 32)), isTrue);
+      expect(roomy.contains(const Offset(48, 12)), isFalse);
+
+      // Revealed, nothing is hidden: no clip at all.
+      controller.disable();
+      if (fadeConfig == null) {
+        expect(
+          controller.createSplashPathMaskClipper(box.size).computeMetrics(),
+          isEmpty,
+        );
+      }
+    }
+  });
+
   test('disable stops immediately when fade is disabled', () {
     final controller = SpoilerController(vsync: const TestVSync());
     addTearDown(controller.dispose);

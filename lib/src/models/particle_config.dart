@@ -81,6 +81,47 @@ class ParticleConfig {
     this.shapePreset,
   });
 
+  /// Defaults for the 3D sequin field ([ShaderConfig.sequins]), which
+  /// reads the same fields at a larger scale than dust:
+  ///
+  /// * [maxParticleSize] — disc diameter at the focal plane; nearer and
+  ///   farther discs scale from it (roughly ×0.2 … ×7).
+  /// * [density] — discs per logical pixel², all depth layers together.
+  ///   The field saturates once discs would start to crowd each other.
+  /// * [maxDriftSpeed] — fall speed at the focal plane in px/s; nearer
+  ///   discs fall faster.
+  /// * [color] — the lit face. The shadowed face is a translucent dark
+  ///   tone of it, and glints whiten it; dark colors drop the glints,
+  ///   which only read as haze on the light backdrops they are meant for.
+  /// * Ripples tip and flash the discs they pass over instead of
+  ///   displacing them. Ambient ripples are off by default
+  ///   ([rippleInterval] 0) — the field is busy enough on its own; a tap
+  ///   reveal still sends one from the touch point.
+  ///
+  /// Over text these defaults need no tuning: inside a text line the
+  /// shader fits the discs to the line height ([maxParticleSize] is then
+  /// an upper bound), packs them into a ribbon and slows the fall. A
+  /// saturated [color] shows there as two tones of itself: its shadowed
+  /// face becomes a dark, nearly opaque tone of the color. For finer
+  /// glitter lower [maxParticleSize] and raise [density] with it — about
+  /// `0.2 / maxParticleSize²` keeps the ribbon as full.
+  ///
+  /// [lifetime] and [shapePreset] do not apply: discs never respawn, and
+  /// a shape preset would route rendering away from the shader.
+  const ParticleConfig.sequins({
+    this.density = 0.0015,
+    this.color = Colors.white,
+    this.maxParticleSize = 12.0,
+    this.maxDriftSpeed = 40.0,
+    this.rippleSpeed = 320.0,
+    this.rippleWidth = 14.0,
+    this.rippleStrength = 1.0,
+    this.rippleInterval = 0.0,
+    this.rippleCount = 1,
+    this.maxConcurrentRipples = 3,
+  }) : lifetime = 1.0,
+       shapePreset = null;
+
   factory ParticleConfig.defaultConfig() => const ParticleConfig();
 
   /// Omitting [shapePreset] keeps the current one; passing null clears it.

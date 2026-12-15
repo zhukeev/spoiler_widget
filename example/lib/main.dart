@@ -5,6 +5,7 @@ import 'pages/spoiler_chat_page.dart';
 import 'pages/spoiler_debug_page.dart';
 import 'pages/spoiler_gestures_page.dart';
 import 'pages/spoiler_overlay_page.dart';
+import 'pages/spoiler_sequins_page.dart';
 import 'pages/spoiler_shader_gallery_page.dart';
 import 'pages/spoiler_text_field_page.dart';
 import 'pages/spoiler_text_page.dart';
@@ -67,6 +68,7 @@ class _DemoListPage extends StatelessWidget {
         'SpoilerOverlay Full',
         () => const SpoilerOverlayPage(fullPage: true),
       ),
+      _DemoEntry('Sequins (3D particles)', () => const SpoilerSequinsPage()),
       _DemoEntry(
         'Chat (markup, per-spoiler reveal)',
         () => const SpoilerChatPage(),

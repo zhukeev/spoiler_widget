@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/rendering.dart';
 
 /// Minimal interface to access text layout boxes from either RenderEditable or TextPainter.
@@ -188,18 +190,20 @@ class SpoilerGeometry {
 /// Builds spoiler geometry for a given selection.
 ///
 /// Uses any [TextLayoutClient] (RenderEditable/TextPainter) and skips whitespace
-/// by default.
+/// by default; see [buildSelectionPath] for [lineRuns].
 SpoilerGeometry? buildSpoilerGeometry({
   required TextLayoutClient layout,
   required String text,
   required TextSelection selection,
   bool skipWhitespace = true,
+  bool lineRuns = false,
 }) {
   final (path, rects) = buildSelectionPath(
     layout: layout,
     text: text,
     selection: selection,
     skipWhitespace: skipWhitespace,
+    lineRuns: lineRuns,
   );
   if (path == null) return null;
 
@@ -212,11 +216,19 @@ SpoilerGeometry? buildSpoilerGeometry({
 /// boundaries — whitespace runs produce no boxes, and scripts without
 /// spaces (Thai, Lao, …) segment at real word breaks rather than forming
 /// one giant `\S+` run per line.
+///
+/// [lineRuns] keeps that segmentation and adds the whitespace that sits
+/// between two words of one line, so the words of a line form an unbroken
+/// run of touching boxes. Whitespace that leads or trails the selection,
+/// hangs at a line break or fills a blank line still produces nothing —
+/// unlike `skipWhitespace: false`, which takes the engine's boxes as they
+/// come, hanging whitespace past the line end included.
 (Path?, List<Rect>) buildSelectionPath({
   required TextLayoutClient layout,
   required String text,
   required TextSelection selection,
   bool skipWhitespace = true,
+  bool lineRuns = false,
 }) {
   // TextSelection.start/end are already ordered (start <= end).
   final int start = selection.start.clamp(0, text.length);
@@ -226,17 +238,24 @@ SpoilerGeometry? buildSpoilerGeometry({
   final path = Path();
   final boxList = <Rect>[];
 
-  void addBoxes(int runStart, int runEnd) {
-    for (final box in layout.getBoxesForSelection(
-      TextSelection(baseOffset: runStart, extentOffset: runEnd),
-    )) {
-      final rect = box.toRect();
-      boxList.add(rect);
-      path.addRect(rect);
-    }
+  void add(Rect rect) {
+    boxList.add(rect);
+    path.addRect(rect);
   }
 
-  if (skipWhitespace) {
+  List<Rect> boxesFor(int runStart, int runEnd) => [
+    for (final box in layout.getBoxesForSelection(
+      TextSelection(baseOffset: runStart, extentOffset: runEnd),
+    ))
+      box.toRect(),
+  ];
+
+  if (skipWhitespace || lineRuns) {
+    // For line runs: the last box of the word before, and where the
+    // whitespace after that word began.
+    Rect? before;
+    int? gapStart;
+
     var cursor = start;
     while (cursor < end) {
       final word = layout.getWordBoundary(TextPosition(offset: cursor));
@@ -245,13 +264,50 @@ SpoilerGeometry? buildSpoilerGeometry({
       if (wordEnd <= cursor) wordEnd = cursor + 1; // never stall
       if (wordStart < wordEnd &&
           text.substring(wordStart, wordEnd).trim().isNotEmpty) {
-        addBoxes(wordStart, wordEnd);
+        final boxes = boxesFor(wordStart, wordEnd);
+        if (lineRuns && boxes.isNotEmpty) {
+          if (before != null && gapStart != null) {
+            final gap = boxesFor(gapStart, wordStart);
+            if (gap.length == 1 && _bridges(gap.single, before, boxes.first)) {
+              add(gap.single);
+            }
+          }
+          before = boxes.last;
+          gapStart = null;
+        }
+        boxes.forEach(add);
+      } else if (lineRuns) {
+        gapStart ??= cursor;
       }
       cursor = wordEnd;
     }
   } else {
-    addBoxes(start, end);
+    boxesFor(start, end).forEach(add);
   }
 
   return boxList.isEmpty ? (null, const <Rect>[]) : (path, boxList);
+}
+
+/// Whether the whitespace box [gap] sits between the word boxes [before]
+/// and [after] on one line, touching both. Whitespace that hangs at a
+/// line break touches one word only — and so does, in bidirectional
+/// text, whitespace whose other neighbour is a word outside the
+/// selection.
+bool _bridges(Rect gap, Rect before, Rect after) {
+  if (gap.width <= 0) return false;
+
+  // Fonts mix on a line (an emoji among letters), so box heights differ:
+  // one line is boxes that mostly overlap, not boxes with equal edges.
+  bool sameLine(Rect a, Rect b) {
+    final overlap = math.min(a.bottom, b.bottom) - math.max(a.top, b.top);
+    return overlap > 0.5 * math.min(a.height, b.height);
+  }
+
+  bool touches(Rect a, Rect b) =>
+      (a.left - b.right).abs() <= 0.5 || (a.right - b.left).abs() <= 0.5;
+
+  return sameLine(gap, before) &&
+      sameLine(gap, after) &&
+      touches(gap, before) &&
+      touches(gap, after);
 }

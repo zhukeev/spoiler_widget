@@ -29,6 +29,7 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
     this.enableOverlay = false,
     this.onVisibilityChanged,
     this.onTextColor,
+    this.coverLineRuns = false,
   });
 
   /// Reports whether the spoiler intersects every enclosing viewport —
@@ -86,6 +87,11 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
   /// rebuilds reserved for structural changes.
   final Listenable? repaintListenable;
 
+  /// Whether the whitespace between two words of one line joins them
+  /// into a run. By default a text range is covered word by word and the
+  /// whitespace stays outside the spoiler region.
+  final bool coverLineRuns;
+
   @override
   RenderSpoiler createRenderObject(BuildContext context) {
     return RenderSpoiler(
@@ -101,6 +107,7 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
       repaintListenable: repaintListenable,
       onVisibilityChanged: onVisibilityChanged,
       onTextColor: onTextColor,
+      coverLineRuns: coverLineRuns,
     );
   }
 
@@ -121,7 +128,8 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
       ..repaintListenable = repaintListenable
       ..onVisibilityChanged = onVisibilityChanged
       ..onTextColor = onTextColor
-      ..enableOverlay = enableOverlay;
+      ..enableOverlay = enableOverlay
+      ..coverLineRuns = coverLineRuns;
   }
 
   List<TextRange>? get _resolvedTextRanges =>
@@ -149,6 +157,7 @@ class RenderSpoiler extends RenderProxyBox {
     bool enableOverlay = false,
     this.onVisibilityChanged,
     ValueChanged<Color?>? onTextColor,
+    bool coverLineRuns = false,
     RenderBox? child,
   }) : _onTextColor = onTextColor,
        _onPaint = onPaint,
@@ -161,6 +170,7 @@ class RenderSpoiler extends RenderProxyBox {
        _editableMasks = editableMasks,
        _repaintListenable = repaintListenable,
        _enableOverlay = enableOverlay,
+       _coverLineRuns = coverLineRuns,
        super(child);
 
   @override
@@ -324,6 +334,16 @@ class RenderSpoiler extends RenderProxyBox {
   set enableOverlay(bool value) {
     if (_enableOverlay != value) {
       _enableOverlay = value;
+      markNeedsPaint();
+    }
+  }
+
+  /// See [SpoilerRenderObjectWidget.coverLineRuns].
+  bool _coverLineRuns;
+  set coverLineRuns(bool value) {
+    if (_coverLineRuns != value) {
+      _coverLineRuns = value;
+      _rectsDirty = true;
       markNeedsPaint();
     }
   }
@@ -646,6 +666,7 @@ class RenderSpoiler extends RenderProxyBox {
           extentOffset: local.end.clamp(0, text.length),
         ),
         skipWhitespace: true,
+        lineRuns: _coverLineRuns,
       );
       if (geom == null) return;
 

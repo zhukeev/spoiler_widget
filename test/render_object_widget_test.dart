@@ -23,6 +23,62 @@ void main() {
     expect(rects, isNotEmpty);
   });
 
+  testWidgets('coverLineRuns adds the whitespace between words of a line', (
+    tester,
+  ) async {
+    List<Rect> rects = const [];
+
+    Widget build({required bool coverLineRuns, required double width}) =>
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: width,
+              child: SpoilerRenderObjectWidget(
+                coverLineRuns: coverLineRuns,
+                onInit: (value) => rects = value,
+                child: const Text(
+                  'aaaa bbbb cc',
+                  style: TextStyle(fontSize: 20),
+                ),
+              ),
+            ),
+          ),
+        );
+
+    await tester.pumpWidget(build(coverLineRuns: false, width: 400));
+    await tester.pump();
+    // word by word: the spaces are outside the region
+    expect(rects, const [
+      Rect.fromLTRB(0, 0, 80, 20),
+      Rect.fromLTRB(100, 0, 180, 20),
+      Rect.fromLTRB(200, 0, 240, 20),
+    ]);
+
+    // the same render object re-collects when the flag flips
+    await tester.pumpWidget(build(coverLineRuns: true, width: 400));
+    await tester.pump();
+    expect(rects, const [
+      Rect.fromLTRB(0, 0, 80, 20),
+      Rect.fromLTRB(80, 0, 100, 20),
+      Rect.fromLTRB(100, 0, 180, 20),
+      Rect.fromLTRB(180, 0, 200, 20),
+      Rect.fromLTRB(200, 0, 240, 20),
+    ]);
+
+    // Wrapped after 'bbbb': the space that hangs at the break stays out,
+    // so nothing reaches past the 180px the text is wide.
+    await tester.pumpWidget(build(coverLineRuns: true, width: 180));
+    await tester.pump();
+    expect(rects, const [
+      Rect.fromLTRB(0, 0, 80, 20),
+      Rect.fromLTRB(80, 0, 100, 20),
+      Rect.fromLTRB(100, 0, 180, 20),
+      Rect.fromLTRB(0, 20, 40, 40),
+    ]);
+  });
+
   testWidgets(
     'SpoilerRenderObjectWidget reports selection rects for TextField',
     (tester) async {
