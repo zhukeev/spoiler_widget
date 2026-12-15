@@ -6,6 +6,7 @@ Everything here is opt-in; 2.0 code needs no changes.
 
 * **New — content:**
   * `SpoilerMarkup.parse` / `SpoilerMarkup.format` — `||hidden||` markup to plain text + `SpoilerRangeSet` and back, with a configurable delimiter and backslash escaping. `SpoilerEditingController.fromMarkup` / `toMarkup` do the same for fields.
+  * `SpoilerEditingController.convertTypedMarkup` — a `||pair||` typed or pasted into a field becomes a spoiler as it closes (opt-in; waits for the IME, respects `\||`, never rewrites text that was already there).
   * `SpoilerRangeSet.fromOffsetLengths` / `toOffsetLengths` for offset/length entity formats.
   * `TextSpoilerConfig.textRanges` + `revealMode: SpoilerRevealMode.individual` — each masked range is its own spoiler and reveals on its own; `onRangeVisibilityChanged` reports which one.
   * `TextSpoilerConfig.matchTextColor` — particles take the color of the text they hide and follow theme changes.
@@ -26,6 +27,8 @@ Everything here is opt-in; 2.0 code needs no changes.
 * **Fixes:**
   * Web: masked text that left a hole in the wrapper's bounds showed through the particles — boolean path results are now tagged even-odd on the web, where the renderer otherwise fills the hole.
   * `pubspec.yaml` listed two shaders twice.
+  * `SpoilerTextFieldWrapper` remounted its field when the first spoiler was marked, so the field lost focus, the keyboard and its undo history at that moment. The tap listener now stays in the tree and is inert until there is a mask.
+  * Undo and redo in a spoiler field now restore the mask with the text: a spoiler that was undone no longer comes back from redo as plain text.
   * A text exactly the size of its spoiler (a lone word with integer glyph metrics, no padding) was painted in full over its own particles. The child is clipped to the surround of the hidden region, that surround was empty, and an empty clip path was read as "no clip".
   * Web: a shader spoiler over several rects (multi-word text) painted only the last one. CanvasKit keeps reading a `FragmentShader`'s live uniforms instead of snapshotting them at each draw, so every rect was rasterized with the last rect's `uRect`. Each rect now draws with its own shader instance.
 * **Docs & tooling:** README refreshed for 2.x with a 1.x → 2.x migration guide; `doc/recipes.md` (markdown, delta editors, chat kits, entities, screenshot protection); example rebuilt around one playground (any content, effect and behavior, with "Copy code") and three scenarios — Chat, Media feed, Secret fields; web demo deployed to GitHub Pages; CPU frame-cost benchmark compared on pull requests.

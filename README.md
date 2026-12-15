@@ -481,6 +481,20 @@ final controller = SpoilerEditingController.fromMarkup('pin: ||4921||');
 final toSend = controller.toMarkup();
 ```
 
+A field can also take markup as it is typed. With `convertTypedMarkup`
+a `||pair||` typed or pasted into the field becomes a spoiler the moment
+it closes — the bars go, the text between them is masked, exactly as if
+it had been marked from the selection menu:
+
+```dart
+final controller = SpoilerEditingController(convertTypedMarkup: true);
+```
+
+It is off by default (bars are then ordinary characters), waits for the
+IME to finish composing, leaves a `\||` escaped pair alone, and only
+converts a pair the edit itself completed — text already in the field is
+not rewritten.
+
 A backslash escapes the delimiter (`\||`), the delimiter is configurable
 (`delimiter: '~~'`), and an unpaired opener stays literal text. For
 backend formats that use entities instead of markup (Telegram-style

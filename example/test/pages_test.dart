@@ -100,41 +100,33 @@ void main() {
     });
   });
 
-  group('chat compose box', () {
-    String send(String markup, {String? typed}) {
-      final controller = SpoilerEditingController.fromMarkup(markup);
-      addTearDown(controller.dispose);
-      if (typed != null) controller.text = controller.text + typed;
-      return composeToMarkup(controller);
-    }
+  testWidgets('chat: bars typed into the compose box send a spoiler', (
+    tester,
+  ) async {
+    await _pumpPage(tester, const SpoilerChatPage(), _phone);
 
-    test('keeps spoilers marked from the menu', () {
-      expect(send('code is ||4921||'), 'code is ||4921||');
-    });
+    await tester.enterText(find.byType(TextField), 'code is ||4921||');
+    await tester.pump(const Duration(milliseconds: 100));
+    // converted in the field: the bars are gone, the digits are masked
+    final field = tester.widget<TextField>(find.byType(TextField));
+    final controller = field.controller! as SpoilerEditingController;
+    expect(controller.text, 'code is 4921');
+    expect(controller.mask.ranges, [const TextRange(start: 8, end: 12)]);
 
-    test('takes markup typed by hand', () {
-      final controller = SpoilerEditingController(text: 'menu ||spoiler||');
-      addTearDown(controller.dispose);
-      final sent = composeToMarkup(controller);
-      expect(sent, 'menu ||spoiler||');
-      expect(SpoilerMarkup.parse(sent).text, 'menu spoiler');
-      expect(SpoilerMarkup.parse(sent).mask.ranges, [
-        const TextRange(start: 5, end: 12),
-      ]);
-    });
+    await tester.tap(find.byIcon(Icons.send));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('code is 4921'), findsOneWidget);
+    expect(find.textContaining('||'), findsNothing);
+    expect(tester.takeException(), isNull);
 
-    test('mixes both in one message', () {
-      final sent = send('a ||b|| c', typed: ' ||d||');
-      expect(SpoilerMarkup.parse(sent).text, 'a b c d');
-      expect(SpoilerMarkup.parse(sent).mask.ranges, hasLength(2));
-    });
+    await _unmount(tester);
+  });
 
-    test('a stray pair of bars stays literal text', () {
-      final sent = send('a ||b||', typed: ' || c');
-      final parsed = SpoilerMarkup.parse(sent);
-      expect(parsed.text, 'a b || c');
-      expect(parsed.mask.ranges, [const TextRange(start: 2, end: 3)]);
-    });
+  test('playground field code carries convertTypedMarkup', () {
+    final state = PlaygroundState()..content = PlaygroundContent.field;
+    expect(state.code, contains('convertTypedMarkup: true,'));
+    state.convertTypedMarkup = false;
+    expect(state.code, isNot(contains('convertTypedMarkup')));
   });
 
   for (final size in [_phone, _desktop]) {

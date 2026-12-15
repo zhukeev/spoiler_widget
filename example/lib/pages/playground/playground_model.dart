@@ -108,6 +108,10 @@ class PlaygroundState {
   /// [disableSelection] on.
   bool selectable = false;
 
+  /// Text field only: `||bars||` typed into the field become a spoiler
+  /// as they close ([SpoilerEditingController.convertTypedMarkup]).
+  bool convertTypedMarkup = true;
+
   /// The paragraph, as markup — edited in the Content tab.
   String markup =
       'The killer is ||the butler||. He hid ||the letter|| under '
@@ -372,6 +376,7 @@ class PlaygroundState {
       PlaygroundContent.field => [
         'final controller = SpoilerEditingController.fromMarkup(',
         "  'pin: ||4921||',",
+        if (convertTypedMarkup) '  convertTypedMarkup: true,',
         ');',
         '',
         'SpoilerTextFieldWrapper(',

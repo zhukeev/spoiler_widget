@@ -15,6 +15,7 @@ class SecretFieldPage extends StatefulWidget {
 class _SecretFieldPageState extends State<SecretFieldPage> {
   final _note = SpoilerEditingController.fromMarkup(
     'Wi-Fi: ||correct horse battery|| · door code: ||4921||',
+    convertTypedMarkup: true,
   );
   String _sent = '';
 
@@ -69,10 +70,10 @@ class _SecretFieldPageState extends State<SecretFieldPage> {
                     ),
                     const _Heading('Shared note'),
                     Text(
-                      'Select part of the text and pick Spoiler from the '
-                      'menu to hide it; the same menu unhides it. The '
-                      'field stores plain text plus a mask and hands it '
-                      'back as markup.',
+                      'Type ||bars|| around a part to hide it, or select '
+                      'it and pick Spoiler from the menu; the same menu '
+                      'unhides it. The field stores plain text plus a '
+                      'mask and hands it back as markup.',
                       style: TextStyle(
                         color: scheme.onSurfaceVariant,
                         fontSize: 13,

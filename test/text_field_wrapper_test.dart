@@ -395,7 +395,7 @@ void main() {
   });
 
   testWidgets(
-    'SpoilerTextFieldWrapper adds gesture listener only when enabled and masked',
+    'SpoilerTextFieldWrapper listens for taps only when enabled and masked',
     (tester) async {
       final controller = SpoilerEditingController(text: 'secret');
       addTearDown(controller.dispose);
@@ -429,27 +429,41 @@ void main() {
         matching: find.byType(Listener),
       );
 
-      // No gesture reveal → no listener.
+      // The Listener is always in the tree — adding it with the first
+      // spoiler would remount the field — but it is inert until needed.
+      void expectListening(bool listening) {
+        final widget = tester.widget<Listener>(listener);
+        expect(widget.onPointerDown, listening ? isNotNull : isNull);
+        expect(widget.onPointerUp, listening ? isNotNull : isNull);
+        expect(
+          widget.behavior,
+          listening
+              ? HitTestBehavior.translucent
+              : HitTestBehavior.deferToChild,
+        );
+      }
+
+      // No gesture reveal → inert.
       await tester.pumpWidget(
         buildWrapper(enableGestureReveal: false, hasMask: false),
       );
       await tester.pump();
-      expect(listener, findsNothing);
+      expectListening(false);
 
-      // Gesture reveal but no mask → no listener (toggle is a no-op).
+      // Gesture reveal but no mask → inert (toggle is a no-op).
       await tester.pumpWidget(
         buildWrapper(enableGestureReveal: true, hasMask: false),
       );
       await tester.pump();
-      expect(listener, findsNothing);
+      expectListening(false);
 
-      // Gesture reveal with a mask → listener present.
+      // Gesture reveal with a mask → listening.
       controller.mask = controller.mask.add(const TextRange(start: 0, end: 6));
       await tester.pumpWidget(
         buildWrapper(enableGestureReveal: true, hasMask: true),
       );
       await tester.pump();
-      expect(listener, findsOneWidget);
+      expectListening(true);
     },
   );
 

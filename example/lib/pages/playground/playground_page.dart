@@ -24,7 +24,25 @@ class _PlaygroundPageState extends State<PlaygroundPage> {
   late final TextEditingController _markup = TextEditingController(
     text: _s.markup,
   );
-  var _field = SpoilerEditingController.fromMarkup(_fieldMarkup);
+  late SpoilerEditingController _field = _newField(_fieldMarkup);
+
+  SpoilerEditingController _newField(String markup) =>
+      SpoilerEditingController.fromMarkup(
+        markup,
+        convertTypedMarkup: _s.convertTypedMarkup,
+      );
+
+  /// The option is fixed per controller, so flipping it swaps the
+  /// controller — keeping what was typed.
+  void _swapField(VoidCallback mutate) {
+    final previous = _field;
+    _set(() {
+      mutate();
+      _field = _newField(previous.toMarkup());
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => previous.dispose());
+  }
+
   final _log = <String>[];
 
   // The preview is rebuilt from scratch on every discrete change, so no
@@ -65,7 +83,7 @@ class _PlaygroundPageState extends State<PlaygroundPage> {
     setState(() {
       _s = PlaygroundState();
       _markup.text = _s.markup;
-      _field = SpoilerEditingController.fromMarkup(_fieldMarkup);
+      _field = _newField(_fieldMarkup);
       _log.clear();
       debugForcedParticleBackend = _s.forcedBackend;
       _generation++;
@@ -251,7 +269,7 @@ class _PlaygroundPageState extends State<PlaygroundPage> {
             style: style,
             cursorColor: _ink,
             decoration: InputDecoration(
-              hintText: 'Type, select, then pick Spoiler',
+              hintText: 'Type ||bars|| or select and pick Spoiler',
               hintStyle: TextStyle(color: _ink.withValues(alpha: 0.4)),
               enabledBorder: UnderlineInputBorder(
                 borderSide: BorderSide(color: _ink.withValues(alpha: 0.3)),
@@ -342,8 +360,8 @@ class _PlaygroundPageState extends State<PlaygroundPage> {
       PlaygroundContent.paragraph =>
         'SpoilerTextWrapper with textRanges parsed from markup.',
       PlaygroundContent.field =>
-        'SpoilerTextFieldWrapper: select text in the field and pick '
-            'Spoiler from the menu to mark or unmark it.',
+        'SpoilerTextFieldWrapper: type ||bars|| around a part, or '
+            'select it and pick Spoiler from the menu.',
       PlaygroundContent.photo => 'SpoilerOverlay over a widget, with a blur.',
       PlaygroundContent.fullScreen =>
         'SpoilerOverlay over a whole screen of content.',
@@ -365,6 +383,15 @@ class _PlaygroundPageState extends State<PlaygroundPage> {
         onChanged: (value) => _set(() => _s.markup = value),
       ),
     ],
+    if (_s.content == PlaygroundContent.field)
+      PlaygroundSwitch(
+        label: 'Convert typed ||markup||',
+        hint:
+            'convertTypedMarkup: a pair turns into a spoiler as it '
+            'closes. Off, bars are ordinary characters.',
+        value: _s.convertTypedMarkup,
+        onChanged: (v) => _swapField(() => _s.convertTypedMarkup = v),
+      ),
     const PlaygroundSection('Appearance'),
     PlaygroundSwitch(
       label: 'Dark backdrop',

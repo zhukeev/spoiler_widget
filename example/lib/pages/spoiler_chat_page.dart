@@ -1,45 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:spoiler_widget/spoiler_widget.dart';
 
-/// What the compose box sends: the spoilers marked from the selection
-/// menu, plus any `||markup||` the user typed by hand.
-///
-/// [SpoilerEditingController.toMarkup] alone treats typed bars as plain
-/// text and escapes them — right for a field that stores what the user
-/// sees, wrong for a chat where people type markup. So unmarked text is
-/// passed through as written, as long as its bars pair up; a stray `||`
-/// is escaped so it can't swallow the text after it.
-String composeToMarkup(SpoilerEditingController controller) {
-  final text = controller.text;
-  final out = StringBuffer();
-  for (final (range, masked) in controller.mask.segments(
-    TextRange(start: 0, end: text.length),
-  )) {
-    final piece = text.substring(range.start, range.end);
-    if (masked) {
-      out.write(
-        SpoilerMarkup.format(
-          piece,
-          SpoilerRangeSet([TextRange(start: 0, end: piece.length)]),
-        ),
-      );
-      continue;
-    }
-    final typed = SpoilerMarkup.parse(piece);
-    final wellFormed = SpoilerMarkup.format(typed.text, typed.mask) == piece;
-    out.write(
-      wellFormed
-          ? piece
-          : SpoilerMarkup.format(piece, const SpoilerRangeSet.empty()),
-    );
-  }
-  return out.toString();
-}
-
 /// A messenger-style thread: messages are stored as markup
 /// (`||hidden||`), each spoiler in a bubble reveals on its own, and the
-/// compose box marks spoilers from the selection menu — or takes markup
-/// typed by hand — and sends markup.
+/// compose box turns typed `||bars||` into spoilers on the spot, marks
+/// them from the selection menu too, and sends markup.
 class SpoilerChatPage extends StatefulWidget {
   const SpoilerChatPage({super.key});
 
@@ -60,7 +25,9 @@ class _SpoilerChatPageState extends State<SpoilerChatPage> {
   ];
 
   final _compose = SpoilerEditingController.fromMarkup(
-    r'Pick ||Spoiler|| from the selection menu, or type \|\|bars\|\|',
+    r'Type \|\|bars\|\| around a spoiler, or pick ||Spoiler|| from the menu',
+    // ||bars|| typed into the field turn into a spoiler as they close
+    convertTypedMarkup: true,
   );
   bool _dark = true;
 
@@ -73,7 +40,7 @@ class _SpoilerChatPageState extends State<SpoilerChatPage> {
   void _send() {
     if (_compose.text.trim().isEmpty) return;
     setState(() {
-      _messages.add((composeToMarkup(_compose), true));
+      _messages.add((_compose.toMarkup(), true));
       _compose
         ..mask = const SpoilerRangeSet.empty()
         ..clear();
