@@ -294,6 +294,14 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
     return ShaderSpoilerDrawer._(renderer);
   }
 
+  /// A drawer for [assetPath] if its program is already loaded, else
+  /// `null` — lets a spoiler start on its shader instead of a frame of
+  /// the particle fallback.
+  static ShaderSpoilerDrawer? createIfLoaded(String assetPath) {
+    final renderer = SpoilerShaderRenderer.createIfLoaded(assetPath);
+    return renderer == null ? null : ShaderSpoilerDrawer._(renderer);
+  }
+
   @override
   bool get hasContent => true;
 
@@ -530,7 +538,7 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
   }
 
   @override
-  void dispose() {}
+  void dispose() => _renderer.dispose();
 }
 
 /// Hermite smoothstep — 0 below [edge0], 1 above [edge1], smooth between.

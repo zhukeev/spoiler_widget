@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+* **New:** `ShaderConfig.precache([configs])` loads and compiles shaders ahead of time (all bundled ones when `configs` is omitted), so the first spoiler of a shader starts on it, and on the web its first frame no longer compiles the shader (from a few to tens of milliseconds per shader in CanvasKit).
+* **Fixes:**
+  * A shader spoiler drew CPU particles for a frame or two before its shader took over, every time one appeared, because the shader was loaded again for each spoiler. Loaded shaders are now kept, and a spoiler starts on a shader that is already loaded.
+  * Turning a shader off (or switching to another) while it was still loading brought it back once the load finished.
+  * Shader spoilers did not release their `FragmentShader`s when they were disposed.
+
 ## 2.1.0
 
 Everything here is opt-in; 2.0 code needs no changes.
