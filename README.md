@@ -16,6 +16,11 @@ A Flutter package to create spoiler animations similar to the one used in Telegr
 **[Try the live web demo](https://zhukeev.github.io/spoiler_widget/)** — a
 playground where you pick what to hide, what covers it and how it reacts, then
 copy the result as Dart code, plus chat, media feed and secret-field examples.
+Each opens directly:
+[playground](https://zhukeev.github.io/spoiler_widget/?demo=playground&effect=sequins),
+[chat](https://zhukeev.github.io/spoiler_widget/?demo=chat),
+[media feed](https://zhukeev.github.io/spoiler_widget/?demo=feed),
+[secret fields](https://zhukeev.github.io/spoiler_widget/?demo=secrets).
 
 <!-- markdownlint-disable MD033 -->
 | Mask Operation | Demo | Mask Operation | Demo |

@@ -8,6 +8,14 @@ repository: https://github.com/zhukeev/spoiler_widget
 screenshots:
   - description: 'Spoiler Widget Demo'
     path: assets/spoiler_widget.jpg
+  - description: 'Sequins particle effect over a paragraph (playground)'
+    path: assets/screenshots/sequins.webp
+  - description: 'Chat with ||markup|| spoilers revealed one by one'
+    path: assets/screenshots/chat.webp
+  - description: 'Media feed: images covered until tapped, held or scratched'
+    path: assets/screenshots/feed.webp
+  - description: 'Secret fields: card number, recovery code and a text field'
+    path: assets/screenshots/secrets.webp
 
 environment:
   sdk: ">=3.8.0 <4.0.0"
@@ -25,8 +33,8 @@ topics:
   - spoiler
   - text
   - particle
-  - hidden
-  - hide
+  - animation
+  - shader
 
 dependencies:
   flutter:

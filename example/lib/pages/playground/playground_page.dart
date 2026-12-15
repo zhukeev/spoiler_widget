@@ -10,7 +10,11 @@ import 'playground_model.dart';
 /// hide (Content), what covers it (Effect) and how it reacts (Behavior),
 /// then copy the result as Dart.
 class PlaygroundPage extends StatefulWidget {
-  const PlaygroundPage({super.key});
+  const PlaygroundPage({super.key, this.initialEffect});
+
+  /// Name of a [PlaygroundEffect] to start with, e.g. from the web demo's
+  /// `?demo=playground&effect=sequins` link. Unknown names are ignored.
+  final String? initialEffect;
 
   @override
   State<PlaygroundPage> createState() => _PlaygroundPageState();
@@ -20,7 +24,22 @@ class _PlaygroundPageState extends State<PlaygroundPage> {
   static const _fieldMarkup = 'pin: ||4921|| · card: ||5536 0921||';
   static const _maxLogLines = 40;
 
-  var _s = PlaygroundState();
+  late var _s = _initialState();
+
+  PlaygroundState _initialState() {
+    final state = PlaygroundState();
+    final effect = PlaygroundEffect.values.asNameMap()[widget.initialEffect];
+    if (effect != null) {
+      state.effect = effect;
+      // Same as picking it in the Cover chips: shapes need atlas or vector.
+      if (effect == PlaygroundEffect.shapes &&
+          state.backend != ParticleRenderBackend.vector) {
+        state.backend = ParticleRenderBackend.atlas;
+      }
+    }
+    return state;
+  }
+
   late final TextEditingController _markup = TextEditingController(
     text: _s.markup,
   );
