@@ -941,4 +941,83 @@ void main() {
       });
     }
   });
+
+  group('density', () {
+    // Share of a 360x260 field that differs from the backdrop, the shader
+    // driven directly with the uniforms the drawer would send.
+    Future<double?> coverage(
+      WidgetTester tester, {
+      required double density,
+      required double size,
+    }) => tester.runAsync<double?>(() async {
+      final ui.FragmentProgram program;
+      try {
+        program = await ui.FragmentProgram.fromAsset('shaders/sequins.frag');
+      } catch (_) {
+        return null;
+      }
+      const rect = Rect.fromLTWH(0, 0, 360, 260);
+      final uniforms = _uniforms(
+        _config(
+          particleConfig: ParticleConfig.sequins(
+            density: density,
+            maxParticleSize: size,
+          ),
+        ),
+        rect: rect,
+      );
+      final shader = program.fragmentShader();
+      for (var i = 0; i < uniforms.length; i++) {
+        shader.setFloat(i, uniforms[i]);
+      }
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder)
+        ..drawRect(rect, Paint()..color = const Color(0xFF202020))
+        ..drawRect(rect, Paint()..shader = shader);
+      final image = await recorder.endRecording().toImage(360, 260);
+      final bytes = (await image.toByteData())!;
+      image.dispose();
+      shader.dispose();
+      var lit = 0;
+      for (var i = 0; i < bytes.lengthInBytes; i += 4) {
+        if (bytes.getUint8(i) > 0x30) lit++;
+      }
+      return lit / (360 * 260);
+    });
+
+    testWidgets('keeps filling the field past the point where discs touch', (
+      tester,
+    ) async {
+      // 0.47 / size² is where a disc's full glint still fits its cell;
+      // the field used to stop getting denser there. It now packs on to
+      // about 1.9 / size².
+      const size = 15.0;
+      const touching = 0.47 / (size * size);
+      final atTouching = await coverage(tester, density: touching, size: size);
+      if (atTouching == null) {
+        markTestSkipped('fragment shaders cannot load here');
+        return;
+      }
+      final doubled = (await coverage(
+        tester,
+        density: 2 * touching,
+        size: size,
+      ))!;
+      final saturated = (await coverage(
+        tester,
+        density: 1.9 / (size * size),
+        size: size,
+      ))!;
+      final beyond = (await coverage(
+        tester,
+        density: 4 / (size * size),
+        size: size,
+      ))!;
+
+      expect(doubled, greaterThan(atTouching + 0.08));
+      expect(saturated, greaterThan(doubled));
+      // past saturation more density changes nothing
+      expect(beyond, closeTo(saturated, 0.002));
+    });
+  });
 }

@@ -46,6 +46,14 @@ const float kLayerGrowth = 2.05;
 // the cell-to-disc ratio (see layerSpread / layerExist).
 const float kDensityNorm = 3.17;
 
+// Closest packing of a full field, as the cell edge in disc diameters.
+// Down to 2.6 a disc's glint fits its cell at full length; below that
+// the glint shortens to the cell (see `room`) and neighbours start to
+// overlap. 1.3 is where the densest layer covers the field — past it more
+// density would add nothing but overdraw. Density saturates at
+// kDensityNorm / (kRatioMin * size)^2, about 1.9 / size^2.
+const float kRatioMin = 1.3;
+
 // A text line is a strip a couple of discs high, and the field re-fits to
 // it. The focal disc is capped to kStripFocal of the strip's height, so
 // any configured size shows as discs. The cell grid packs kStripPack
@@ -129,12 +137,14 @@ void main() {
     float strip = 1.0 - smoothstep(36.0, 96.0, minDim);
 
     // density -> cell edge in disc diameters. The floor keeps every
-    // disc's reach (glint arms included) inside the 3x3 cell search; a
-    // strip packs closer and shortens the glints instead (see `room`).
+    // disc's body inside the 3x3 cell search — its edge is antialiased
+    // over a pixel, which for discs of a pixel or two needs wider cells
+    // (the 2.6 / size term). Glints shorten to the cell instead (see
+    // `room`); a strip packs closer still.
     float airiness =
         sqrt(kDensityNorm / max(uDensity, 0.000001)) / sizeSet;
     float ratio = mix(
-        clamp(airiness, 2.6, 14.0),
+        clamp(airiness, max(kRatioMin, 2.6 / sizeSet), 14.0),
         clamp(airiness * kStripPack, kStripRatioMin, 14.0),
         strip);
     // A one-character run is narrower than its line is high. It keeps
@@ -361,7 +371,7 @@ void main() {
                         0.0, 1.0),
                     tight);
                 // ...and never outgrows the 3x3 cell search, however
-                // close the cells pack (a strip)
+                // close the cells pack (a strip, or a dense field)
                 room = min(room, 1.03 * cell / (r * glintReach));
                 if (haloI > 0.01 && room > 0.02) {
                     float rg = r * room;

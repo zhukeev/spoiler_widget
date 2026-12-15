@@ -412,7 +412,7 @@ The shader reads `ParticleConfig` at a larger scale than dust —
 | Field | Default | Meaning for sequins |
 |-------|---------|---------------------|
 | `maxParticleSize` | 12 | Disc diameter at the focal plane in logical pixels. Nearer and farther discs scale from it. |
-| `density` | 0.0015 | Discs per logical pixel², all depth layers together. Saturates at about `0.47 / maxParticleSize²`, where discs would start to crowd each other. |
+| `density` | 0.0015 | Discs per logical pixel², all depth layers together. Saturates at about `1.9 / maxParticleSize²`, where the discs cover the field. Above about `0.47 / maxParticleSize²` discs start to overlap and their glints shorten to make room. |
 | `maxDriftSpeed` | 40 | Fall speed at the focal plane in px/s. Nearer discs fall faster. |
 | `color` | white | The lit face. Shadowed faces are a translucent dark tone of it; glints whiten it. |
 | `rippleInterval` | 0 | Ambient ripples are off by default. Ripples tip and flash the discs they pass over; a tap reveal always sends one from the touch point. |
