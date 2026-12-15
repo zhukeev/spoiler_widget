@@ -412,7 +412,7 @@ The shader reads `ParticleConfig` at a larger scale than dust —
 | Field | Default | Meaning for sequins |
 |-------|---------|---------------------|
 | `maxParticleSize` | 12 | Disc diameter at the focal plane in logical pixels. Nearer and farther discs scale from it. |
-| `density` | 0.0015 | Discs per logical pixel², all depth layers together. Saturates at about `1.9 / maxParticleSize²`, where the discs cover the field. Above about `0.47 / maxParticleSize²` discs start to overlap and their glints shorten to make room. |
+| `density` | 0.12 | How full the field is, from 0 to 1 (clamped): a scatter of single discs up to a field the discs cover. It does not depend on `maxParticleSize`. Above about 0.25 neighbours start to overlap and their glints shorten to make room. |
 | `maxDriftSpeed` | 40 | Fall speed at the focal plane in px/s. Nearer discs fall faster. |
 | `color` | white | The lit face. Shadowed faces are a translucent dark tone of it; glints whiten it. |
 | `rippleInterval` | 0 | Ambient ripples are off by default. Ripples tip and flash the discs they pass over; a tap reveal always sends one from the touch point. |
@@ -447,9 +447,8 @@ styling. A saturated color shows as two tones of itself: the lit face in the
 color, the shadowed face in a dark, nearly opaque tone of it — gold and
 bronze. White and grays keep a translucent gray shadow.
 
-A smaller `maxParticleSize` gives finer glitter; raise `density` with it —
-about `0.2 / maxParticleSize²` keeps the ribbon as full as the default. A
-lower `density` thins the ribbon out to a scatter.
+A smaller `maxParticleSize` gives finer glitter, and the ribbon stays as
+full. A lower `density` thins it out to a scatter.
 
 Always pass `ParticleConfig.sequins` along with the shader: the text
 default is dust-scale and would shrink the discs to pin-pricks.

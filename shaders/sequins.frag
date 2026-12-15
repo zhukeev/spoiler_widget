@@ -16,7 +16,7 @@ uniform float uTime;
 uniform vec4 uRect;      // target rect we're rendering into
 uniform float uSeed;     // per-rect randomization seed
 uniform vec3 uColor;     // lit-face color
-uniform float uDensity;  // discs per px^2, summed over all depth layers
+uniform float uDensity;  // 0..1 — share of the densest packing
 uniform float uSize;     // disc diameter at the focal plane, px
 uniform float uSpeed;    // fall speed at the focal plane, px/s
 
@@ -42,16 +42,13 @@ const float kTau = 6.28318530718;
 const float kFarScale = 0.24;
 const float kLayerGrowth = 2.05;
 
-// sum over layers of exist / (scale * spread)^2 — converts uDensity into
-// the cell-to-disc ratio (see layerSpread / layerExist).
-const float kDensityNorm = 3.17;
-
-// Closest packing of a full field, as the cell edge in disc diameters.
-// Down to 2.6 a disc's glint fits its cell at full length; below that
-// the glint shortens to the cell (see `room`) and neighbours start to
-// overlap. 1.3 is where the densest layer covers the field — past it more
-// density would add nothing but overdraw. Density saturates at
-// kDensityNorm / (kRatioMin * size)^2, about 1.9 / size^2.
+// Closest packing of a full field, as the cell edge in disc diameters —
+// what uDensity 1 means. The disc count grows linearly with uDensity, so
+// the cell edge is kRatioMin / sqrt(uDensity), whatever the disc size.
+// Down to 2.6 (uDensity 0.25) a disc's glint fits its cell at full
+// length; below that the glint shortens to the cell (see `room`) and
+// neighbours start to overlap. 1.3 is where the densest layer covers the
+// field — past it more discs would add nothing but overdraw.
 const float kRatioMin = 1.3;
 
 // A text line is a strip a couple of discs high, and the field re-fits to
@@ -141,8 +138,7 @@ void main() {
     // over a pixel, which for discs of a pixel or two needs wider cells
     // (the 2.6 / size term). Glints shorten to the cell instead (see
     // `room`); a strip packs closer still.
-    float airiness =
-        sqrt(kDensityNorm / max(uDensity, 0.000001)) / sizeSet;
+    float airiness = kRatioMin / sqrt(clamp(uDensity, 0.0001, 1.0));
     float ratio = mix(
         clamp(airiness, max(kRatioMin, 2.6 / sizeSet), 14.0),
         clamp(airiness * kStripPack, kStripRatioMin, 14.0),

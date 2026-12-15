@@ -123,9 +123,10 @@ void main() {
       const config = ParticleConfig.sequins();
       const dust = ParticleConfig();
 
-      // discs are an order of magnitude larger and sparser than dust
+      // discs are an order of magnitude larger than dust
       expect(config.maxParticleSize, greaterThan(dust.maxParticleSize * 4));
-      expect(config.density, lessThan(dust.density / 10));
+      // density is a 0..1 fill of the field, airy by default
+      expect(config.density, inInclusiveRange(0.05, 0.25));
       expect(config.maxDriftSpeed, greaterThan(0));
       // ambient ripples are opt-in; a shape preset would disable the shader
       expect(config.rippleInterval, 0.0);
@@ -141,7 +142,7 @@ void main() {
       expect(
         const ParticleConfig.sequins(),
         const ParticleConfig(
-          density: 0.0015,
+          density: 0.12,
           maxParticleSize: 12.0,
           maxDriftSpeed: 40.0,
           rippleInterval: 0.0,
@@ -171,7 +172,7 @@ void main() {
       final uniforms = _uniforms(
         _config(
           particleConfig: const ParticleConfig.sequins(
-            density: 0.003,
+            density: 0.3,
             maxParticleSize: 9.0,
             maxDriftSpeed: 25.0,
             color: Color(0xFFFF8000),
@@ -193,7 +194,7 @@ void main() {
       expect(uniforms[9], closeTo(128 / 255, 1e-6));
       expect(uniforms[10], closeTo(0.0, 1e-6));
 
-      expect(uniforms[_density], 0.003);
+      expect(uniforms[_density], 0.3);
       expect(uniforms[_size], 9.0);
       expect(uniforms[_speed], 25.0);
       expect(uniforms.sublist(_fadeCenter, _fadeCenter + 2), [40, 50]);
@@ -372,7 +373,7 @@ void main() {
                             ShaderConfig.sequins().onGetShaderUniforms,
                       ),
                       particleConfig: const ParticleConfig.sequins(
-                        density: 0.004,
+                        density: 0.14,
                         maxParticleSize: 8.0,
                       ),
                     ),
@@ -486,7 +487,7 @@ void main() {
                         ),
                         particleConfig: const ParticleConfig.sequins(
                           maxParticleSize: discSize,
-                          density: 0.45 / (discSize * discSize),
+                          density: 0.24,
                           maxDriftSpeed: 18.0,
                         ),
                       ),
@@ -985,39 +986,37 @@ void main() {
       return lit / (360 * 260);
     });
 
-    testWidgets('keeps filling the field past the point where discs touch', (
+    test('is clamped to 0..1 on its way to the shader', () {
+      double sent(double density) => _uniforms(
+        _config(particleConfig: ParticleConfig.sequins(density: density)),
+      )[_density];
+
+      expect(sent(-0.5), 0.0);
+      expect(sent(0.4), 0.4);
+      expect(sent(3.0), 1.0);
+    });
+
+    testWidgets('fills the field from a scatter to full, at any disc size', (
       tester,
     ) async {
-      // 0.47 / size² is where a disc's full glint still fits its cell;
-      // the field used to stop getting denser there. It now packs on to
-      // about 1.9 / size².
-      const size = 15.0;
-      const touching = 0.47 / (size * size);
-      final atTouching = await coverage(tester, density: touching, size: size);
-      if (atTouching == null) {
+      final sparse = await coverage(tester, density: 0.1, size: 15);
+      if (sparse == null) {
         markTestSkipped('fragment shaders cannot load here');
         return;
       }
-      final doubled = (await coverage(
-        tester,
-        density: 2 * touching,
-        size: size,
-      ))!;
-      final saturated = (await coverage(
-        tester,
-        density: 1.9 / (size * size),
-        size: size,
-      ))!;
-      final beyond = (await coverage(
-        tester,
-        density: 4 / (size * size),
-        size: size,
-      ))!;
+      // 0.25 is where a disc's full glint still fits its cell — the
+      // field used to stop getting denser there.
+      final touching = (await coverage(tester, density: 0.25, size: 15))!;
+      final half = (await coverage(tester, density: 0.5, size: 15))!;
+      final full = (await coverage(tester, density: 1.0, size: 15))!;
 
-      expect(doubled, greaterThan(atTouching + 0.08));
-      expect(saturated, greaterThan(doubled));
-      // past saturation more density changes nothing
-      expect(beyond, closeTo(saturated, 0.002));
+      expect(touching, greaterThan(sparse + 0.08));
+      expect(half, greaterThan(touching + 0.08));
+      expect(full, greaterThan(half));
+
+      // the same density reads as full with small discs as with large
+      final fine = (await coverage(tester, density: 0.5, size: 8))!;
+      expect(fine, closeTo(half, 0.08));
     });
   });
 }

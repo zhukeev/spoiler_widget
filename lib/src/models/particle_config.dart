@@ -86,8 +86,10 @@ class ParticleConfig {
   ///
   /// * [maxParticleSize] — disc diameter at the focal plane; nearer and
   ///   farther discs scale from it (roughly ×0.2 … ×7).
-  /// * [density] — discs per logical pixel², all depth layers together.
-  ///   The field saturates once discs would start to crowd each other.
+  /// * [density] — how full the field is, from 0 to 1 (clamped): a
+  ///   scatter of single discs up to a field the discs cover. It does not
+  ///   depend on [maxParticleSize]. Above about 0.25 neighbours start to
+  ///   overlap and their glints shorten to make room.
   /// * [maxDriftSpeed] — fall speed at the focal plane in px/s; nearer
   ///   discs fall faster.
   /// * [color] — the lit face. The shadowed face is a translucent dark
@@ -103,13 +105,12 @@ class ParticleConfig {
   /// an upper bound), packs them into a ribbon and slows the fall. A
   /// saturated [color] shows there as two tones of itself: its shadowed
   /// face becomes a dark, nearly opaque tone of the color. For finer
-  /// glitter lower [maxParticleSize] and raise [density] with it — about
-  /// `0.2 / maxParticleSize²` keeps the ribbon as full.
+  /// glitter lower [maxParticleSize]; the ribbon stays as full.
   ///
   /// [lifetime] and [shapePreset] do not apply: discs never respawn, and
   /// a shape preset would route rendering away from the shader.
   const ParticleConfig.sequins({
-    this.density = 0.0015,
+    this.density = 0.12,
     this.color = Colors.white,
     this.maxParticleSize = 12.0,
     this.maxDriftSpeed = 40.0,

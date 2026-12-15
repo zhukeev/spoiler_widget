@@ -138,9 +138,9 @@ class _SpoilerSequinsPageState extends State<SpoilerSequinsPage> {
                     _LabeledSlider(
                       label: 'Density',
                       value: _density,
-                      min: 0.0003,
-                      max: 0.006,
-                      display: _density.toStringAsFixed(4),
+                      min: 0.02,
+                      max: 1.0,
+                      display: _density.toStringAsFixed(2),
                       onChanged: (value) => setState(() => _density = value),
                     ),
                     _LabeledSlider(

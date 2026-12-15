@@ -184,7 +184,7 @@ class ShaderConfig {
   }
 
   /// Uniforms for the bundled sequin shader (`sequins.frag`): density is
-  /// discs-per-px² across all depth layers, size is the disc diameter at
+  /// the 0..1 share of the densest packing, size is the disc diameter at
   /// the focal plane and speed the fall speed there in px/s. The fade
   /// uniforms carry the hidden-circle sweep, like the particle shaders.
   ///
@@ -203,8 +203,8 @@ class ShaderConfig {
     final particleConfig = config.particleConfig;
     return [
       ..._coreUniforms(rect, time, seed, config),
-      // uDensity — discs per px², all depth layers together
-      particleConfig.density,
+      // uDensity — 0..1, share of the densest packing
+      particleConfig.density.clamp(0.0, 1.0),
       // uSize — disc diameter at the focal plane, px
       particleConfig.maxParticleSize,
       // uSpeed — fall speed at the focal plane, px/s
