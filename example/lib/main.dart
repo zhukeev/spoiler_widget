@@ -37,16 +37,36 @@ class MainApp extends StatefulWidget {
 }
 
 class _MainAppState extends State<MainApp> {
+  final _navigator = GlobalKey<NavigatorState>();
+
+  @override
+  void initState() {
+    super.initState();
+    // A link such as ?demo=chat opens that demo on top of the list, so the
+    // back button still leads to the other demos.
+    final demo = demoFromLink(Uri.base);
+    if (demo != null && !_benchAuto) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _navigator.currentState?.push(
+          MaterialPageRoute(builder: (_) => _DeferredPage(demo)),
+        );
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
+    return MaterialApp(
+      navigatorKey: _navigator,
       showPerformanceOverlay: false,
       // --dart-define=SPOILER_BENCH_AUTO=true boots straight into the
       // benchmark page (profile mode has no `evaluate`, so the suite
       // auto-runs there). Read as String: bool.fromEnvironment only accepts
       // the literal 'true', so the common `=1` flag would silently boot the
       // demo list instead.
-      home: _benchAuto ? _DeferredPage(_loadBenchmark) : _DemoListPage(),
+      home: _benchAuto
+          ? const _DeferredPage(_loadBenchmark)
+          : const _DemoListPage(),
     );
   }
 }
@@ -133,9 +153,26 @@ class _DemoEntry {
   final Future<Widget> Function() builder;
 }
 
-Future<Widget> _loadPlayground() async {
+Future<Widget> _loadPlayground([String? effect]) async {
   await playground.loadLibrary();
-  return playground.PlaygroundPage();
+  return playground.PlaygroundPage(initialEffect: effect);
+}
+
+/// The demo a web link asks for: `?demo=playground|chat|feed|secrets|
+/// benchmark`, plus `&effect=` and an effect name for the playground
+/// (e.g. `&effect=sequins`).
+/// Null when the link names none.
+@visibleForTesting
+Future<Widget> Function()? demoFromLink(Uri uri) {
+  final params = uri.queryParameters;
+  return switch (params['demo']) {
+    'playground' => () => _loadPlayground(params['effect']),
+    'chat' => _loadChat,
+    'feed' => _loadMediaFeed,
+    'secrets' => _loadSecretFields,
+    'benchmark' => _loadBenchmark,
+    _ => null,
+  };
 }
 
 Future<Widget> _loadChat() async {
