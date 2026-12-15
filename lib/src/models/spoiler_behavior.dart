@@ -80,8 +80,9 @@ class SpoilerBehavior {
   final bool hideOnAppBackground;
 
   /// Whether to drop motion: particles hold still and transitions are
-  /// instant. Null (the default) follows the platform's reduce-motion
-  /// accessibility setting (`MediaQuery.disableAnimations`).
+  /// instant. Off by default, as in 2.0, so the platform setting is
+  /// ignored unless you opt in. Pass null to follow the platform's
+  /// reduce-motion accessibility setting (`MediaQuery.disableAnimations`).
   final bool? reduceMotion;
 
   /// Stops animating the particle field after it has been fully covered
@@ -91,7 +92,7 @@ class SpoilerBehavior {
 
   /// Stops the particle ticker while the spoiler is scrolled out of its
   /// enclosing viewport (list items in the cache extent keep ticking
-  /// otherwise).
+  /// otherwise). Off by default, as in 2.0; turn it on for long lists.
   final bool pauseWhenOffscreen;
 
   /// Plays a light haptic tick when a gesture reveals or hides.
@@ -113,9 +114,9 @@ class SpoilerBehavior {
     this.revealGesture = SpoilerRevealGesture.tap,
     this.autoHideAfter,
     this.hideOnAppBackground = false,
-    this.reduceMotion,
+    this.reduceMotion = false,
     this.freezeAfter,
-    this.pauseWhenOffscreen = true,
+    this.pauseWhenOffscreen = false,
     this.hapticFeedback = false,
     this.keyboardReveal = false,
     this.scratchRadius = 22.0,

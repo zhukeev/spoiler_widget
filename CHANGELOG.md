@@ -15,8 +15,8 @@ Everything here is opt-in; 2.0 code needs no changes.
 * **New — behavior (`SpoilerBehavior`, on every config):**
   * `revealGesture`: `tap`, `tapOnce`, `hold`, `hover`, `scratch` (scratch-off on `SpoilerOverlay`).
   * `autoHideAfter`, `hideOnAppBackground`, and `onPhaseChanged` with the full `SpoilerPhase` lifecycle.
-  * `reduceMotion` — follows the platform's reduce-motion setting by default: still particles, instant transitions.
-  * `pauseWhenOffscreen` (on by default) and `freezeAfter` — spoilers stop ticking when scrolled out of view or idle.
+  * `reduceMotion` — `true` holds particles still with instant transitions; `null` follows the platform's reduce-motion setting. Off by default, so 2.0 covers look and move the same.
+  * `pauseWhenOffscreen` and `freezeAfter` — spoilers can stop ticking when scrolled out of view or idle. Both are off by default (`freezeAfter` is `null`).
   * `hapticFeedback`, `keyboardReveal` (focusable, Enter/Space).
 * **New — visuals:**
   * `FadeConfig.shape` — `circle`, `horizontalCurtain`, `verticalCurtain`, `diamond`, `square` transitions.

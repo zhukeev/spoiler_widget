@@ -554,9 +554,9 @@ SpoilerOverlay(
 | `revealGesture` | `tap` | `tap` toggles; `tapOnce` reveals and then hands taps to the child; `hold` reveals while pressed; `hover` reveals under the mouse pointer; `scratch` rubs the cover off (`SpoilerOverlay` only — elsewhere it behaves as `tap`). |
 | `autoHideAfter` | `null` | Covers the spoiler again this long after it was fully revealed. |
 | `hideOnAppBackground` | `false` | Covers instantly when the app leaves the foreground, so a revealed secret is not left in the app-switcher snapshot. |
-| `reduceMotion` | `null` | `null` follows the platform's reduce-motion setting (`MediaQuery.disableAnimations`): particles hold still and transitions are instant. `true`/`false` force it. |
+| `reduceMotion` | `false` | Motion is kept by default. `true` holds particles still and makes transitions instant. `null` follows the platform's reduce-motion setting (`MediaQuery.disableAnimations`). |
 | `freezeAfter` | `null` | Stops animating a covered, undisturbed field after this long. It stays drawn as a still image and wakes on the next transition. |
-| `pauseWhenOffscreen` | `true` | Stops ticking while the spoiler is scrolled out of its viewport. |
+| `pauseWhenOffscreen` | `false` | `true` stops ticking while the spoiler is scrolled out of its viewport. |
 | `hapticFeedback` | `false` | A selection click on reveal/hide gestures. |
 | `keyboardReveal` | `false` | Makes the spoiler focusable; Enter/Space toggle it. |
 | `scratchRadius` | `22` | Radius of the scratch brush, in logical pixels. |
