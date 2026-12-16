@@ -666,9 +666,11 @@ to the circle only.
 ### Recipes
 
 [doc/recipes.md](https://github.com/zhukeev/spoiler_widget/blob/main/doc/recipes.md)
-has integration notes for `flutter_markdown`, delta-based editors
-(Quill, super_editor), chat UI kits, Telegram-style entities and
-screenshot protection.
+has integration notes for Markdown (`flutter_markdown_plus`, inline
+`||spoilers||` included), Matrix `data-mx-spoiler`, Telegram-style
+entities, delta-based editors (Quill, super_editor), chat UI kits and
+screenshot protection. The markup, entity, Markdown and Matrix snippets
+are compiled and tested in CI.
 
 ---
 
