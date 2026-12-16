@@ -29,6 +29,7 @@ jobs:
               - "analysis_options.yml"
               - "doc/**"
               - "tool/recipes_check/**"
+              - ".github/workflows/ci.yml"
 
       - name: Setup Flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
@@ -52,10 +53,53 @@ jobs:
         run: flutter analyze
         working-directory: example
 
-      - name: Run tests
+      # hottest (pub.dev/packages/hottest) runs the suite in warm workers with
+      # cached kernels. Pinned release binary, checked against its SHA256:
+      # the package itself needs Dart 3.12, newer than this job's SDK.
+      - name: Install hottest
         if: steps.changes.outputs.code == 'true'
-        run: flutter test
+        run: |
+          mkdir -p "$RUNNER_TEMP/hottest-bin"
+          curl -fsSL -o "$RUNNER_TEMP/hottest-bin/hottest" \
+            https://github.com/passsy/hottest/releases/download/v0.2.0/hottest-linux-x64
+          echo "0c1a3c1bc47dcec7be637cafd0517f605ffeef793aaea7b2d46440e23b7c9b2d  $RUNNER_TEMP/hottest-bin/hottest" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/hottest-bin/hottest"
+          echo "$RUNNER_TEMP/hottest-bin" >> "$GITHUB_PATH"
 
+      # A fresh key per run (cache entries can't be overwritten), restored
+      # by prefix; only main saves, so pull requests reuse main's kernels.
+      - name: Restore hottest cache
+        if: steps.changes.outputs.code == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/hottest
+          key: hottest-${{ runner.os }}-flutter-3.32.8-${{ hashFiles('pubspec.yaml') }}-${{ github.run_id }}
+          restore-keys: |
+            hottest-${{ runner.os }}-flutter-3.32.8-${{ hashFiles('pubspec.yaml') }}-
+            hottest-${{ runner.os }}-flutter-3.32.8-
+
+      # hottest replays a failed test on a fresh worker and keeps the run
+      # green if it passes there, marking it flaky. Fail on that instead,
+      # so the gate stays as strict as flutter test.
+      - name: Run tests (hottest)
+        if: steps.changes.outputs.code == 'true'
+        run: |
+          set -o pipefail
+          hottest 2>&1 | tee "$RUNNER_TEMP/hottest.log"
+          if grep -qi flaky "$RUNNER_TEMP/hottest.log"; then
+            echo "::error::hottest marked a test as flaky (passed only on a retry)"
+            exit 1
+          fi
+
+      - name: Save hottest cache
+        if: always() && steps.changes.outputs.code == 'true' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/hottest
+          key: hottest-${{ runner.os }}-flutter-3.32.8-${{ hashFiles('pubspec.yaml') }}-${{ github.run_id }}
+
+      # Goldens once more in their own flutter test process: rendering is
+      # the most sensitive to state shared between files.
       - name: Run golden tests
         if: steps.changes.outputs.code == 'true'
         run: flutter test test/golden_test.dart
@@ -100,8 +144,47 @@ jobs:
           flutter analyze --no-fatal-infos test
           cd example && flutter analyze --no-fatal-infos
 
-      - name: Run tests (without goldens)
-        run: flutter test $(ls test/*_test.dart | grep -v golden_test.dart)
+      # hottest (pub.dev/packages/hottest) runs the suite in warm workers with
+      # cached kernels. Pinned release binary, checked against its SHA256:
+      # the package itself needs Dart 3.12, newer than this job's SDK.
+      - name: Install hottest
+        run: |
+          mkdir -p "$RUNNER_TEMP/hottest-bin"
+          curl -fsSL -o "$RUNNER_TEMP/hottest-bin/hottest" \
+            https://github.com/passsy/hottest/releases/download/v0.2.0/hottest-linux-x64
+          echo "0c1a3c1bc47dcec7be637cafd0517f605ffeef793aaea7b2d46440e23b7c9b2d  $RUNNER_TEMP/hottest-bin/hottest" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/hottest-bin/hottest"
+          echo "$RUNNER_TEMP/hottest-bin" >> "$GITHUB_PATH"
+
+      # A fresh key per run (cache entries can't be overwritten), restored
+      # by prefix; only main saves, so pull requests reuse main's kernels.
+      - name: Restore hottest cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/hottest
+          key: hottest-${{ runner.os }}-flutter-stable-${{ hashFiles('pubspec.yaml') }}-${{ github.run_id }}
+          restore-keys: |
+            hottest-${{ runner.os }}-flutter-stable-${{ hashFiles('pubspec.yaml') }}-
+            hottest-${{ runner.os }}-flutter-stable-
+
+      # hottest replays a failed test on a fresh worker and keeps the run
+      # green if it passes there, marking it flaky. Fail on that instead,
+      # so the gate stays as strict as flutter test.
+      - name: Run tests (hottest)
+        run: |
+          set -o pipefail
+          hottest --exclude=test/golden_test.dart 2>&1 | tee "$RUNNER_TEMP/hottest.log"
+          if grep -qi flaky "$RUNNER_TEMP/hottest.log"; then
+            echo "::error::hottest marked a test as flaky (passed only on a retry)"
+            exit 1
+          fi
+
+      - name: Save hottest cache
+        if: always() && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/hottest
+          key: hottest-${{ runner.os }}-flutter-stable-${{ hashFiles('pubspec.yaml') }}-${{ github.run_id }}
 
       # pana converts and checks the pubspec screenshots with these; without
       # them the screenshot check fails and the score drops by 10.
