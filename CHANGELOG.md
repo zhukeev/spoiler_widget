@@ -6,6 +6,7 @@
 * **Docs:** `doc/recipes.md` — the inline Markdown recipe now keeps the paragraph flowing (the old one split it around each spoiler and did not compile), it targets `flutter_markdown_plus`, a Matrix `data-mx-spoiler` converter is added, and the snippets are compiled and tested in CI (`tool/recipes_check`).
 * **New:** `SpoilerTheme` / `SpoilerThemeData` — app-wide defaults for `behavior`, `particleConfig`, `shaderConfig` and `fadeConfig`. A spoiler whose config leaves a group at its default takes the theme's value; a group the config sets keeps its own. No theme, no change. With it: `ShaderConfig.none` (keep CPU particles under a themed shader), `SpoilerConfig.defaultFadeConfig` and `TextSpoilerConfig.defaultParticleConfig`.
 * **New:** `ShaderConfig.precache([configs])` loads and compiles shaders ahead of time (all bundled ones when `configs` is omitted), so the first spoiler of a shader starts on it, and on the web its first frame no longer compiles the shader (from a few to tens of milliseconds per shader in CanvasKit).
+* **Tests:** an inline `WidgetSpan` inside a hidden `textRanges` range is covered with it (it counts as one character); a pixel test now guards this.
 * **Fixes:**
   * A shader spoiler drew CPU particles for a frame or two before its shader took over, every time one appeared, because the shader was loaded again for each spoiler. Loaded shaders are now kept, and a spoiler starts on a shader that is already loaded.
   * Turning a shader off (or switching to another) while it was still loading brought it back once the load finished.
