@@ -1,6 +1,15 @@
 # Spoiler Animation for Flutter
 
-![Spoiler Widget](https://github.com/zhukeev/spoiler_widget/blob/main/assets/spoiler_widget.jpg)
+<!-- markdownlint-disable MD033 -->
+<p align="center">
+  <img src="https://github.com/zhukeev/spoiler_widget/raw/main/assets/spoiler_widget_chat.gif" width="420" align="middle" alt="A chat in which each spoiler is revealed by a tap, one after another">
+  <img src="https://github.com/zhukeev/spoiler_widget/raw/main/assets/spoiler_widget_feed.gif" width="290" align="middle" alt="A media feed: a tap reveals the first photo, the second one stays open only while it is pressed">
+</p>
+<!-- markdownlint-enable MD033 -->
+
+Recordings of the [live web demo](https://zhukeev.github.io/spoiler_widget/):
+spoilers in a chat, and photos revealed by a tap and by press-and-hold. The
+white circles mark the touches.
 
 ![Pub Likes](https://img.shields.io/pub/likes/spoiler_widget)
 ![Pub Points](https://img.shields.io/pub/points/spoiler_widget)

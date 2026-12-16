@@ -56,3 +56,6 @@ tool/
 test/
 scripts/
 example/benchmark/
+
+# README recordings (the README loads them from GitHub)
+assets/*.gif
