@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:spoiler_widget/src/models/spoiler_controller.dart';
 import 'package:spoiler_widget/src/models/widget_spoiler_config.dart';
+import 'package:spoiler_widget/src/spoiler_theme.dart';
 import 'package:spoiler_widget/src/widgets/spoiler_interaction.dart';
 import 'package:spoiler_widget/src/widgets/spoiler_render_object.dart';
 
@@ -37,6 +38,10 @@ class _SpoilerOverlayState extends State<SpoilerOverlay>
     with TickerProviderStateMixin {
   late SpoilerController _spoilerController;
 
+  /// [SpoilerOverlay.config] with the nearest [SpoilerTheme] applied.
+  WidgetSpoilerConfig? _resolved;
+  WidgetSpoilerConfig get _config => _resolved!;
+
   /// Exposes the internal [SpoilerController] for tests.
   @visibleForTesting
   SpoilerController get spoilerController => _spoilerController;
@@ -58,13 +63,26 @@ class _SpoilerOverlayState extends State<SpoilerOverlay>
     super.didChangeDependencies();
     _spoilerController.platformReduceMotion =
         MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    _resolveConfig();
+  }
+
+  /// Applies the theme to the widget's config; a change after the first
+  /// resolve goes through updateConfiguration, which owns the isEnabled
+  /// delta. Size-driven re-inits stay in _onPaint.
+  void _resolveConfig() {
+    final next = SpoilerTheme.resolve(context, widget.config);
+    final previous = _resolved;
+    _resolved = next;
+    if (previous != null && previous != next) {
+      _spoilerController.updateConfiguration(next);
+    }
   }
 
   void _initializeSpoilerBounds(Size size) {
     _spoilerBounds = Rect.fromLTWH(0, 0, size.width, size.height);
     _spoilerController.initializeParticles(
       Path()..addRect(_spoilerBounds),
-      widget.config,
+      _config,
     );
   }
 
@@ -73,9 +91,7 @@ class _SpoilerOverlayState extends State<SpoilerOverlay>
     super.didUpdateWidget(oldWidget);
     // Config *changes* go through updateConfiguration — it owns the
     // isEnabled flag delta. Size-driven re-inits stay in _onPaint.
-    if (oldWidget.config != widget.config) {
-      _spoilerController.updateConfiguration(widget.config);
-    }
+    if (oldWidget.config != widget.config) _resolveConfig();
   }
 
   @override
@@ -102,7 +118,7 @@ class _SpoilerOverlayState extends State<SpoilerOverlay>
           repaintListenable: _spoilerController.repaintListenable,
           onAfterPaint: (canvas, size) => _onPaint(canvas, size),
           onVisibilityChanged: (visible) {
-            if (!widget.config.behavior.pauseWhenOffscreen) return;
+            if (!_config.behavior.pauseWhenOffscreen) return;
             visible ? _spoilerController.resume() : _spoilerController.pause();
           },
           onClipPath: (size) {
@@ -120,10 +136,10 @@ class _SpoilerOverlayState extends State<SpoilerOverlay>
           },
           enableOverlay: true,
           imageFilter: _spoilerController.isEnabled
-              ? widget.config.imageFilter
+              ? _config.imageFilter
               : null,
           child: SpoilerInteraction.shieldChild(
-            config: widget.config,
+            config: _config,
             controllers: [_spoilerController],
             child: child!,
           ),
@@ -131,7 +147,7 @@ class _SpoilerOverlayState extends State<SpoilerOverlay>
 
         return SpoilerInteraction(
           controllers: [_spoilerController],
-          config: widget.config,
+          config: _config,
           semanticsLabel: widget.semanticsLabel,
           hitTestBehavior: HitTestBehavior.opaque,
           supportsScratch: true,

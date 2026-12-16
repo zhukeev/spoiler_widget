@@ -485,6 +485,40 @@ void main() {
 A loaded shader is kept for the app's lifetime, so only the first spoiler of
 each shader is affected when you skip this.
 
+### 7. App-wide defaults: `SpoilerTheme`
+
+Set the behavior, particles, shader or fade once for every spoiler below a
+`SpoilerTheme`:
+
+```dart
+SpoilerTheme(
+  data: SpoilerThemeData(
+    behavior: const SpoilerBehavior(
+      reduceMotion: null, // follow the platform's reduce-motion setting
+      hapticFeedback: true,
+    ),
+    particleConfig: const ParticleConfig(color: Colors.amber),
+    shaderConfig: ShaderConfig.sequins(),
+  ),
+  child: const MyApp(),
+)
+```
+
+Each field is a group of the spoiler's config. A spoiler whose config leaves
+a group at its default takes the theme's value; a group the config sets keeps
+its own value, so existing code picks the theme up without edits:
+
+| Group | Taken from the theme when the config's value is |
+|---|---|
+| `behavior` | `const SpoilerBehavior()` |
+| `particleConfig` | the default: `TextSpoilerConfig.defaultParticleConfig` for text, `ParticleConfig()` otherwise |
+| `shaderConfig` | `null` — pass `ShaderConfig.none` to keep CPU particles under a themed shader |
+| `fadeConfig` | `SpoilerConfig.defaultFadeConfig` — `null` still means no fade |
+
+A value passed explicitly but equal to the default counts as the default.
+Presets such as `WidgetSpoilerConfig.media()` set their own groups and keep
+them. With no `SpoilerTheme`, spoilers behave exactly as before.
+
 ## What's new in 2.1
 
 Everything below is opt-in — existing 2.0 code behaves the same.
