@@ -103,6 +103,11 @@ jobs:
       - name: Run tests (without goldens)
         run: flutter test $(ls test/*_test.dart | grep -v golden_test.dart)
 
+      # pana converts and checks the pubspec screenshots with these; without
+      # them the screenshot check fails and the score drops by 10.
+      - name: Install webp tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq webp
+
       - name: Install pana
         run: |
           dart pub global activate pana
