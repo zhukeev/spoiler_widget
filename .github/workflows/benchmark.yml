@@ -1,8 +1,11 @@
 name: Benchmark
 
 # Measures CPU-side frame cost per particle backend on the PR's base and
-# head, on the same runner, and compares them. Informational: the job is
-# allowed to fail without blocking the PR (shared runners are noisy).
+# head, on the same runner, and compares them. The job fails when a backend
+# gets more than 25% slower. Shared runners are noisy, but base and head run
+# back to back on one machine: across the PRs before this gate the largest
+# difference was +10%. A red run on a PR that cannot have changed the cost
+# is worth one re-run before looking further.
 on:
   pull_request:
     paths:
@@ -17,7 +20,6 @@ permissions:
 jobs:
   cpu-frame-cost:
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - name: Checkout head
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
