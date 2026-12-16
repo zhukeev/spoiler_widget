@@ -18,6 +18,7 @@ void main() {
     final drawer = AtlasSpoilerDrawer();
     addTearDown(drawer.dispose);
     ParticleSpoilerDrawer.debugRandomSeed = 42;
+    addTearDown(() => ParticleSpoilerDrawer.debugRandomSeed = null);
 
     final particleConfig = ParticleConfig(
       density: 0.2,
@@ -75,6 +76,7 @@ void main() {
     final drawer = AtlasSpoilerDrawer();
     addTearDown(drawer.dispose);
     ParticleSpoilerDrawer.debugRandomSeed = 42;
+    addTearDown(() => ParticleSpoilerDrawer.debugRandomSeed = null);
 
     final config = SpoilerConfig(
       isEnabled: true,
