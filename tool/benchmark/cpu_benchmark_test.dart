@@ -5,7 +5,10 @@
 //   flutter test tool/benchmark/cpu_benchmark_test.dart
 //
 // Each backend drives a covered SpoilerOverlay through a fixed number of
-// frames and reports the median microseconds per frame (particle update
+// frames. `text_50_lines` drives one SpoilerTextWrapper over a 50-line
+// paragraph with the default backend and density: particles are counted
+// per line, so long hidden text is the costliest common case. Every
+// scenario reports the median microseconds per frame (particle update
 // plus recording the draw commands; nothing is rasterized, so this says
 // nothing about GPU cost). Results go to stdout as a `BENCH {json}` line
 // and to build/benchmark.json.
@@ -24,6 +27,25 @@ import 'package:spoiler_widget/spoiler_widget.dart';
 const _frames = 240;
 const _warmupFrames = 30;
 const _rounds = 5;
+
+/// Pumps warm-up frames, then [_rounds] rounds of [_frames] frames, and
+/// returns the median microseconds per frame.
+Future<double> _medianFrameCost(WidgetTester tester) async {
+  for (var i = 0; i < _warmupFrames; i++) {
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+  final rounds = <double>[];
+  for (var round = 0; round < _rounds; round++) {
+    final watch = Stopwatch()..start();
+    for (var i = 0; i < _frames; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    watch.stop();
+    rounds.add(watch.elapsedMicroseconds / _frames);
+  }
+  rounds.sort();
+  return rounds[rounds.length ~/ 2];
+}
 
 void main() {
   final results = <String, double>{};
@@ -70,21 +92,29 @@ void main() {
           ),
         ),
       );
-      for (var i = 0; i < _warmupFrames; i++) {
-        await tester.pump(const Duration(milliseconds: 16));
-      }
-
-      final rounds = <double>[];
-      for (var round = 0; round < _rounds; round++) {
-        final watch = Stopwatch()..start();
-        for (var i = 0; i < _frames; i++) {
-          await tester.pump(const Duration(milliseconds: 16));
-        }
-        watch.stop();
-        rounds.add(watch.elapsedMicroseconds / _frames);
-      }
-      rounds.sort();
-      results[backend.name] = rounds[rounds.length ~/ 2];
+      results[backend.name] = await _medianFrameCost(tester);
     });
   }
+
+  testWidgets('frame cost: text over 50 lines', (tester) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Align(
+          alignment: Alignment.topLeft,
+          child: SpoilerTextWrapper(
+            config: TextSpoilerConfig(isEnabled: true),
+            child: Text(
+              List.filled(50, 'the butler did it in the library').join('\n'),
+              style: const TextStyle(fontSize: 14),
+            ),
+          ),
+        ),
+      ),
+    );
+    results['text_50_lines'] = await _medianFrameCost(tester);
+  });
 }
