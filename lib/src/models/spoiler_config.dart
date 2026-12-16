@@ -38,6 +38,10 @@ class SpoilerConfig {
   /// the moment a gesture starts one.
   final ValueChanged<SpoilerPhase>? onPhaseChanged;
 
+  /// The fade a config gets when none is passed: a soft circle that
+  /// grows from the tap.
+  static const FadeConfig defaultFadeConfig = _defaultFadeConfig;
+
   static const FadeConfig _defaultFadeConfig = FadeConfig(
     padding: 3.0,
     edgeThickness: 20.0,

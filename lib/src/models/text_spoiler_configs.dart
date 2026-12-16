@@ -124,13 +124,15 @@ class TextSpoilerConfig extends SpoilerConfig {
     super.onPhaseChanged,
     ParticleConfig? particleConfig,
     super.fadeConfig,
-  }) : super(
-         particleConfig:
-             particleConfig ??
-             // Text reads best with dense glyph-hugging specks — much
-             // denser than media surfaces, slightly translucent.
-             const ParticleConfig(density: 0.3, color: Colors.white70),
-       );
+  }) : super(particleConfig: particleConfig ?? defaultParticleConfig);
+
+  /// The particles a text config gets when none are passed. Text reads
+  /// best with dense glyph-hugging specks — much denser than media
+  /// surfaces, slightly translucent.
+  static const ParticleConfig defaultParticleConfig = ParticleConfig(
+    density: 0.3,
+    color: Colors.white70,
+  );
 
   @override
   TextSpoilerConfig copyWith({

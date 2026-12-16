@@ -43,6 +43,16 @@ class ShaderConfig {
     this.usesSpriteSampler,
   });
 
+  /// No shader: the spoiler draws CPU particles.
+  ///
+  /// The same as leaving [SpoilerConfig.shaderConfig] null, except under a
+  /// `SpoilerTheme` that sets a shader: null takes the theme's shader, this
+  /// keeps particles.
+  static const ShaderConfig none = ShaderConfig(
+    customShaderPath: null,
+    onGetShaderUniforms: null,
+  );
+
   /// Shared uniform prefix: uResolution, uTime, uRect, uSeed, uColor.
   /// Every built-in shader declares these first, in this order.
   static List<double> _coreUniforms(

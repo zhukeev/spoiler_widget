@@ -8,6 +8,7 @@ import 'package:spoiler_widget/src/models/spoiler_controller.dart';
 import 'package:spoiler_widget/src/models/spoiler_range_set.dart';
 import 'package:spoiler_widget/src/spoiler_editing_controller.dart';
 import 'package:spoiler_widget/src/spoiler_core.dart';
+import 'package:spoiler_widget/src/spoiler_theme.dart';
 
 /// Wraps a text field to apply spoiler masking to ranges of its text while
 /// preserving the native context menu and cursor behavior.
@@ -133,6 +134,23 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
     super.didChangeDependencies();
     _spoilerController.platformReduceMotion =
         MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    _resolveConfig();
+  }
+
+  /// [SpoilerTextFieldWrapper.config] with the nearest [SpoilerTheme]
+  /// applied.
+  SpoilerConfig? _resolved;
+  SpoilerConfig get _config => _resolved!;
+
+  /// Applies the theme to the widget's config; a change after the first
+  /// resolve goes through updateConfiguration.
+  void _resolveConfig() {
+    final next = SpoilerTheme.resolve(context, widget.config);
+    final previous = _resolved;
+    _resolved = next;
+    if (previous != null && previous != next) {
+      _spoilerController.updateConfiguration(next);
+    }
   }
 
   @override
@@ -141,9 +159,7 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
 
     // Only the config drives a re-init — a rebuilt child subtree surfaces
     // through the render object's rect collection → onInit instead.
-    if (oldWidget.config != widget.config) {
-      _spoilerController.updateConfiguration(widget.config);
-    }
+    if (oldWidget.config != widget.config) _resolveConfig();
     if (!identical(oldWidget.controller, widget.controller)) {
       _unbindController(oldWidget.controller);
       _bindController(widget.controller);
@@ -246,7 +262,7 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
         (event.localPosition - down).distance <= kTouchSlop;
     if (isTap && widget.controller.toggle(down)) {
       _lastToggleConsumedAt = DateTime.now();
-      if (widget.config.behavior.hapticFeedback) {
+      if (_config.behavior.hapticFeedback) {
         HapticFeedback.selectionClick();
       }
     }
@@ -281,7 +297,7 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
         ];
         final spoiler = buildSpoilerCore(
           controller: _spoilerController,
-          config: widget.config,
+          config: _config,
           textRanges: const <TextRange>[],
           editableMasks: editableMasks,
           child: child,
@@ -297,7 +313,7 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
         // and remount it: the field would drop focus, the keyboard and
         // its undo history at the very moment the user marks — or types
         // — a spoiler.
-        final listens = widget.config.enableGestureReveal && mask.isNotEmpty;
+        final listens = _config.enableGestureReveal && mask.isNotEmpty;
         return Listener(
           behavior: listens
               ? HitTestBehavior.translucent

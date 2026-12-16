@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:spoiler_widget/src/models/spoiler_controller.dart';
 import 'package:spoiler_widget/src/models/text_spoiler_configs.dart';
 import 'package:spoiler_widget/src/spoiler_core.dart';
+import 'package:spoiler_widget/src/spoiler_theme.dart';
 import 'package:spoiler_widget/src/widgets/spoiler_interaction.dart';
 
 /// High-level wrapper that:
@@ -74,11 +75,9 @@ class _SpoilerTextWrapperState extends State<SpoilerTextWrapper>
   @visibleForTesting
   List<SpoilerController> get debugControllers => _controllers;
 
-  @override
-  void initState() {
-    super.initState();
-    _syncControllers(isUpdate: false);
-  }
+  /// [SpoilerTextWrapper.config] with the nearest [SpoilerTheme] applied.
+  TextSpoilerConfig? _resolved;
+  TextSpoilerConfig get _config => _resolved!;
 
   @override
   void didChangeDependencies() {
@@ -86,6 +85,20 @@ class _SpoilerTextWrapperState extends State<SpoilerTextWrapper>
     _reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     for (final controller in _controllers) {
       controller.platformReduceMotion = _reduceMotion;
+    }
+    _resolveConfig();
+  }
+
+  /// Applies the theme to the widget's config: the first resolve creates
+  /// the controllers, a later change re-syncs them.
+  void _resolveConfig() {
+    final next = SpoilerTheme.resolve(context, widget.config);
+    final previous = _resolved;
+    _resolved = next;
+    if (previous == null) {
+      _syncControllers(isUpdate: false);
+    } else if (previous != next) {
+      _syncControllers(isUpdate: true);
     }
   }
 
@@ -95,15 +108,13 @@ class _SpoilerTextWrapperState extends State<SpoilerTextWrapper>
 
     // Only the config drives a re-init — child subtree changes surface
     // through the render object's rect collection → onInit instead.
-    if (oldWidget.config != widget.config) {
-      _syncControllers(isUpdate: true);
-    }
+    if (oldWidget.config != widget.config) _resolveConfig();
   }
 
   /// Sizes the controller list to the config and pushes config changes
   /// to the controllers that survive.
   void _syncControllers({required bool isUpdate}) {
-    final config = widget.config;
+    final config = _config;
     final explicit =
         config.textRanges ??
         (config.textSelection == null
@@ -165,7 +176,7 @@ class _SpoilerTextWrapperState extends State<SpoilerTextWrapper>
       listenable: Listenable.merge(_controllers),
       child: widget.child,
       builder: (context, child) {
-        final config = widget.config;
+        final config = _config;
         Widget result = config.excludeSemantics
             ? ExcludeSemantics(child: child!)
             : child!;
