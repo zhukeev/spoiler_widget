@@ -127,6 +127,24 @@ jobs:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
+      # pana scores what pub.dev scores: run it when those files change, and
+      # always on main, where a new Flutter alone can cost points.
+      - name: Detect package changes
+        id: changes
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3
+        with:
+          filters: |
+            package:
+              - "lib/**"
+              - "example/**"
+              - "assets/**"
+              - "pubspec.yaml"
+              - "README.md"
+              - "CHANGELOG.md"
+              - "LICENSE"
+              - ".pubignore"
+              - ".github/workflows/ci.yml"
+
       - name: Setup Flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
@@ -189,14 +207,17 @@ jobs:
       # pana converts and checks the pubspec screenshots with these; without
       # them the screenshot check fails and the score drops by 10.
       - name: Install webp tools
+        if: steps.changes.outputs.package == 'true' || github.ref == 'refs/heads/main'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq webp
 
       - name: Install pana
+        if: steps.changes.outputs.package == 'true' || github.ref == 'refs/heads/main'
         run: |
           dart pub global activate pana
           echo "$HOME/.pub-cache/bin" >> "$GITHUB_PATH"
 
       - name: Run pana
+        if: steps.changes.outputs.package == 'true' || github.ref == 'refs/heads/main'
         run: |
           pana --json . > pana.json
           python - <<'PY'
