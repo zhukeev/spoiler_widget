@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:spoiler_widget/src/models/spoiler_configs.dart';
 
 /// How the ranges of a [TextSpoilerConfig] reveal.
@@ -131,7 +131,7 @@ class TextSpoilerConfig extends SpoilerConfig {
   /// surfaces, slightly translucent.
   static const ParticleConfig defaultParticleConfig = ParticleConfig(
     density: 0.3,
-    color: Colors.white70,
+    color: Color(0xB3FFFFFF),
   );
 
   @override

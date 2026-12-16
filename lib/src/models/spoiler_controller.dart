@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:spoiler_widget/src/extension/path_x.dart';
 import 'package:spoiler_widget/src/models/drawer_host.dart';
 import 'package:spoiler_widget/src/models/particle.dart';

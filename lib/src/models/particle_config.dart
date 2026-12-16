@@ -68,7 +68,7 @@ class ParticleConfig {
 
   const ParticleConfig({
     this.density = 0.07,
-    this.color = Colors.white,
+    this.color = const Color(0xFFFFFFFF),
     this.maxParticleSize = 1.6,
     this.maxDriftSpeed = 10.0,
     this.lifetime = 1.0,
@@ -111,7 +111,7 @@ class ParticleConfig {
   /// a shape preset would route rendering away from the shader.
   const ParticleConfig.sequins({
     this.density = 0.12,
-    this.color = Colors.white,
+    this.color = const Color(0xFFFFFFFF),
     this.maxParticleSize = 12.0,
     this.maxDriftSpeed = 40.0,
     this.rippleSpeed = 320.0,

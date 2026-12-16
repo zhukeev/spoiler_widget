@@ -1,4 +1,8 @@
 import 'package:flutter/gestures.dart';
+// Material is deprecated in favor of package:material_ui from Flutter 3.47;
+// the package still supports Flutter 3.32, so it keeps this import for
+// Theme (the focus ring color) until the minimum Flutter version reaches 3.47.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -193,6 +197,9 @@ class _SpoilerInteractionState extends State<SpoilerInteraction> {
             as RenderSpoilerSemantics?;
     final text = node?.plainText ?? '';
     if (text.isNotEmpty) {
+      // sendAnnouncement replaces this from Flutter 3.35; the package still
+      // supports 3.32.
+      // ignore: deprecated_member_use
       SemanticsService.announce(text, Directionality.of(context));
     }
   }

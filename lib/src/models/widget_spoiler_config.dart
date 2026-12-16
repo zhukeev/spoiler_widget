@@ -1,5 +1,5 @@
 import 'dart:ui';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:spoiler_widget/src/models/spoiler_configs.dart';
 
 /// Configuration for the widget-based spoiler effect.
@@ -41,7 +41,7 @@ class WidgetSpoilerConfig extends SpoilerConfig {
   /// ```
   factory WidgetSpoilerConfig.media({
     double blurSigma = 30,
-    Color particleColor = Colors.white,
+    Color particleColor = const Color(0xFFFFFFFF),
     bool isEnabled = true,
     SpoilerRevealGesture revealGesture = SpoilerRevealGesture.tapOnce,
     Duration? autoHideAfter,

@@ -1,5 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+// Material is deprecated in favor of package:material_ui from Flutter 3.47;
+// the package still supports Flutter 3.32, so it keeps this import for
+// AdaptiveTextSelectionToolbar (the default context menu) until the minimum Flutter version reaches 3.47.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:spoiler_widget/src/models/spoiler_configs.dart';
