@@ -20,14 +20,15 @@ class SpoilerOverlay extends StatefulWidget {
   /// Configuration for blur, particles, and gesture behavior.
   final WidgetSpoilerConfig config;
 
-  /// While the spoiler is enabled, replaces the entire subtree's
-  /// semantics with this label — screen readers announce it instead of
-  /// any descendant text, including masked content's real text (the
-  /// blur/particle overlay is visual-only: it doesn't affect semantics).
-  /// When the spoiler is revealed, semantics return to normal. `''`
-  /// silences the subtree. With [WidgetSpoilerConfig.enableGestureReveal],
-  /// the node also gains an a11y tap action that reveals the content.
-  /// `null` (default) leaves semantics untouched.
+  /// While the spoiler is enabled, screen readers read this instead of
+  /// the covered subtree. `''` silences it.
+  ///
+  /// `null` (default): they read [SpoilerBehavior.hiddenLabel], and never
+  /// the covered content itself. With
+  /// [WidgetSpoilerConfig.enableGestureReveal] the node is a button whose
+  /// tap reveals the content. When the spoiler is revealed, semantics
+  /// return to normal. [SpoilerBehavior.readHiddenContent] restores the
+  /// 2.0 behavior, which read covered content aloud.
   final String? semanticsLabel;
 
   @override

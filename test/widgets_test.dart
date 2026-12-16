@@ -205,12 +205,7 @@ void main() {
       ),
     );
 
-    final labelSemantics = find.byWidgetPredicate(
-      (w) =>
-          w is Semantics &&
-          w.properties.label == 'hidden' &&
-          w.excludeSemantics,
-    );
+    final handle = tester.ensureSemantics();
 
     Widget build({String? semanticsLabel}) => MaterialApp(
       home: Scaffold(
@@ -222,16 +217,16 @@ void main() {
       ),
     );
 
-    await tester.pumpWidget(build());
-    expect(labelSemantics, findsNothing);
-
     await tester.pumpWidget(build(semanticsLabel: 'hidden'));
     await tester.pump();
-    expect(labelSemantics, findsOneWidget);
+    expect(find.bySemanticsLabel('hidden'), findsOneWidget);
+    expect(find.bySemanticsLabel('secret'), findsNothing);
 
     // Revealing drops the replacement — real text returns to semantics.
     await tester.tap(find.text('secret'));
     await tester.pump();
-    expect(labelSemantics, findsNothing);
+    expect(find.bySemanticsLabel('hidden'), findsNothing);
+    expect(find.bySemanticsLabel('secret'), findsOneWidget);
+    handle.dispose();
   });
 }

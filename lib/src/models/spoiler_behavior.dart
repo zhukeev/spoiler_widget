@@ -110,6 +110,24 @@ class SpoilerBehavior {
   /// the rest reveals on its own.
   final double scratchRevealThreshold;
 
+  /// What screen readers say for hidden content. A spoiler over text
+  /// reads its visible words and this in place of each hidden range ("The
+  /// killer is spoiler."); a cover over a widget reads just this.
+  /// Translate it like any other UI string, e.g. through a `SpoilerTheme`
+  /// behavior. A widget's own `semanticsLabel` replaces the whole content
+  /// instead.
+  final String hiddenLabel;
+
+  /// The action screen readers offer on a hidden spoiler ("double tap to
+  /// reveal" on Android). Null or empty leaves the platform's default
+  /// wording.
+  final String? revealHint;
+
+  /// Lets screen readers read hidden content as if it were visible — the
+  /// 2.0 behavior, when the mask was visual only. Off by default: a
+  /// spoiler hides its content from screen readers until it is revealed.
+  final bool readHiddenContent;
+
   const SpoilerBehavior({
     this.revealGesture = SpoilerRevealGesture.tap,
     this.autoHideAfter,
@@ -121,6 +139,9 @@ class SpoilerBehavior {
     this.keyboardReveal = false,
     this.scratchRadius = 22.0,
     this.scratchRevealThreshold = 0.6,
+    this.hiddenLabel = 'spoiler',
+    this.revealHint = 'reveal',
+    this.readHiddenContent = false,
   }) : assert(scratchRadius > 0),
        assert(scratchRevealThreshold > 0 && scratchRevealThreshold <= 1);
 
@@ -136,6 +157,9 @@ class SpoilerBehavior {
     bool? keyboardReveal,
     double? scratchRadius,
     double? scratchRevealThreshold,
+    String? hiddenLabel,
+    Object? revealHint = spoilerConfigUnset,
+    bool? readHiddenContent,
   }) {
     return SpoilerBehavior(
       revealGesture: revealGesture ?? this.revealGesture,
@@ -155,6 +179,11 @@ class SpoilerBehavior {
       scratchRadius: scratchRadius ?? this.scratchRadius,
       scratchRevealThreshold:
           scratchRevealThreshold ?? this.scratchRevealThreshold,
+      hiddenLabel: hiddenLabel ?? this.hiddenLabel,
+      revealHint: identical(revealHint, spoilerConfigUnset)
+          ? this.revealHint
+          : revealHint as String?,
+      readHiddenContent: readHiddenContent ?? this.readHiddenContent,
     );
   }
 
@@ -170,6 +199,9 @@ class SpoilerBehavior {
     keyboardReveal,
     scratchRadius,
     scratchRevealThreshold,
+    hiddenLabel,
+    revealHint,
+    readHiddenContent,
   );
 
   @override
@@ -185,5 +217,8 @@ class SpoilerBehavior {
           hapticFeedback == other.hapticFeedback &&
           keyboardReveal == other.keyboardReveal &&
           scratchRadius == other.scratchRadius &&
-          scratchRevealThreshold == other.scratchRevealThreshold;
+          scratchRevealThreshold == other.scratchRevealThreshold &&
+          hiddenLabel == other.hiddenLabel &&
+          revealHint == other.revealHint &&
+          readHiddenContent == other.readHiddenContent;
 }

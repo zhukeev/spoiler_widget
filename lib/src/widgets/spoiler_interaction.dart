@@ -1,8 +1,10 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:spoiler_widget/src/models/spoiler_configs.dart';
 import 'package:spoiler_widget/src/models/spoiler_controller.dart';
+import 'package:spoiler_widget/src/widgets/spoiler_semantics.dart';
 
 /// The pointer / keyboard / semantics shell the spoiler widgets share.
 ///
@@ -20,6 +22,7 @@ class SpoilerInteraction extends StatefulWidget {
     required this.config,
     required this.child,
     this.semanticsLabel,
+    this.controllerRanges,
     this.hitTestBehavior = HitTestBehavior.translucent,
     this.supportsScratch = false,
   });
@@ -30,6 +33,11 @@ class SpoilerInteraction extends StatefulWidget {
 
   /// Replaces the subtree's semantics while anything is masked.
   final String? semanticsLabel;
+
+  /// The text ranges each of [controllers] hides, index for index; a null
+  /// entry, or no list, means the controller hides everything. Screen
+  /// readers read the text around the hidden ranges.
+  final List<List<TextRange>?>? controllerRanges;
 
   final HitTestBehavior hitTestBehavior;
 
@@ -146,6 +154,48 @@ class _SpoilerInteractionState extends State<SpoilerInteraction> {
   }
 
   // ---- keyboard / semantics ---------------------------------------------
+
+  final GlobalKey _semanticsKey = GlobalKey();
+
+  /// Indices of the controllers that hide their content now — enabled and
+  /// not mid-transition, the boundary SpoilerEditingController.isRevealed
+  /// uses too.
+  List<int> get _masked => [
+    for (var i = 0; i < widget.controllers.length; i++)
+      if (widget.controllers[i].isEnabled &&
+          !widget.controllers[i].isTransitioning)
+        i,
+  ];
+
+  /// The ranges hidden now, or null when the hidden part is everything.
+  List<TextRange>? _hiddenRanges() {
+    final all = widget.controllerRanges;
+    if (all == null) return null;
+    final ranges = <TextRange>[];
+    for (final i in _masked) {
+      final own = i < all.length ? all[i] : null;
+      if (own == null) return null;
+      ranges.addAll(own);
+    }
+    return ranges;
+  }
+
+  /// The screen-reader tap: reveals what is hidden and reads the text
+  /// that appeared, since the reader's focus does not re-read on its own.
+  void _revealForScreenReader() {
+    for (final i in _masked) {
+      final controller = widget.controllers[i];
+      final anchor = controller.revealAnchor;
+      if (anchor != null) controller.toggle(anchor);
+    }
+    final node =
+        _semanticsKey.currentContext?.findRenderObject()
+            as RenderSpoilerSemantics?;
+    final text = node?.plainText ?? '';
+    if (text.isNotEmpty) {
+      SemanticsService.announce(text, Directionality.of(context));
+    }
+  }
 
   /// Reveals everything still hidden; with nothing left to reveal, hides
   /// everything again (unless the gesture is reveal-only).
@@ -275,31 +325,16 @@ class _SpoilerInteractionState extends State<SpoilerInteraction> {
     }
 
     final label = widget.semanticsLabel;
-    // Masked == enabled and not mid-reveal — same boundary as
-    // SpoilerEditingController.isRevealed (!isEnabled || isTransitioning).
-    final anyMasked = widget.controllers.any(
-      (c) => c.isEnabled && !c.isTransitioning,
-    );
-    if (label != null) {
-      // Always in the tree while a label is configured — toggling the
-      // wrapper itself would remount the whole child subtree.
-      result = Semantics(
-        label: anyMasked ? label : null,
-        excludeSemantics: anyMasked,
-        // Semantics exclusion removes the reveal gesture from a11y
-        // reach — re-expose it as a tap action so screen-reader users
-        // can still unspoiler.
-        onTap: anyMasked && interactive
-            ? () {
-                for (final controller in widget.controllers) {
-                  if (!controller.isEnabled || controller.isTransitioning) {
-                    continue;
-                  }
-                  final anchor = controller.revealAnchor;
-                  if (anchor != null) controller.toggle(anchor);
-                }
-              }
-            : null,
+    if (label != null || !_behavior.readHiddenContent) {
+      result = SpoilerSemantics(
+        key: _semanticsKey,
+        hidden: _masked.isNotEmpty,
+        hiddenRanges: _hiddenRanges(),
+        label: _behavior.hiddenLabel,
+        wholeLabel: label,
+        hint: _behavior.revealHint,
+        onReveal: interactive ? _revealForScreenReader : null,
+        focusable: interactive && _behavior.keyboardReveal,
         child: result,
       );
     }
