@@ -4,9 +4,14 @@ Integration notes for common setups. The snippets use third-party
 packages only as examples — `spoiler_widget` itself depends on none of
 them, and their APIs may differ between versions.
 
+The snippets for markup, entities, Markdown and Matrix are compiled and
+tested in CI against the current API, in
+[`tool/recipes_check`](../tool/recipes_check).
+
 - [Chat messages from markup](#chat-messages-from-markup)
 - [Telegram-style entities](#telegram-style-entities)
-- [flutter_markdown](#flutter_markdown)
+- [Markdown (flutter_markdown_plus)](#markdown-flutter_markdown_plus)
+- [Matrix `data-mx-spoiler`](#matrix-data-mx-spoiler)
 - [Delta-based editors (Quill, super_editor)](#delta-based-editors-quill-super_editor)
 - [Chat UI kits](#chat-ui-kits)
 - [Screenshot protection](#screenshot-protection)
@@ -57,25 +62,33 @@ final entities = controller.mask.toOffsetLengths();
 Offsets are UTF-16 code units, the same unit Dart strings and the
 Telegram Bot API use.
 
-## flutter_markdown
+## Markdown (flutter_markdown_plus)
 
-Markdown has no spoiler syntax, so pick one of two approaches.
+`flutter_markdown` is discontinued; its successor `flutter_markdown_plus`
+has the same API. Markdown has no spoiler syntax, so pick one of two
+approaches.
 
 **Whole block.** Wrap the rendered widget — the wrapper finds every
 paragraph below it:
 
 ```dart
 SpoilerTextWrapper(
-  config: const TextSpoilerConfig(isEnabled: true, enableGestureReveal: true),
+  config: TextSpoilerConfig(isEnabled: true, enableGestureReveal: true),
   child: MarkdownBody(data: source),
 );
 ```
 
-**Inline `||spoilers||`.** Add an inline syntax that turns `||…||` into
-its own element, and a builder that renders that element under a
-wrapper:
+**Inline `||spoilers||`.** A builder for the `||…||` element alone does
+not work well: `flutter_markdown_plus` puts a custom inline widget into a
+`Wrap` beside the text, so the paragraph breaks into separate boxes around
+the spoiler. Instead, mark the paragraphs that contain `||` and render each
+of them as one text, with every spoiler a range of one wrapper. The lines
+then wrap as usual, and each spoiler reveals on its own:
 
 ```dart
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import 'package:markdown/markdown.dart' as md;
+
 class SpoilerSyntax extends md.InlineSyntax {
   SpoilerSyntax() : super(r'\|\|(.+?)\|\|');
 
@@ -95,25 +108,201 @@ class SpoilerBuilder extends MarkdownElementBuilder {
     TextStyle? parentStyle,
   ) {
     return SpoilerTextWrapper(
-      config: const TextSpoilerConfig(
+      config: TextSpoilerConfig(
         isEnabled: true,
         enableGestureReveal: true,
         matchTextColor: true,
       ),
-      child: Text(element.textContent, style: preferredStyle),
+      child: Text(element.textContent, style: preferredStyle ?? parentStyle),
     );
   }
 }
 
-MarkdownBody(
+/// Marks a paragraph that contains `||` as `spoiler-p`, so only those
+/// paragraphs go to [SpoilerParagraphBuilder]; every other paragraph keeps
+/// the default rendering, links included.
+class SpoilerParagraphSyntax extends md.ParagraphSyntax {
+  const SpoilerParagraphSyntax();
+
+  @override
+  bool canParse(md.BlockParser parser) {
+    // a paragraph is what is left when no other block syntax matches
+    if (parser.blockSyntaxes.any(
+      (s) => s is! md.ParagraphSyntax && s.canParse(parser),
+    )) {
+      return false;
+    }
+    for (var i = 0; ; i++) {
+      final line = i == 0 ? parser.current : parser.peek(i);
+      if (line == null || line.isBlankLine) return false;
+      if (line.content.contains('||')) return true;
+    }
+  }
+
+  @override
+  md.Node? parse(md.BlockParser parser) {
+    final node = super.parse(parser);
+    return node is md.Element && node.tag == 'p'
+        ? md.Element('spoiler-p', node.children)
+        : node;
+  }
+}
+
+/// Renders a `spoiler-p` paragraph as one text, so its lines wrap as
+/// usual, with each spoiler a range of one wrapper.
+class SpoilerParagraphBuilder extends MarkdownElementBuilder {
+  @override
+  bool isBlockElement() => true;
+
+  @override
+  Widget? visitElementAfterWithContext(
+    BuildContext context,
+    md.Element element,
+    TextStyle? preferredStyle,
+    TextStyle? parentStyle,
+  ) {
+    final ranges = <TextRange>[];
+    var length = 0;
+
+    InlineSpan span(md.Node node) {
+      if (node is md.Text) {
+        length += node.text.length;
+        return TextSpan(text: node.text);
+      }
+      final el = node as md.Element;
+      if (el.tag == 'br') {
+        length += 1;
+        return const TextSpan(text: '\n');
+      }
+      final start = length;
+      final children = [
+        for (final child in el.children ?? <md.Node>[]) span(child),
+      ];
+      if (el.tag == 'spoiler') {
+        ranges.add(TextRange(start: start, end: length));
+      }
+      return TextSpan(
+        style: switch (el.tag) {
+          'strong' => const TextStyle(fontWeight: FontWeight.bold),
+          'em' => const TextStyle(fontStyle: FontStyle.italic),
+          'code' => const TextStyle(fontFamily: 'monospace'),
+          'del' => const TextStyle(decoration: TextDecoration.lineThrough),
+          _ => null,
+        },
+        children: children,
+      );
+    }
+
+    final text = Text.rich(
+      TextSpan(
+        style: preferredStyle ?? Theme.of(context).textTheme.bodyMedium,
+        children: [
+          for (final node in element.children ?? <md.Node>[]) span(node),
+        ],
+      ),
+    );
+    if (ranges.isEmpty) return text;
+    return SpoilerTextWrapper(
+      config: TextSpoilerConfig(
+        isEnabled: true,
+        enableGestureReveal: true,
+        textRanges: ranges,
+        revealMode: SpoilerRevealMode.individual,
+        matchTextColor: true,
+      ),
+      child: text,
+    );
+  }
+}
+
+Widget markdownInline(String source) => MarkdownBody(
   data: source,
+  blockSyntaxes: const [SpoilerParagraphSyntax()],
   inlineSyntaxes: [SpoilerSyntax()],
-  builders: {'spoiler': SpoilerBuilder()},
+  builders: {
+    'spoiler-p': SpoilerParagraphBuilder(),
+    // spoilers outside paragraphs: list items, headings, table cells
+    'spoiler': SpoilerBuilder(),
+  },
 );
 ```
 
-Each inline spoiler is its own wrapper here, so they already reveal
-independently.
+Paragraphs without `||` keep the default rendering. Inside a spoiler
+paragraph, the builder above keeps bold, italic, code and strikethrough;
+extend `span` for anything else you need there, such as link taps. Spoilers
+outside paragraphs (list items, headings, table cells) fall back to
+`SpoilerBuilder`: hidden, but drawn as a box of their own.
+
+## Matrix `data-mx-spoiler`
+
+Matrix marks spoilers in an event's HTML `formatted_body` with
+`<span data-mx-spoiler>` (the attribute value is an optional reason).
+Convert it to plain text plus a mask with the `html` package, and back
+when sending:
+
+```dart
+import 'dart:convert';
+
+import 'package:html/dom.dart' as dom;
+import 'package:html/parser.dart' as html;
+
+/// A Matrix `formatted_body` as plain text plus a mask of its
+/// `data-mx-spoiler` spans.
+({String text, SpoilerRangeSet mask}) parseMatrixHtml(String formattedBody) {
+  final text = StringBuffer();
+  final ranges = <TextRange>[];
+
+  void walk(dom.Node node) {
+    if (node is dom.Text) {
+      text.write(node.text);
+      return;
+    }
+    if (node is! dom.Element) return;
+    final tag = node.localName;
+    if (tag == 'br') {
+      text.write('\n');
+      return;
+    }
+    if (tag == 'mx-reply') return; // reply fallback, not part of the message
+    final isBlock = const {'p', 'div', 'li', 'blockquote', 'pre'}.contains(tag);
+    if (isBlock && text.isNotEmpty && !text.toString().endsWith('\n')) {
+      text.write('\n');
+    }
+    final start = text.length;
+    node.nodes.forEach(walk);
+    if (node.attributes.containsKey('data-mx-spoiler') && text.length > start) {
+      ranges.add(TextRange(start: start, end: text.length));
+    }
+  }
+
+  html.parseFragment(formattedBody).nodes.forEach(walk);
+  return (text: text.toString().trimRight(), mask: SpoilerRangeSet(ranges));
+}
+
+/// [text] with [mask] as a Matrix `formatted_body`.
+String toMatrixHtml(String text, SpoilerRangeSet mask) {
+  String escape(String s) => const HtmlEscape(
+    HtmlEscapeMode.element,
+  ).convert(s).replaceAll('\n', '<br>');
+  final out = StringBuffer();
+  var at = 0;
+  for (final r in mask.ranges) {
+    out
+      ..write(escape(text.substring(at, r.start)))
+      ..write('<span data-mx-spoiler>')
+      ..write(escape(text.substring(r.start, r.end)))
+      ..write('</span>');
+    at = r.end;
+  }
+  out.write(escape(text.substring(at)));
+  return out.toString();
+}
+```
+
+Render the result like any message: `SpoilerTextWrapper` with
+`textRanges: parsed.mask.ranges` over `Text(parsed.text)`. The converter
+keeps text only; for formatting inside messages, build a `TextSpan` tree
+from the same walk.
 
 ## Delta-based editors (Quill, super_editor)
 
@@ -192,8 +381,8 @@ protection off only when the count returns to zero.
 
 ## Long lists
 
-- `pauseWhenOffscreen` is on by default: spoilers scrolled out of the
-  viewport stop ticking.
+- `SpoilerBehavior(pauseWhenOffscreen: true)` stops spoilers that are
+  scrolled out of the viewport from ticking. It is off by default.
 - `SpoilerBehavior(freezeAfter: Duration(seconds: 10))` turns an idle
   covered field into a still image until it is touched.
 - Lower `ParticleConfig.density` for large areas —

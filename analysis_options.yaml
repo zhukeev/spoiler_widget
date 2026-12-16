@@ -1,6 +1,8 @@
 analyzer:
   exclude:
     - build/**
+    # its own package with its own dependencies; CI checks it separately
+    - tool/recipes_check/**
 include: package:flutter_lints/flutter.yaml
 
 # Additional information about this file can be found at

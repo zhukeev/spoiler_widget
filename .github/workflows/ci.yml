@@ -27,6 +27,8 @@ jobs:
               - "pubspec.yaml"
               - "analysis_options.yaml"
               - "analysis_options.yml"
+              - "doc/**"
+              - "tool/recipes_check/**"
 
       - name: Setup Flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
@@ -57,6 +59,14 @@ jobs:
       - name: Run golden tests
         if: steps.changes.outputs.code == 'true'
         run: flutter test test/golden_test.dart
+
+      - name: Check recipes (doc/recipes.md)
+        if: steps.changes.outputs.code == 'true'
+        working-directory: tool/recipes_check
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
 
       - name: Pub publish dry run
         run: dart pub publish --dry-run

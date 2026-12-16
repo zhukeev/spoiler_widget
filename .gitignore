@@ -38,3 +38,6 @@ build/
 
 # Golden test failure diffs
 test/failures/
+
+# recipes check package (tool/recipes_check)
+/tool/recipes_check/pubspec.lock
