@@ -207,6 +207,9 @@ class RenderSpoilerSemantics extends RenderProxyBox {
     config
       ..label = hiddenText
       ..textDirection = _textDirection
+      // Deprecated from Flutter 3.36 (isFocused implies it there); still
+      // required on 3.32, which the package supports.
+      // ignore: deprecated_member_use
       ..isFocusable = _focusable;
     final onReveal = _onReveal;
     if (onReveal != null) {

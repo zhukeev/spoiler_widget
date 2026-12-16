@@ -2,7 +2,7 @@ import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:spoiler_widget/src/extension/rect_x.dart';
 import 'package:spoiler_widget/src/models/particle.dart';
 import 'package:spoiler_widget/src/models/spoiler_configs.dart';
@@ -615,7 +615,7 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
   static const double _dustRespawnThreshold = 0.02;
 
   double _maxParticleSize = 1.0;
-  Color _particleColor = Colors.white;
+  Color _particleColor = Color(0xFFFFFFFF);
   double _maxDriftSpeed = 20.0;
   double _lifetime = 1.0;
   ParticlePathPreset? _shapePreset;

@@ -9,6 +9,7 @@
 * **Tests:** an inline `WidgetSpan` inside a hidden `textRanges` range is covered with it (it counts as one character); a pixel test now guards this.
 * **Package:** the published archive no longer carries the tests, goldens, CI scripts and recorded benchmark results (812 KB → 613 KB compressed).
 * **Fixes:**
+  * Full pub points on current Flutter again: `package:flutter/material.dart`, deprecated from Flutter 3.47, cost the package 10 points. The library now imports `widgets.dart`; the two files that need Material widgets (the field's default context menu and the focus ring color) keep the import with an ignore until the minimum Flutter reaches 3.47. No behavior change; Flutter 3.32 is still supported.
   * A shader spoiler drew CPU particles for a frame or two before its shader took over, every time one appeared, because the shader was loaded again for each spoiler. Loaded shaders are now kept, and a spoiler starts on a shader that is already loaded.
   * Turning a shader off (or switching to another) while it was still loading brought it back once the load finished.
   * Shader spoilers did not release their `FragmentShader`s when they were disposed.

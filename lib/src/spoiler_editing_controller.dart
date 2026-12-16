@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:spoiler_widget/src/models/spoiler_controller.dart';
 import 'package:spoiler_widget/src/models/spoiler_markup.dart';
@@ -27,7 +27,7 @@ class SpoilerEditingController extends TextEditingController {
   SpoilerEditingController({
     super.text,
     SpoilerRangeSet mask = const SpoilerRangeSet.empty(),
-    this.maskedStyle = const TextStyle(color: Colors.transparent),
+    this.maskedStyle = const TextStyle(color: Color(0x00000000)),
     this.maskGlyph,
     this.maskedSemanticsLabel = 'hidden',
     this.convertTypedMarkup = false,
@@ -47,7 +47,7 @@ class SpoilerEditingController extends TextEditingController {
   factory SpoilerEditingController.fromMarkup(
     String markup, {
     String delimiter = SpoilerMarkup.defaultDelimiter,
-    TextStyle maskedStyle = const TextStyle(color: Colors.transparent),
+    TextStyle maskedStyle = const TextStyle(color: Color(0x00000000)),
     String? maskGlyph,
     String? maskedSemanticsLabel = 'hidden',
     bool convertTypedMarkup = false,

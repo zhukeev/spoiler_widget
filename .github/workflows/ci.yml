@@ -5,10 +5,10 @@ on:
   pull_request:
 
 jobs:
+  # The minimum supported Flutter (pubspec `flutter: >=3.32.0`): formatting,
+  # analysis, every test including goldens, recipes and the publish dry run.
   test:
     runs-on: ubuntu-latest
-    env:
-      PANA_SCORE_MIN: "120"
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -70,6 +70,43 @@ jobs:
 
       - name: Pub publish dry run
         run: dart pub publish --dry-run
+
+  # The latest stable Flutter, the SDK pub.dev scores the package with: lib/
+  # must analyze clean (a deprecation there costs pub points), tests pass,
+  # and pana must give full points. Goldens stay on the pinned job, since
+  # rendering changes between Flutter versions.
+  stable:
+    runs-on: ubuntu-latest
+    env:
+      PANA_SCORE_MIN: "160"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Flutter pub get
+        run: flutter pub get
+
+      - name: Run analysis (lib)
+        run: flutter analyze lib
+
+      - name: Run analysis (tests and example, infos allowed)
+        run: |
+          flutter analyze --no-fatal-infos test
+          cd example && flutter analyze --no-fatal-infos
+
+      - name: Run tests (without goldens)
+        run: flutter test $(ls test/*_test.dart | grep -v golden_test.dart)
+
+      # pana converts and checks the pubspec screenshots with these; without
+      # them the screenshot check fails and the score drops by 10.
+      - name: Install webp tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq webp
 
       - name: Install pana
         run: |
