@@ -1,12 +1,12 @@
 name: Auto assign
 
-# pull_request_target is safe here: this workflow never checks out or executes
-# code from the pull request — it only runs a fixed github-script step that
-# adds a hardcoded assignee via the API.
+# Pull requests use `pull_request`, not `pull_request_target`: GitHub blocks
+# the latter on public repositories by default. A fork's token is read-only,
+# so pull requests from forks are skipped.
 on:
   issues:
     types: [opened, reopened]
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, ready_for_review]
 
 permissions:
@@ -15,6 +15,9 @@ permissions:
 
 jobs:
   assign:
+    if: >-
+      github.event_name == 'issues' ||
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - name: Add assignee
