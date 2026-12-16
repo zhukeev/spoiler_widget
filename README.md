@@ -56,7 +56,7 @@ In your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  spoiler_widget: ^2.1.0
+  spoiler_widget: ^2.2.0
 ```
 
 Then run:
@@ -529,6 +529,24 @@ A value passed explicitly but equal to the default counts as the default.
 Presets such as `WidgetSpoilerConfig.media()` set their own groups and keep
 them. With no `SpoilerTheme`, spoilers behave exactly as before.
 
+## What's new in 2.2
+
+- **Screen readers no longer read hidden content.** A text spoiler reads its
+  visible words with "spoiler" in place of each hidden range, a cover reads
+  its label, and an interactive spoiler is a button with a "reveal" hint —
+  see [Accessibility](#accessibility). `SpoilerBehavior.readHiddenContent:
+  true` restores the 2.1 behavior.
+- **`SpoilerTheme`** — app-wide defaults for behavior, particles, shader and
+  fade ([7. App-wide defaults](#7-app-wide-defaults-spoilertheme)).
+- **`ShaderConfig.precache()`** — load and compile shaders ahead of time, so
+  the first spoiler starts on its shader
+  ([6. Preloading shaders](#6-preloading-shaders)).
+- **Fixes:** no CPU-particle flash before a shader takes over, a shader
+  turned off while loading stays off, shaders are released on dispose, full
+  pub points on current Flutter.
+- Verified [recipes](doc/recipes.md) for `flutter_markdown_plus` and Matrix,
+  and a note on [long hidden text](#dual-rendering-modes).
+
 ## What's new in 2.1
 
 Everything below is opt-in — existing 2.0 code behaves the same.
@@ -755,7 +773,9 @@ SpoilerTextFieldWrapper(
 );
 ```
 
-2.0 → 2.1 needs no changes. The full list is in the
+2.0 → 2.1 needs no changes. 2.1 → 2.2 changes only what screen readers say
+about hidden content (`SpoilerBehavior.readHiddenContent: true` keeps the
+2.1 behavior). The full list is in the
 [changelog](https://github.com/zhukeev/spoiler_widget/blob/main/CHANGELOG.md).
 
 ---

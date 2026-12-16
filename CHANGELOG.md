@@ -1,19 +1,21 @@
 # Changelog
 
-## Unreleased
+## 2.2.0
+
+One behavior change, for screen readers: hidden content is no longer read aloud (see Accessibility; `SpoilerBehavior.readHiddenContent: true` restores 2.1). Everything else is opt-in or a fix.
 
 * **Accessibility (changes what screen readers say):** hidden content is no longer read aloud. The mask used to be visual only, so a screen reader read a whole hidden sentence or a covered image's label. Now a text spoiler reads its visible words with `SpoilerBehavior.hiddenLabel` (`'spoiler'`) in place of each hidden range, and a cover reads the label. An interactive spoiler is a button with a `revealHint` (`'reveal'`); revealing it from a screen reader reads the revealed text. `SpoilerBehavior.readHiddenContent: true` restores the old behavior, and a widget's `semanticsLabel` works as before. With `keyboardReveal`, the hidden spoiler is focusable for screen readers too. New `SpoilerBehavior` fields: `hiddenLabel`, `revealHint`, `readHiddenContent`.
-* **Docs:** `doc/recipes.md` — the inline Markdown recipe now keeps the paragraph flowing (the old one split it around each spoiler and did not compile), it targets `flutter_markdown_plus`, a Matrix `data-mx-spoiler` converter is added, and the snippets are compiled and tested in CI (`tool/recipes_check`).
 * **New:** `SpoilerTheme` / `SpoilerThemeData` — app-wide defaults for `behavior`, `particleConfig`, `shaderConfig` and `fadeConfig`. A spoiler whose config leaves a group at its default takes the theme's value; a group the config sets keeps its own. No theme, no change. With it: `ShaderConfig.none` (keep CPU particles under a themed shader), `SpoilerConfig.defaultFadeConfig` and `TextSpoilerConfig.defaultParticleConfig`.
 * **New:** `ShaderConfig.precache([configs])` loads and compiles shaders ahead of time (all bundled ones when `configs` is omitted), so the first spoiler of a shader starts on it, and on the web its first frame no longer compiles the shader (from a few to tens of milliseconds per shader in CanvasKit).
-* **Docs:** README explains what a frame costs with long hidden text (particles follow the hidden area, counted per line; the number of spoilers barely matters) and what to do about it. The CI benchmark gets a `text_50_lines` scenario.
-* **Tests:** an inline `WidgetSpan` inside a hidden `textRanges` range is covered with it (it counts as one character); a pixel test now guards this.
-* **Package:** the published archive no longer carries the tests, goldens, CI scripts and recorded benchmark results (812 KB → 613 KB compressed).
 * **Fixes:**
   * Full pub points on current Flutter again: `package:flutter/material.dart`, deprecated from Flutter 3.47, cost the package 10 points. The library now imports `widgets.dart`; the two files that need Material widgets (the field's default context menu and the focus ring color) keep the import with an ignore until the minimum Flutter reaches 3.47. No behavior change; Flutter 3.32 is still supported.
   * A shader spoiler drew CPU particles for a frame or two before its shader took over, every time one appeared, because the shader was loaded again for each spoiler. Loaded shaders are now kept, and a spoiler starts on a shader that is already loaded.
   * Turning a shader off (or switching to another) while it was still loading brought it back once the load finished.
   * Shader spoilers did not release their `FragmentShader`s when they were disposed.
+* **Docs:** `doc/recipes.md` — the inline Markdown recipe now keeps the paragraph flowing (the old one split it around each spoiler and did not compile), it targets `flutter_markdown_plus`, a Matrix `data-mx-spoiler` converter is added, and the snippets are compiled and tested in CI (`tool/recipes_check`).
+* **Docs:** README explains what a frame costs with long hidden text (particles follow the hidden area, counted per line; the number of spoilers barely matters) and what to do about it. The CI benchmark gets a `text_50_lines` scenario.
+* **Tests:** an inline `WidgetSpan` inside a hidden `textRanges` range is covered with it (it counts as one character); a pixel test now guards this.
+* **Package:** the published archive no longer carries the tests, goldens, CI scripts and recorded benchmark results (812 KB → 613 KB compressed).
 
 ## 2.1.0
 
