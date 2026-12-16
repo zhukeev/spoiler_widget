@@ -41,14 +41,17 @@ class SpoilerTextWrapper extends StatefulWidget {
   final Widget child;
   final TextSpoilerConfig config;
 
-  /// While the spoiler is enabled, replaces the entire subtree's
-  /// semantics with this label — screen readers announce it instead of
-  /// any descendant text, including masked content's real text (the mask
-  /// is visual-only: particles and clips don't affect semantics). When
-  /// the spoiler is revealed, semantics return to normal. `''` silences
-  /// the subtree. With [TextSpoilerConfig.enableGestureReveal], the node
-  /// also gains an a11y tap action that reveals the content.
-  /// `null` (default) leaves semantics untouched.
+  /// While the spoiler is enabled, screen readers read this instead of
+  /// the whole subtree. `''` silences it.
+  ///
+  /// `null` (default): screen readers read the text with
+  /// [SpoilerBehavior.hiddenLabel] in place of each hidden range ("The
+  /// killer is spoiler."), and never the hidden text itself. With
+  /// [TextSpoilerConfig.enableGestureReveal] the node is a button whose
+  /// tap reveals the content and reads it out. When the spoiler is
+  /// revealed, semantics return to normal.
+  /// [SpoilerBehavior.readHiddenContent] restores the 2.0 behavior, which
+  /// read hidden text aloud.
   final String? semanticsLabel;
 
   @override
@@ -213,6 +216,7 @@ class _SpoilerTextWrapperState extends State<SpoilerTextWrapper>
           controllers: _controllers,
           config: config,
           semanticsLabel: widget.semanticsLabel,
+          controllerRanges: _ranges,
           child: result,
         );
       },

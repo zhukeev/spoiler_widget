@@ -619,10 +619,42 @@ SpoilerOverlay(
 | `keyboardReveal` | `false` | Makes the spoiler focusable; Enter/Space toggle it. |
 | `scratchRadius` | `22` | Radius of the scratch brush, in logical pixels. |
 | `scratchRevealThreshold` | `0.6` | Fraction scratched off after which the rest reveals on its own. |
+| `hiddenLabel` | `'spoiler'` | What screen readers say for hidden content. Translate it, e.g. in a `SpoilerTheme`. |
+| `revealHint` | `'reveal'` | The screen-reader action hint ("double tap to reveal"). |
+| `readHiddenContent` | `false` | `true` lets screen readers read hidden content (the 2.0 behavior). |
 
 `onPhaseChanged` reports the full lifecycle — `SpoilerPhase.hidden`,
 `revealing`, `revealed`, `hiding` — where `onSpoilerVisibilityChanged`
 only reports the final state.
+
+### Accessibility
+
+- **Screen readers never read hidden content.** A text spoiler reads its
+  visible words with `hiddenLabel` in place of each hidden range — "The
+  killer is spoiler." — and a cover over a widget reads `hiddenLabel`. With
+  `enableGestureReveal` the spoiler is a button: a double tap reveals it and
+  reads the revealed text. Pass `semanticsLabel` to the widget to read
+  something else for the whole content.
+- **Translate the words** once for the app:
+
+  ```dart
+  SpoilerTheme(
+    data: const SpoilerThemeData(
+      behavior: SpoilerBehavior(hiddenLabel: 'спойлер', revealHint: 'показать'),
+    ),
+    child: app,
+  )
+  ```
+
+- **Reduced motion.** `reduceMotion: null` follows the platform's
+  reduce-motion setting: particles hold still and reveals are instant for
+  people who asked for less motion. The default is `false` to keep 2.0
+  visuals; `null` is the recommended setting, and a `SpoilerTheme` sets it
+  for the whole app.
+- **Keyboard.** `keyboardReveal: true` adds the spoiler to the focus order
+  with a focus ring; Enter and Space toggle it.
+- Fields mask their hidden ranges for screen readers through
+  `SpoilerEditingController.maskedSemanticsLabel`.
 
 ### Media preset
 
