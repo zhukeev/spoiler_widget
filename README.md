@@ -332,6 +332,16 @@ controller.updateConfiguration(newConfig);
 
 To enable **Shader Rendering**, simply provide a `ShaderConfig` to your spoiler configuration.
 
+**Long hidden text.** On the CPU backends the cost of a frame follows the
+number of particles, and that follows the hidden area: each line of text
+gets `area × density` particles (up to 20,000 per line). A hidden paragraph
+of 50 lines (32 characters at 14 px, the default text density) carries about
+94,000 particles, five times what a `SpoilerOverlay` of the same size gets. The number of spoilers
+barely matters — 50 one-line spoilers cost about the same as one spoiler
+over 50 lines. For long hidden paragraphs, lower `ParticleConfig.density`,
+or use a `ShaderConfig`, which draws the particles on the GPU; for spoilers
+in scrolling lists, `pauseWhenOffscreen: true` stops the ones out of view.
+
 ### Particle Shapes
 
 Pick a shape once in `ParticleConfig`, and it works for both atlas and shader modes. Leave `shapePreset` null for the default circle (fastest path).
