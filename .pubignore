@@ -50,3 +50,9 @@ test/failures/
 
 # Repository tooling (benchmarks)
 tool/
+
+# Repository-only files: tests and goldens, CI scripts
+# and recorded benchmark results. Package users don't need them.
+test/
+scripts/
+example/benchmark/
