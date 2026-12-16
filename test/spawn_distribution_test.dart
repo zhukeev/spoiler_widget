@@ -18,6 +18,7 @@ void main() {
     final drawer = VectorSpoilerDrawer();
     addTearDown(drawer.dispose);
     ParticleSpoilerDrawer.debugRandomSeed = 42;
+    addTearDown(() => ParticleSpoilerDrawer.debugRandomSeed = null);
 
     drawer.initializeParticles(
       paths: [Path()..addRect(bounds)],
