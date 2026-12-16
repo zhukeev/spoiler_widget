@@ -273,7 +273,7 @@ Table showing common config parameters for both TextSpoilerConfig and WidgetSpoi
 | `textAlign` | TextAlign? | Text alignment inside the widget.        |
 | `maxLines` | int? |  An optional maximum number of lines for the text to span, wrapping if necessary.        |
 | `isEllipsis` | bool? |  Determines whether overflowing text should display an ellipsis ("…") at the end.        |
-| `textRanges` | List<TextRange>? | Several ranges to hide (see `SpoilerMarkup`). |
+| `textRanges` | List<TextRange>? | Several ranges to hide (see `SpoilerMarkup`). An inline `WidgetSpan` counts as one character and is hidden with its range. |
 | `revealMode` | SpoilerRevealMode | `together` (default) or `individual` — each range reveals on its own. |
 | `onRangeVisibilityChanged` | void Function(int index, bool hidden)? | Which range a gesture revealed or hid (individual mode). |
 | `matchTextColor` | bool | Particles take the color of the text they hide. |
