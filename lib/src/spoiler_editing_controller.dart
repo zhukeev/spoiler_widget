@@ -139,18 +139,30 @@ class SpoilerEditingController extends TextEditingController {
     _mask = next;
     _remember();
     notifyListeners();
-    // An emptied mask has nothing to cover — shut the spoiler off.
-    if (next.isEmpty) {
+    // An emptied mask has nothing to cover — shut the spoiler off, unless
+    // another field sharing it still has something hidden.
+    if (next.isEmpty && !(_sharedMaskElsewhere?.call() ?? false)) {
       _spoiler?.disable();
     }
   }
 
   SpoilerController? _spoiler;
 
+  /// Whether another field sharing [_spoiler] still has a mask — given by
+  /// the wrapper that binds several controllers to one spoiler.
+  bool Function()? _sharedMaskElsewhere;
+
   /// Binds the particle/fade [SpoilerController] created by the wrapping
   /// widget — the one piece this controller can't own (it needs a
   /// [TickerProvider]). Called by `SpoilerTextFieldWrapper`; not public API.
-  void attachSpoiler(SpoilerController spoiler) {
+  ///
+  /// [sharedMaskElsewhere] reports whether another field bound to the same
+  /// spoiler still has a mask; emptying this mask then leaves the spoiler on.
+  void attachSpoiler(
+    SpoilerController spoiler, {
+    bool Function()? sharedMaskElsewhere,
+  }) {
+    _sharedMaskElsewhere = sharedMaskElsewhere;
     if (identical(_spoiler, spoiler)) return;
     _spoiler?.removeListener(_onSpoilerChanged);
     _spoiler = spoiler;
@@ -162,6 +174,7 @@ class SpoilerEditingController extends TextEditingController {
     if (!identical(_spoiler, spoiler)) return;
     _spoiler!.removeListener(_onSpoilerChanged);
     _spoiler = null;
+    _sharedMaskElsewhere = null;
   }
 
   void _onSpoilerChanged() {

@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased
+
+Mostly fixes. One visible change: `FadeConfig.padding` now works, so particle spoilers keep a 3 px margin inside each box by default.
+
+* **`FadeConfig.padding` works:** it was stored but never read. It now keeps the particles that many pixels inside each box they fill, like CSS padding (CPU backends and the bundled dust shaders; covers and sequins still fill the box). Particle counts follow the smaller area, so density per px² is unchanged.
+* **Fixes — shaders:**
+  * Cover presets were nearly invisible over text: they received `edgeThickness × 10` (200 px by default) as their soft edge, so a word box ended up about 1% opaque. The edge is no longer scaled and is capped at a quarter of the box.
+  * Liquid spectrum painted colored static over wide boxes (its vignette overflowed); bokeh produced NaN on wide boxes; mosaic turned fully transparent after its first cover animation; liquid metal drew black edges instead of fading them; mosaic and glitch blended additively where they should have faded.
+  * `particles.frag` no longer returns early next to a texture sampler, which Flutter 3.50+ warns can crash shader compilation on Windows ([flutter#190809](https://github.com/flutter/flutter/issues/190809)).
+  * Shader dust over a paragraph with a few hidden phrases was about 5× denser than the CPU backends; tap and ripple displacement could push GPU specks out of reach and cut them in half.
+  * A renamed copy of the particle shader with `usesSpriteSampler: true` now gets its sprite, attractor and ripples.
+  * When the atlas fails and a spoiler falls back to another backend, it keeps its shape preset.
+* **Fixes — widgets and fields:**
+  * Changing `enableGestureReveal`, the reveal gesture, `keyboardReveal` or `readHiddenContent` no longer remounts the wrapped child (it lost its state: video, scroll position, text field focus).
+  * Text that changes below an inner relayout boundary is covered again: the hidden boxes used to stay where the old text was.
+  * `SpoilerTextFieldWrapper`: a controller moved from `extraControllers` to `controller` stays bound; a tap reveals an extra field while the primary one has no mask; clearing one field's mask no longer turns the cover off while another field still hides text.
+  * Typing an emoji next to a hidden emoji no longer hides the new one too.
+* **Fixes — models:**
+  * Adding, changing or removing `maskConfig` through a config update took no effect.
+  * `SpoilerRangeSet`: `all().containsOffset` and `intersects` returned false; edits could leave touching ranges unmerged, so equal masks compared unequal.
+  * The `dollar` particle preset had holes.
+  * A ripple in flight when a spoiler stopped resumed from its old tap point on the next cover.
+  * `copyWith` can now clear `maskConfig`, `shaderConfig`, `textSelection` and `textRanges` by passing `null`.
+* **Deprecated:** `TextSpoilerConfig.textStyle`, `textAlign`, `maxLines` and `isEllipsis`. They never had an effect; style the `Text` you wrap instead.
+* **Docs:** README rewritten as a short front page with the demo recordings; the detail moved to `doc/guide.md`, `doc/effects.md` and `doc/migrating-to-2.md`. Stale API docs corrected (default sweep 550 ms, `excludeSemantics`, `SpoilerEditingController.toggle`, and others). `example/README.md` describes the demos.
+* **Example:** "Copy code" in the playground produces valid Dart for every slider value and any markup; the benchmark no longer leaves its forced backend on for the other demos; Enter sends in the chat demo; text spoilers in the demos and recipes no longer hide their visible words from screen readers.
+
 ## 2.2.0
 
 One behavior change, for screen readers: hidden content is no longer read aloud (see Accessibility; `SpoilerBehavior.readHiddenContent: true` restores 2.1). Everything else is opt-in or a fix.
@@ -245,7 +272,7 @@ Everything here is opt-in; 2.0 code needs no changes.
 
 ## 1.0.11
 
-### **Breaking Changes**
+### Breaking changes in 1.0.11
 
 * **Class Renames:**
   * `SpoilerConfiguration` renamed to `SpoilerConfig`
@@ -265,7 +292,7 @@ Everything here is opt-in; 2.0 code needs no changes.
 
 ## 1.0.10
 
-### **Breaking Changes**
+### Breaking changes in 1.0.10
 
 * **Class Renames:**
   * `SpoilerWidget` renamed to `SpoilerOverlay`

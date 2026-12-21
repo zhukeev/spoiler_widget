@@ -112,7 +112,12 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
   void _bindController(SpoilerEditingController controller) {
     _seenMasks[controller] = controller.mask;
     controller
-      ..attachSpoiler(_spoilerController)
+      ..attachSpoiler(
+        _spoilerController,
+        sharedMaskElsewhere: () => _boundControllers(widget).any(
+          (other) => !identical(other, controller) && other.mask.isNotEmpty,
+        ),
+      )
       ..addListener(_onControllerChanged);
   }
 

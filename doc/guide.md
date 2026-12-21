@@ -335,7 +335,7 @@ The full reference is in the [API docs](https://pub.dev/documentation/spoiler_wi
 | `onRangeVisibilityChanged` | `void Function(int, bool)?` | Which range a gesture revealed or hid (individual mode). |
 | `matchTextColor` | `bool` | Particles take the color of the text they hide. |
 | `disableSelectionWhileHidden` | `bool` | Blocks text selection (and so copying) while hidden. |
-| `textStyle`, `textAlign`, `maxLines`, `isEllipsis` | | Text layout options; see the API docs. |
+| `textStyle`, `textAlign`, `maxLines`, `isEllipsis` | | Deprecated: they never had an effect. Style the `Text` you wrap instead. |
 
 ### WidgetSpoilerConfig
 

@@ -341,6 +341,55 @@ void main() {
       expect(extra.isRevealed, isTrue);
       await tester.pump(const Duration(seconds: 1));
     });
+
+    // Emptying one field's mask used to turn the shared spoiler off even
+    // though another field still had hidden text.
+    testWidgets('clearing one field keeps the cover while another is masked', (
+      tester,
+    ) async {
+      final primary = SpoilerEditingController(text: 'pin 4921');
+      final extra = SpoilerEditingController(text: 'secret');
+      addTearDown(primary.dispose);
+      addTearDown(extra.dispose);
+      primary.mask = primary.mask.add(const TextRange(start: 4, end: 8));
+      extra.mask = extra.mask.add(const TextRange(start: 0, end: 6));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Material(
+            child: SpoilerTextFieldWrapper(
+              config: SpoilerConfig(
+                isEnabled: true,
+                fadeConfig: null,
+                enableGestureReveal: true,
+                particleConfig: _noParticles,
+              ),
+              controller: primary,
+              extraControllers: [extra],
+              builder: (context, menu) => Column(
+                children: [
+                  TextField(controller: primary, contextMenuBuilder: menu),
+                  TextField(controller: extra),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(spoilerOf(tester).isEnabled, isTrue);
+
+      primary.mask = SpoilerRangeSet.empty();
+      await tester.pump();
+      expect(spoilerOf(tester).isEnabled, isTrue);
+      expect(extra.isRevealed, isFalse);
+
+      // The last mask going away still shuts it off.
+      extra.mask = SpoilerRangeSet.empty();
+      await tester.pump();
+      expect(spoilerOf(tester).isEnabled, isFalse);
+      await tester.pump(const Duration(seconds: 1));
+    });
   });
 
   group('edits next to astral characters', () {

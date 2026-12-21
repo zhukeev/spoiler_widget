@@ -43,31 +43,6 @@ class ShaderConfig {
     this.usesSpriteSampler,
   });
 
-  /// The file name of [customShaderPath], or null without one.
-  String? get _fileName => customShaderPath?.split('/').last;
-
-  /// Whether the particle sprite texture is bound to this shader's first
-  /// sampler and `uUseSprite` is set: [usesSpriteSampler] when given,
-  /// else whether the file is named exactly `particles.frag`.
-  bool get bindsSpriteSampler =>
-      usesSpriteSampler ?? _fileName == 'particles.frag';
-
-  /// Whether this shader takes the particle-shader uniform layout — the
-  /// trailing `uAttractor`/`uRipple` blocks the drawer patches per frame,
-  /// and specks kept [FadeConfig.padding] inside each box.
-  ///
-  /// True for [ShaderConfig.particles] whatever its [customShaderPath]
-  /// (the uniforms come from the particle builder), and for a sprite
-  /// sampler shader ([usesSpriteSampler]); otherwise inferred from the
-  /// bundled file names `particles.frag` / `particles_nosprite.frag`.
-  bool get usesParticleUniforms {
-    if (onGetShaderUniforms == _particleUniforms || usesSpriteSampler == true) {
-      return true;
-    }
-    final name = _fileName;
-    return name == 'particles.frag' || name == 'particles_nosprite.frag';
-  }
-
   /// No shader: the spoiler draws CPU particles.
   ///
   /// The same as leaving [SpoilerConfig.shaderConfig] null, except under a
@@ -371,4 +346,34 @@ class ShaderConfig {
           customShaderPath == other.customShaderPath &&
           onGetShaderUniforms == other.onGetShaderUniforms &&
           usesSpriteSampler == other.usesSpriteSampler;
+}
+
+/// Package-internal facts about a [ShaderConfig] — hidden from the public
+/// API by the `spoiler_widget.dart` barrel.
+extension ShaderConfigInternals on ShaderConfig {
+  /// The file name of [customShaderPath], or null without one.
+  String? get _fileName => customShaderPath?.split('/').last;
+
+  /// Whether the particle sprite texture is bound to this shader's first
+  /// sampler and `uUseSprite` is set: [usesSpriteSampler] when given,
+  /// else whether the file is named exactly `particles.frag`.
+  bool get bindsSpriteSampler =>
+      usesSpriteSampler ?? _fileName == 'particles.frag';
+
+  /// Whether this shader takes the particle-shader uniform layout — the
+  /// trailing `uAttractor`/`uRipple` blocks the drawer patches per frame,
+  /// and specks kept [FadeConfig.padding] inside each box.
+  ///
+  /// True for [ShaderConfig.particles] whatever its [customShaderPath]
+  /// (the uniforms come from the particle builder), and for a sprite
+  /// sampler shader ([usesSpriteSampler]); otherwise inferred from the
+  /// bundled file names `particles.frag` / `particles_nosprite.frag`.
+  bool get usesParticleUniforms {
+    if (onGetShaderUniforms == ShaderConfig._particleUniforms ||
+        usesSpriteSampler == true) {
+      return true;
+    }
+    final name = _fileName;
+    return name == 'particles.frag' || name == 'particles_nosprite.frag';
+  }
 }
