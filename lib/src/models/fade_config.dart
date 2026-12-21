@@ -3,7 +3,13 @@ part of 'spoiler_configs.dart';
 /// Configuration for spoiler fade behavior.
 @immutable
 class FadeConfig {
-  /// Padding used to expand the reveal/cover area.
+  /// How far the particles keep from the edges of each box they fill, in
+  /// logical pixels — like CSS padding, a clear margin inside the box.
+  ///
+  /// Applies to the particle field (the CPU backends and the bundled dust
+  /// shaders); full-surface covers and sequins fill the whole box. The
+  /// content itself stays hidden up to the box edge. On a box smaller
+  /// than twice the padding, a 1 px band through its middle is kept.
   final double padding;
 
   /// Thickness of the fade edge band.
