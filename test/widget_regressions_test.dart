@@ -248,6 +248,35 @@ void main() {
     });
   });
 
+  testWidgets('the child clip lets the child paint outside its box', (
+    tester,
+  ) async {
+    // An outlined TextField's floating label sits half above the field's
+    // box; a clip at the box edge cut it off while the spoiler was on.
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 200,
+            height: 40,
+            child: SpoilerTextWrapper(
+              config: TextSpoilerConfig(isEnabled: true),
+              child: const Text('hidden words'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final widget = tester.widget<SpoilerRenderObjectWidget>(
+      find.byType(SpoilerRenderObjectWidget),
+    );
+    final clip = widget.onClipPath!(const Size(200, 40));
+    expect(clip.contains(const Offset(20, -6)), isTrue); // above the box
+    expect(clip.contains(const Offset(-6, 20)), isTrue); // left of it
+    expect(clip.contains(const Offset(10, 8)), isFalse); // the hidden text
+  });
+
   testWidgets('a masked overlay keeps its mask while covered at rest', (
     tester,
   ) async {

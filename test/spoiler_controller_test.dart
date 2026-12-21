@@ -76,10 +76,12 @@ void main() {
       // reads an empty path as "no clip" — the child would paint in full.
       final clip = controller.createSplashPathMaskClipper(box.size);
       expect(clip.computeMetrics().isNotEmpty, isTrue);
-      // What the clip does leave is nothing a pixel can show.
-      final left = clip.getBounds();
-      expect(left.width * left.height, lessThan(0.001));
-      expect(clip.contains(const Offset(48, 12)), isFalse);
+      // Nothing inside the box shows; outside it the child may still
+      // paint (overflow such as a floating label).
+      for (final p in const [Offset(1, 1), Offset(48, 12), Offset(95, 23)]) {
+        expect(clip.contains(p), isFalse, reason: '$p');
+      }
+      expect(clip.contains(const Offset(48, -4)), isTrue);
 
       // With room around the region the surround is the real thing.
       final roomy = controller.createSplashPathMaskClipper(const Size(120, 40));

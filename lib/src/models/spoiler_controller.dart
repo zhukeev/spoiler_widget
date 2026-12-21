@@ -773,6 +773,10 @@ class SpoilerController extends ChangeNotifier {
     return _cachedChildClipPath = Path()..addPath(_spoilerPath, Offset.zero);
   }
 
+  /// How far past its box the child may paint while covered — see
+  /// [createSplashPathMaskClipper].
+  static const double _paintOverflowAllowance = 4096;
+
   Path createSplashPathMaskClipper(Size size) {
     // Uninitialized or disabled: no child clip — the spoiler region
     // doesn't hide anything when the effect is off (revealed).
@@ -796,9 +800,13 @@ class SpoilerController extends ChangeNotifier {
         (_fade.radius <= 0.01 && !_fade.isTransitioning);
     final hidden = _hiddenRegion(covered: covered);
     _cachedHiddenRegion = hidden;
+    // The outer rect reaches well past the box: a child may paint outside
+    // its own layout box (an outlined TextField's floating label sits half
+    // above it, shadows spill), and a clip at the box edge cut that off
+    // while the spoiler was on. Still one single-level difference.
     final surround = _combine(
       PathOperation.difference,
-      Path()..addRect(Offset.zero & size),
+      Path()..addRect((Offset.zero & size).inflate(_paintOverflowAllowance)),
       hidden,
     );
     // A hidden region that covers the whole box (a text exactly the size

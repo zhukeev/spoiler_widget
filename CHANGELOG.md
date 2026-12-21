@@ -13,6 +13,7 @@ Mostly fixes. One visible change: `FadeConfig.padding` now works, so particle sp
   * A renamed copy of the particle shader with `usesSpriteSampler: true` now gets its sprite, attractor and ripples.
   * When the atlas fails and a spoiler falls back to another backend, it keeps its shape preset.
 * **Fixes — widgets and fields:**
+  * While covered, the child was clipped at its own box, cutting anything painted past it, such as the floating label of an outlined `TextField`. The clip now leaves room around the box; the hidden region is unchanged.
   * The cover flashed back for one frame at the end of every reveal on the web, for every effect (dust and shaders). The reveal now ends inside the last animation tick instead of a microtask later.
   * A spoiler scrolling back into view on a frame where it repainted marked itself dirty from inside `paint` (a debug assertion, and that frame skipped the spoiler). The visibility change is now reported after the frame.
   * A `SpoilerOverlay` with a `maskConfig` blurred the whole widget while it sat covered; the mask only showed during a transition. The resting cover now follows the mask too.
