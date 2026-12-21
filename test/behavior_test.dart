@@ -401,6 +401,43 @@ void main() {
     expect(controller.isPaused, isFalse);
   });
 
+  _testWidgets('the last reveal frame is not painted as covered', (
+    tester,
+  ) async {
+    // The web engine runs drawFrame straight after the animation tick,
+    // with no microtask turn in between: a stop scheduled through a
+    // Future left one frame with radius 0, no transition and the spoiler
+    // still enabled — the "initially covered" state, a full-cover blink.
+    await tester.pumpWidget(
+      Center(
+        child: SizedBox(
+          width: 200,
+          height: 100,
+          child: SpoilerOverlay(
+            config: WidgetSpoilerConfig.defaultConfig(),
+            child: const ColoredBox(color: Color(0xFF3366FF)),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final state = tester.state(find.byType(SpoilerOverlay)) as dynamic;
+    final controller = state.spoilerController as SpoilerController;
+    controller.disable();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // The final tick, without flushing microtasks before inspecting.
+    final binding = tester.binding;
+    binding.handleBeginFrame(
+      binding.currentSystemFrameTimeStamp + const Duration(seconds: 2),
+    );
+    expect(controller.isTransitioning, isFalse);
+    expect(controller.isEnabled, isFalse);
+    binding.handleDrawFrame();
+    await tester.pump();
+  });
+
   group('transition shapes', () {
     Future<SpoilerController> midSweep(
       WidgetTester tester,
