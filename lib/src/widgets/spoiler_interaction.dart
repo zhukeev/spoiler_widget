@@ -33,6 +33,7 @@ class SpoilerInteraction extends StatefulWidget {
     this.controllerRanges,
     this.hitTestBehavior = HitTestBehavior.translucent,
     this.supportsScratch = false,
+    this.revealOnTapUp = false,
   });
 
   final List<SpoilerRevealTarget> controllers;
@@ -61,6 +62,12 @@ class SpoilerInteraction extends StatefulWidget {
   /// Whether the render pipeline underneath can show a scratched cover.
   /// Without it [SpoilerRevealGesture.scratch] behaves like a tap.
   final bool supportsScratch;
+
+  /// Whether a tap acts when it completes rather than when the finger
+  /// lands. A tap-down also fires for a finger that rests briefly and
+  /// then scrolls, so content in scrolling lists — values above all —
+  /// reveals only on a real tap.
+  final bool revealOnTapUp;
 
   /// Whether [config]'s gesture needs the content underneath to stay out
   /// of the gesture arena while it is covered. A tappable child would
@@ -103,6 +110,10 @@ class _SpoilerInteractionState extends State<SpoilerInteraction> {
   /// when the pointer lifts or leaves.
   final Set<SpoilerRevealTarget> _peeking = Set<SpoilerRevealTarget>.identity();
 
+  /// Controllers under the held or hovering pointer. A peek reveals only
+  /// on entering one, so moving within it does not undo an auto-hide.
+  final Set<SpoilerRevealTarget> _entered = Set<SpoilerRevealTarget>.identity();
+
   bool _showFocusRing = false;
 
   SpoilerBehavior get _behavior => widget.behavior;
@@ -141,13 +152,15 @@ class _SpoilerInteractionState extends State<SpoilerInteraction> {
   void _peekAt(Offset position) {
     for (final controller in widget.controllers) {
       if (controller.hitTest(position)) {
+        if (!_entered.add(controller)) continue;
         if (controller.isHiddenOrHiding) {
           controller.reveal(from: position);
           _peeking.add(controller);
           _haptic();
         }
-      } else if (_peeking.remove(controller)) {
-        controller.hide(from: position);
+      } else {
+        _entered.remove(controller);
+        if (_peeking.remove(controller)) controller.hide(from: position);
       }
     }
   }
@@ -157,6 +170,7 @@ class _SpoilerInteractionState extends State<SpoilerInteraction> {
       controller.hide(from: position);
     }
     _peeking.clear();
+    _entered.clear();
   }
 
   // ---- scratch -----------------------------------------------------------
@@ -240,6 +254,7 @@ class _SpoilerInteractionState extends State<SpoilerInteraction> {
   void didUpdateWidget(covariant SpoilerInteraction oldWidget) {
     super.didUpdateWidget(oldWidget);
     _peeking.removeWhere((c) => !widget.controllers.contains(c));
+    _entered.removeWhere((c) => !widget.controllers.contains(c));
   }
 
   static const Map<ShortcutActivator, Intent> _activateShortcuts = {
@@ -295,7 +310,16 @@ class _SpoilerInteractionState extends State<SpoilerInteraction> {
           behavior: hold ? HitTestBehavior.deferToChild : behavior,
           // Touch can't hover — it toggles instead.
           supportedDevices: hover ? _touchKinds : null,
-          onTapDown: onTapDown,
+          onTapDown: widget.revealOnTapUp ? null : onTapDown,
+          onTapUp: widget.revealOnTapUp && onTapDown != null
+              ? (d) => onTapDown(
+                  TapDownDetails(
+                    globalPosition: d.globalPosition,
+                    localPosition: d.localPosition,
+                    kind: d.kind,
+                  ),
+                )
+              : null,
           onPanStart: scratch
               ? (d) => _scratch(d.localPosition, continueStroke: false)
               : null,

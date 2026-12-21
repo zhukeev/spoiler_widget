@@ -21,6 +21,7 @@ Two new covers for financial data, `SpoilerValue` and fluted glass, and a round 
   * A renamed copy of the particle shader with `usesSpriteSampler: true` now gets its sprite, attractor and ripples.
   * When the atlas fails and a spoiler falls back to another backend, it keeps its shape preset.
 * **Fixes — widgets and fields:**
+  * With the hover gesture and `autoHideAfter`, a mouse resting on a spoiler no longer reveals it again with every small move after the auto-hide; it reveals again on the next entry.
   * While covered, the child was clipped at its own box, cutting anything painted past it, such as the floating label of an outlined `TextField`. The clip now leaves room around the box; the hidden region is unchanged.
   * The cover flashed back for one frame at the end of every reveal on the web, for every effect (dust and shaders). The reveal now ends inside the last animation tick instead of a microtask later.
   * A spoiler scrolling back into view on a frame where it repainted marked itself dirty from inside `paint` (a debug assertion, and that frame skipped the spoiler). The visibility change is now reported after the frame.

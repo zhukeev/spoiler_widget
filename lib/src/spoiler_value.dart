@@ -209,8 +209,8 @@ class _SpoilerValueState extends State<SpoilerValue>
       reduceMotion: _reduceMotion,
     );
 
-    // The shared shell replaces this node with the hidden label while the
-    // value is hidden, so the value is read only once revealed (or with
+    // While the value is hidden, the shared shell reads the hidden label
+    // in place of this node; the value is read once revealed (or with
     // readHiddenContent). The cells themselves never reach screen readers:
     // while hidden they are drums or scrambled characters.
     return SpoilerInteraction(
@@ -218,9 +218,13 @@ class _SpoilerValueState extends State<SpoilerValue>
       enableGestureReveal: widget.enableGestureReveal,
       behavior: _behavior,
       hitTestBehavior: HitTestBehavior.opaque,
+      revealOnTapUp: true,
       revealAnnouncement: () => widget.value,
       child: Semantics(
-        label: widget.value,
+        // Kept out of the widget tree while hidden, like the characters.
+        label: !_hidden || _behavior.readHiddenContent
+            ? widget.value
+            : _behavior.hiddenLabel,
         excludeSemantics: true,
         child: cells,
       ),
