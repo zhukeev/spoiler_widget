@@ -63,7 +63,7 @@ The same `ParticleConfig` can be drawn four ways. The package picks one for you;
 | `shader` | A fragment shader evaluates the field per pixel on the GPU. | Covered pixels, not particle count | Large and full-screen spoilers, dense fields |
 | `atlas` (default) | One batched `drawAtlas` call. | Particle count (CPU update each frame) | Small and medium spoilers |
 | `vertices` | One batched `drawVertices` call. | Particle count | The fallback when the atlas is not available |
-| `vector` | One `drawPath` per particle. | Particle count × path complexity | Small, sparse spoilers; a correctness reference |
+| `vector` | One `drawPath` per particle. | Particle count × path complexity | The fallback for shape presets when the atlas is not available; small, sparse spoilers |
 
 To draw with the GPU, pass a `ShaderConfig`:
 

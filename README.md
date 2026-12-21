@@ -12,7 +12,7 @@
 ![Pub Likes](https://img.shields.io/pub/likes/spoiler_widget)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Telegram taught everyone what a spoiler looks like: not a black bar, but a shimmer of dust over the words, which scatters from your finger when you touch it. `spoiler_widget` brings that effect to Flutter: for a word in a chat message, a photo in a feed, or a PIN in a text field. You keep your own widgets; the package only covers them.
+Telegram taught everyone what a spoiler looks like: not a black bar, but a shimmer of dust over the words that clears away from your finger when you touch it. `spoiler_widget` brings that effect to Flutter: for a word in a chat message, a photo in a feed, or a PIN in a text field. You keep your own widgets; the package only covers them.
 
 **[Try it in the browser →](https://zhukeev.github.io/spoiler_widget/)** The playground lets you pick what to hide, what covers it and how it reacts, then copy the result as Dart code.
 
@@ -66,9 +66,9 @@ Each row opens in the live demo or in the guide.
 
 | Feature | Try it | In one line |
 | --- | --- | --- |
-| `\|\|markup\|\|` and per-spoiler reveal | [chat](https://zhukeev.github.io/spoiler_widget/?demo=chat) | Parse chat markup or Telegram-style entities, and reveal each hidden range on its own. |
-| Tap, hold, hover, scratch | [media feed](https://zhukeev.github.io/spoiler_widget/?demo=feed) | Five reveal gestures, plus auto-hide and hide-on-app-background. |
-| Spoilers inside text fields | [secret fields](https://zhukeev.github.io/spoiler_widget/?demo=secrets) | The mask follows edits, undo and redo; typed `\|\|pairs\|\|` can become spoilers. |
+| Spoiler markup, one-by-one reveal | [chat](https://zhukeev.github.io/spoiler_widget/?demo=chat) | Parse chat-style markup or Telegram-style entities, and reveal each hidden range on its own. |
+| Tap, hold, hover, scratch | [media feed](https://zhukeev.github.io/spoiler_widget/?demo=feed) | Five reveal gestures: tap, tap-once, hold, hover and scratch-off. Auto-hide and hide-on-app-background come with them. |
+| Spoilers inside text fields | [secret fields](https://zhukeev.github.io/spoiler_widget/?demo=secrets) | Users mark spoilers from the selection menu; the mask follows edits, undo and redo. |
 | Dust, shapes and ripples | [dust](https://zhukeev.github.io/spoiler_widget/?demo=playground&effect=dust) · [shapes](https://zhukeev.github.io/spoiler_widget/?demo=playground&effect=shapes) | Density, size, drift and color; stars, snowflakes or your own `Path`; shockwaves from every tap. |
 | 3D sequins | [sequins](https://zhukeev.github.io/spoiler_widget/?demo=playground&effect=sequins) | Tumbling discs with lit faces, glints and bokeh, from one fragment shader. |
 | Cover shaders | [bokeh](https://zhukeev.github.io/spoiler_widget/?demo=playground&effect=bokeh) · [liquid metal](https://zhukeev.github.io/spoiler_widget/?demo=playground&effect=liquidMetal) · [glitch](https://zhukeev.github.io/spoiler_widget/?demo=playground&effect=glitch) | Full-surface presets, or your own `.frag`. |
@@ -81,12 +81,12 @@ It runs on iOS, Android, web, macOS, Windows and Linux.
 
 ## How it works
 
-A spoiler looks like one effect, but it is four small systems that share one number.
+A spoiler looks like one effect, but it is four small systems working together.
 
 1. **Finding what to hide.** For text, the wrapper asks Flutter's text layout for the boxes of each hidden range: per word, per line, in either reading direction. Your `Text` stays a real `Text`, so selection, `WidgetSpan`s and fonts keep working. For a widget, the box is the widget itself, optionally cut by a mask `Path`.
-2. **Filling it with dust.** Particles are spawned into those boxes in proportion to their area (`density` is specks per logical pixel², capped at 20,000 per line). Each speck drifts, ages and respawns. When you tap, a ripple shockwave travels outward from your finger, and with the default dust an attractor pulls nearby specks toward it. That is what makes the dust feel physical.
-3. **Drawing it.** On the CPU, all specks go out in a single batched `drawAtlas` call (or `drawVertices` as a fallback). With a `ShaderConfig`, a fragment shader draws the field instead. Its cost depends on the pixels covered, not on how many specks there are, which is why it scales to full-screen covers.
-4. **Revealing it.** The reveal is a circle growing from the touch point. One radius drives everything: the hidden region is the spoiler ∩ the circle, the content is clipped to the rest, and the particles fade with the same edge, so the dust and the text never disagree about where the front is.
+2. **Filling it with dust.** Particles are spawned into those boxes in proportion to their area (`density` is specks per logical pixel², capped at 20,000 per line). Each speck drifts, ages and respawns. When a tap reveals the spoiler, a ripple shockwave travels outward from your finger and the specks are pulled toward the touch point as they fade. That is what makes the dust feel physical.
+3. **Drawing it.** On the CPU, all specks go out in a single batched `drawAtlas` call, with fallbacks for when the atlas is not available. With a `ShaderConfig`, a fragment shader draws the field instead. Its cost depends on the pixels covered, not on how many specks there are, which is why it scales to full-screen covers.
+4. **Revealing it.** By default, the reveal is a circle growing from the touch point. One radius drives everything: the hidden region is the spoiler ∩ the circle, the content is clipped to the rest, and the particles fade with the same edge, so the dust and the text never disagree about where the front is.
 
 A lesson from building it: the reveal clip is built from single-level boolean path operations on simple shapes only. Feeding the result of one `Path.combine` into another produced corrupted, inverted frames on Impeller once the full pipeline (composited layers, a live text field, an animation) was involved. Small isolated repros could not reproduce it. If you build effects with `Path.combine`, keep them flat.
 
