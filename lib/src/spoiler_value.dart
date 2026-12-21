@@ -1,15 +1,14 @@
-import 'dart:async';
-
-import 'package:flutter/gestures.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:spoiler_widget/src/models/spoiler_configs.dart';
+import 'package:spoiler_widget/src/models/spoiler_lifecycle.dart';
+import 'package:spoiler_widget/src/models/spoiler_reveal_target.dart';
 import 'package:spoiler_widget/src/models/spoiler_value_controller.dart';
 import 'package:spoiler_widget/src/models/spoiler_value_effect.dart';
 import 'package:spoiler_widget/src/models/spoiler_value_layout.dart';
 import 'package:spoiler_widget/src/spoiler_theme.dart';
 import 'package:spoiler_widget/src/widgets/decrypt_cell_renderer.dart';
 import 'package:spoiler_widget/src/widgets/odometer_cell_renderer.dart';
+import 'package:spoiler_widget/src/widgets/spoiler_interaction.dart';
 import 'package:spoiler_widget/src/widgets/value_cell_renderer.dart';
 
 /// A value — a balance, an amount, a code — that is hidden until
@@ -84,13 +83,24 @@ Duration revealDurationFor(SpoilerValueEffect effect, int cellCount) {
 }
 
 class _SpoilerValueState extends State<SpoilerValue>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+    with SingleTickerProviderStateMixin {
   SpoilerValueController? _ownController;
   late SpoilerValueController _controller;
   late final AnimationController _reveal;
+  late final _ValueRevealTarget _target = _ValueRevealTarget(this);
   late bool _hidden;
-  Timer? _autoHide;
   bool _instant = false;
+
+  late final SpoilerLifecycle _lifecycle = SpoilerLifecycle(
+    onAutoHide: () {
+      if (mounted) _controller.hide();
+    },
+    onBackground: () {
+      if (!mounted || _controller.isHidden) return;
+      _instant = true;
+      _controller.hide();
+    },
+  );
 
   SpoilerBehavior get _behavior =>
       widget.behavior ??
@@ -114,7 +124,12 @@ class _SpoilerValueState extends State<SpoilerValue>
     _attach(widget.controller);
     _hidden = _controller.isHidden;
     _reveal = AnimationController(vsync: this, value: _hidden ? 0 : 1);
-    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _lifecycle.syncBehavior(_behavior);
   }
 
   void _attach(SpoilerValueController? external) {
@@ -130,6 +145,7 @@ class _SpoilerValueState extends State<SpoilerValue>
   @override
   void didUpdateWidget(SpoilerValue oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _lifecycle.syncBehavior(_behavior);
     if (oldWidget.controller != widget.controller) {
       _controller.removeListener(_onControllerChanged);
       _attach(widget.controller);
@@ -154,97 +170,15 @@ class _SpoilerValueState extends State<SpoilerValue>
       hidden ? _reveal.reverse() : _reveal.forward();
     }
     _instant = false;
-    _autoHide?.cancel();
-    _autoHide = null;
-    final after = _behavior.autoHideAfter;
-    if (!hidden && after != null) {
-      _autoHide = Timer(after, () {
-        _autoHide = null;
-        if (mounted) _controller.hide();
-      });
-    }
+    hidden
+        ? _lifecycle.covered()
+        : _lifecycle.revealed(_behavior.autoHideAfter);
     widget.onVisibilityChanged?.call(!hidden);
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) return;
-    if (!_behavior.hideOnAppBackground || _controller.isHidden) return;
-    _instant = true;
-    _controller.hide();
-  }
-
-  void _haptic() {
-    if (_behavior.hapticFeedback) HapticFeedback.selectionClick();
-  }
-
-  void _gestureSet(bool hidden) {
-    if (_controller.isHidden == hidden) return;
-    hidden ? _controller.hide() : _controller.reveal();
-    _haptic();
-  }
-
-  /// Whether the current hold or hover revealed the value — only then
-  /// does lifting the pointer or leaving hide it again.
-  bool _peeking = false;
-
-  void _peekStart() {
-    if (!_controller.isHidden) return;
-    _peeking = true;
-    _gestureSet(false);
-  }
-
-  void _peekEnd() {
-    if (!_peeking) return;
-    _peeking = false;
-    _gestureSet(true);
-  }
-
-  /// A screen-reader or keyboard activation: like a tap, except that
-  /// every gesture mode toggles, and [SpoilerRevealGesture.tapOnce] only
-  /// reveals.
-  void _activate() {
-    if (_behavior.revealGesture == SpoilerRevealGesture.tapOnce) {
-      _gestureSet(false);
-    } else {
-      _gestureSet(!_controller.isHidden);
-    }
-  }
-
-  static const Set<PointerDeviceKind> _touchKinds = {
-    PointerDeviceKind.touch,
-    PointerDeviceKind.stylus,
-    PointerDeviceKind.invertedStylus,
-    PointerDeviceKind.unknown,
-  };
-
-  void _onTap() {
-    switch (_behavior.revealGesture) {
-      case SpoilerRevealGesture.tapOnce:
-        _gestureSet(false);
-      case SpoilerRevealGesture.hold:
-        break;
-      case SpoilerRevealGesture.tap ||
-          SpoilerRevealGesture.hover ||
-          SpoilerRevealGesture.scratch:
-        _gestureSet(!_controller.isHidden);
-    }
-  }
-
-  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
-    if (event.logicalKey != LogicalKeyboardKey.enter &&
-        event.logicalKey != LogicalKeyboardKey.space) {
-      return KeyEventResult.ignored;
-    }
-    _activate();
-    return KeyEventResult.handled;
-  }
-
-  @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _autoHide?.cancel();
+    _lifecycle.dispose();
     _controller.removeListener(_onControllerChanged);
     _ownController?.dispose();
     _reveal.dispose();
@@ -261,13 +195,12 @@ class _SpoilerValueState extends State<SpoilerValue>
 
   @override
   Widget build(BuildContext context) {
-    final behavior = _behavior;
     final base = DefaultTextStyle.of(context).style.merge(widget.style);
     final style = base.copyWith(
       fontFeatures: [...?base.fontFeatures, const FontFeature.tabularFigures()],
     );
 
-    Widget result = _renderer.build(
+    final cells = _renderer.build(
       context,
       cells: _cells,
       style: style,
@@ -276,55 +209,67 @@ class _SpoilerValueState extends State<SpoilerValue>
       reduceMotion: _reduceMotion,
     );
 
-    final showValue = !_hidden || behavior.readHiddenContent;
-    final revealHint = behavior.revealHint;
-    result = Semantics(
-      label: showValue ? widget.value : behavior.hiddenLabel,
-      hint: _hidden && revealHint != null && revealHint.isNotEmpty
-          ? revealHint
-          : null,
-      button: widget.enableGestureReveal,
-      onTap: widget.enableGestureReveal ? _activate : null,
-      excludeSemantics: true,
-      child: result,
+    // The shared shell replaces this node with the hidden label while the
+    // value is hidden, so the value is read only once revealed (or with
+    // readHiddenContent). The cells themselves never reach screen readers:
+    // while hidden they are drums or scrambled characters.
+    return SpoilerInteraction(
+      controllers: [_target],
+      enableGestureReveal: widget.enableGestureReveal,
+      behavior: _behavior,
+      hitTestBehavior: HitTestBehavior.opaque,
+      revealAnnouncement: () => widget.value,
+      child: Semantics(
+        label: widget.value,
+        excludeSemantics: true,
+        child: cells,
+      ),
     );
-
-    if (widget.enableGestureReveal) {
-      final gesture = behavior.revealGesture;
-      result = GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: gesture == SpoilerRevealGesture.hold ? null : _onTap,
-        // Hover reveals a mouse by pointing; only touch, which can't
-        // hover, toggles by tapping.
-        supportedDevices: gesture == SpoilerRevealGesture.hover
-            ? _touchKinds
-            : null,
-        child: result,
-      );
-      if (gesture == SpoilerRevealGesture.hold) {
-        result = Listener(
-          behavior: HitTestBehavior.opaque,
-          onPointerDown: (_) => _peekStart(),
-          onPointerUp: (_) => _peekEnd(),
-          onPointerCancel: (_) => _peekEnd(),
-          child: result,
-        );
-      } else if (gesture == SpoilerRevealGesture.hover) {
-        result = MouseRegion(
-          onEnter: (e) {
-            if (e.kind == PointerDeviceKind.mouse) _peekStart();
-          },
-          onExit: (e) {
-            if (e.kind == PointerDeviceKind.mouse) _peekEnd();
-          },
-          child: result,
-        );
-      }
-    }
-
-    if (behavior.keyboardReveal) {
-      result = Focus(onKeyEvent: _onKey, child: result);
-    }
-    return result;
   }
+}
+
+/// Adapts the value controller to the shared shell: the whole widget is
+/// the hidden region, a reveal or hide is immediate as far as the shell is
+/// concerned (the effect animates on its own), and there is no cover to
+/// scratch — scratch acts as a tap.
+class _ValueRevealTarget implements SpoilerRevealTarget {
+  _ValueRevealTarget(this._state);
+
+  final _SpoilerValueState _state;
+
+  SpoilerValueController get _controller => _state._controller;
+
+  @override
+  bool get isEnabled => _controller.isHidden;
+
+  @override
+  bool get isHiddenOrHiding => _controller.isHidden;
+
+  @override
+  bool get isTransitioning => false;
+
+  @override
+  SpoilerPhase get phase =>
+      _controller.isHidden ? SpoilerPhase.hidden : SpoilerPhase.revealed;
+
+  @override
+  Offset? get revealAnchor => Offset.zero;
+
+  @override
+  bool hitTest(Offset point) => true;
+
+  @override
+  bool toggle(Offset point) {
+    _controller.toggle();
+    return true;
+  }
+
+  @override
+  void reveal({Offset? from}) => _controller.reveal();
+
+  @override
+  void hide({Offset? from}) => _controller.hide();
+
+  @override
+  bool scratchAt(Offset point, {bool continueStroke = true}) => false;
 }

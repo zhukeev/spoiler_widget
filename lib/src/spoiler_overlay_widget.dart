@@ -218,7 +218,8 @@ class _SpoilerOverlayState extends State<SpoilerOverlay>
 
         return SpoilerInteraction(
           controllers: [_spoilerController],
-          config: _config,
+          enableGestureReveal: _config.enableGestureReveal,
+          behavior: _config.behavior,
           semanticsLabel: widget.semanticsLabel,
           hitTestBehavior: HitTestBehavior.opaque,
           supportsScratch: true,

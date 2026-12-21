@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spoiler_widget/spoiler_widget.dart';
@@ -213,7 +214,9 @@ void main() {
     expect(controller.isHidden, isFalse);
   });
 
-  testWidgets('tapOnce: semantics tap does not hide', (tester) async {
+  testWidgets('tapOnce: semantics cannot hide a revealed value', (
+    tester,
+  ) async {
     final semantics = tester.ensureSemantics();
     final controller = SpoilerValueController(hidden: false);
     addTearDown(controller.dispose);
@@ -228,8 +231,11 @@ void main() {
         ),
       ),
     );
-    tester.semantics.tap(find.semantics.byLabel('42'));
-    await tester.pump();
+    // Like every spoiler, a revealed value offers screen readers nothing
+    // to hide it with.
+    final node = tester.getSemantics(find.byType(SpoilerValue));
+    expect(node.label, '42');
+    expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isFalse);
     expect(controller.isHidden, isFalse);
     semantics.dispose();
   });

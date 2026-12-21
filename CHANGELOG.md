@@ -8,7 +8,7 @@ Two new covers for financial data, `SpoilerValue` and fluted glass, and a round 
   * `OdometerEffect` — digit drums spin while hidden and stop left to right on reveal, lined up on the last digit; extra drums collapse, missing ones expand.
   * `DecryptEffect` — characters scramble while hidden (digits for a numeric value, letters and digits otherwise, or your `charset`) and settle left to right.
   * `SpoilerValueController` — reveal, hide or toggle one or several values from outside, e.g. an eye button that hides every balance.
-  * Takes a `SpoilerBehavior` (or the `SpoilerTheme`'s): reveal gestures, auto-hide, hide on app background, haptics, keyboard, screen-reader label, reduce motion.
+  * Takes a `SpoilerBehavior` (or the `SpoilerTheme`'s): reveal gestures, auto-hide, hide on app background, haptics, keyboard, screen-reader label, reduce motion. It uses the same gesture, keyboard and screen-reader handling as the other spoilers.
 * **New:** `WidgetSpoilerConfig.flutedGlass()` — a fluted (reeded) glass cover for `SpoilerOverlay`: the content shows through vertical ribs as shapes but cannot be read. On Impeller each rib refracts the real content (`ImageFilter.shader`); on Skia and the web it falls back to a blur with the same rib lighting. Static, so a hidden card stops ticking.
   * `FlutedGlass` — the parameters (`ribWidth`, `refraction`, `frost`, `fallbackBlur`) and `FlutedGlass.precache()`, which loads and compiles the refraction shader ahead of the first frame.
   * `ShaderConfig.flutedRibs()` — the rib lighting layer on its own.
