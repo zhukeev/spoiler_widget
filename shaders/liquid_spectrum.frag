@@ -95,11 +95,14 @@ void main() {
   vec3 spectrum = hsv2rgb(vec3(q.x / 10.0 + ltime / 100.0 + 0.4, abs(r.y) * 3.0 + 0.1, r.x + f));
   vec3 col = mix(uColor, spectrum, 0.8);
 
-  // Vignette based on local coords.
-  float vigX = 1.0 - pow(4.0 * (p.x - 0.5) * (p.x - 0.5), 10.0);
-  float vigY = 1.0 - pow(4.0 * (p.y - 0.5) * (p.y - 0.5), 10.0);
+  // Vignette on plain 0..1 box coords — the aspect-corrected p runs past
+  // 1 on wide boxes, where pow(...,10) explodes to ~-1e10.
+  vec2 box = clamp(local / res, 0.0, 1.0);
+  vec2 vd = 4.0 * (box - 0.5) * (box - 0.5);
+  float vigX = max(1.0 - pow(vd.x, 10.0), 0.0);
+  float vigY = max(1.0 - pow(vd.y, 10.0), 0.0);
   float vig = vigX * vigY;
-  col *= vig;
+  col = clamp(col, 0.0, 1.0) * vig;
 
   float alpha = 1.0;
 
@@ -115,7 +118,9 @@ void main() {
   }
 
   // Edge softening.
-  float pad = max(uEdgeThickness, 1.0);
+  // Soft edge over uEdgeThickness px, bounded to a quarter of the box's
+  // short side so a word-sized box keeps an opaque core.
+  float pad = clamp(uEdgeThickness, 1.0, max(0.25 * min(uRect.z, uRect.w), 1.0));
   vec2 edgeIn = smoothstep(vec2(0.0), vec2(pad), local);
   vec2 edgeOut = smoothstep(vec2(0.0), vec2(pad), uRect.zw - local);
   float edgeMask = min(min(edgeIn.x, edgeIn.y), min(edgeOut.x, edgeOut.y));
