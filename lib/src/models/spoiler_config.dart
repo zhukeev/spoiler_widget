@@ -50,8 +50,7 @@ class SpoilerConfig {
   /// Constructor for the SpoilerConfig class.
   ///
   /// [fadeConfig] defaults to a standard soft fade — pass null explicitly
-  /// for instant (unfaded) toggles. In copyWith, passing fadeConfig: null
-  /// actively clears the fade (omitting it keeps the current value).
+  /// for instant (unfaded) toggles.
   SpoilerConfig({
     required this.isEnabled,
     required this.enableGestureReveal,
@@ -74,14 +73,20 @@ class SpoilerConfig {
     fadeConfig: _defaultFadeConfig,
   );
 
+  /// Returns a copy with the given fields replaced.
+  ///
+  /// The nullable fields [fadeConfig], [maskConfig] and [shaderConfig]
+  /// distinguish "omitted" from null: omitting one keeps the current
+  /// value, passing null clears it (`copyWith(fadeConfig: null)` turns
+  /// the fade off).
   SpoilerConfig copyWith({
     bool? isEnabled,
     bool? enableGestureReveal,
     ParticleConfig? particleConfig,
     Object? fadeConfig = spoilerConfigUnset,
-    SpoilerMask? maskConfig,
+    Object? maskConfig = spoilerConfigUnset,
     ValueChanged<bool>? onSpoilerVisibilityChanged,
-    ShaderConfig? shaderConfig,
+    Object? shaderConfig = spoilerConfigUnset,
     SpoilerBehavior? behavior,
     ValueChanged<SpoilerPhase>? onPhaseChanged,
   }) {
@@ -92,10 +97,14 @@ class SpoilerConfig {
       fadeConfig: identical(fadeConfig, spoilerConfigUnset)
           ? this.fadeConfig
           : fadeConfig as FadeConfig?,
-      maskConfig: maskConfig ?? this.maskConfig,
+      maskConfig: identical(maskConfig, spoilerConfigUnset)
+          ? this.maskConfig
+          : maskConfig as SpoilerMask?,
       onSpoilerVisibilityChanged:
           onSpoilerVisibilityChanged ?? this.onSpoilerVisibilityChanged,
-      shaderConfig: shaderConfig ?? this.shaderConfig,
+      shaderConfig: identical(shaderConfig, spoilerConfigUnset)
+          ? this.shaderConfig
+          : shaderConfig as ShaderConfig?,
       behavior: behavior ?? this.behavior,
       onPhaseChanged: onPhaseChanged ?? this.onPhaseChanged,
     );

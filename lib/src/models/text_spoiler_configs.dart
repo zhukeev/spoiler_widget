@@ -134,20 +134,25 @@ class TextSpoilerConfig extends SpoilerConfig {
     color: Color(0xB3FFFFFF),
   );
 
+  /// Returns a copy with the given fields replaced.
+  ///
+  /// As with [SpoilerConfig.copyWith], passing null for [fadeConfig],
+  /// [maskConfig], [shaderConfig], [textSelection] or [textRanges]
+  /// clears the field; omitting it keeps the current value.
   @override
   TextSpoilerConfig copyWith({
     bool? isEnabled,
     bool? enableGestureReveal,
     ParticleConfig? particleConfig,
     Object? fadeConfig = spoilerConfigUnset,
-    SpoilerMask? maskConfig,
+    Object? maskConfig = spoilerConfigUnset,
     ValueChanged<bool>? onSpoilerVisibilityChanged,
-    ShaderConfig? shaderConfig,
+    Object? shaderConfig = spoilerConfigUnset,
     SpoilerBehavior? behavior,
     ValueChanged<SpoilerPhase>? onPhaseChanged,
     TextStyle? textStyle,
-    TextSelection? textSelection,
-    List<TextRange>? textRanges,
+    Object? textSelection = spoilerConfigUnset,
+    Object? textRanges = spoilerConfigUnset,
     SpoilerRevealMode? revealMode,
     void Function(int index, bool hidden)? onRangeVisibilityChanged,
     bool? matchTextColor,
@@ -164,12 +169,18 @@ class TextSpoilerConfig extends SpoilerConfig {
           : fadeConfig as FadeConfig?,
       isEnabled: isEnabled ?? this.isEnabled,
       enableGestureReveal: enableGestureReveal ?? this.enableGestureReveal,
-      maskConfig: maskConfig ?? this.maskConfig,
+      maskConfig: identical(maskConfig, spoilerConfigUnset)
+          ? this.maskConfig
+          : maskConfig as SpoilerMask?,
       onSpoilerVisibilityChanged:
           onSpoilerVisibilityChanged ?? this.onSpoilerVisibilityChanged,
       textStyle: textStyle ?? this.textStyle,
-      textSelection: textSelection ?? this.textSelection,
-      textRanges: textRanges ?? this.textRanges,
+      textSelection: identical(textSelection, spoilerConfigUnset)
+          ? this.textSelection
+          : textSelection as TextSelection?,
+      textRanges: identical(textRanges, spoilerConfigUnset)
+          ? this.textRanges
+          : textRanges as List<TextRange>?,
       revealMode: revealMode ?? this.revealMode,
       onRangeVisibilityChanged:
           onRangeVisibilityChanged ?? this.onRangeVisibilityChanged,
@@ -182,7 +193,9 @@ class TextSpoilerConfig extends SpoilerConfig {
       maxLines: maxLines ?? this.maxLines,
       isEllipsis: isEllipsis ?? this.isEllipsis,
       excludeSemantics: excludeSemantics ?? this.excludeSemantics,
-      shaderConfig: shaderConfig ?? this.shaderConfig,
+      shaderConfig: identical(shaderConfig, spoilerConfigUnset)
+          ? this.shaderConfig
+          : shaderConfig as ShaderConfig?,
     );
   }
 
