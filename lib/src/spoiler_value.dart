@@ -8,6 +8,7 @@ import 'package:spoiler_widget/src/models/spoiler_value_controller.dart';
 import 'package:spoiler_widget/src/models/spoiler_value_effect.dart';
 import 'package:spoiler_widget/src/models/spoiler_value_layout.dart';
 import 'package:spoiler_widget/src/spoiler_theme.dart';
+import 'package:spoiler_widget/src/widgets/decrypt_cell_renderer.dart';
 import 'package:spoiler_widget/src/widgets/odometer_cell_renderer.dart';
 import 'package:spoiler_widget/src/widgets/value_cell_renderer.dart';
 
@@ -212,7 +213,10 @@ class _SpoilerValueState extends State<SpoilerValue>
 
   ValueCellRenderer get _renderer => switch (widget.effect) {
     OdometerEffect e => OdometerCellRenderer(e),
-    DecryptEffect() => const StaticCellRenderer(),
+    DecryptEffect e => DecryptCellRenderer(
+      e,
+      charset: e.charsetFor(widget.value),
+    ),
   };
 
   @override
