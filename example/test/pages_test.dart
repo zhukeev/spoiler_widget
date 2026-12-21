@@ -2,6 +2,7 @@ import 'package:example/pages/media_feed_page.dart';
 import 'package:example/pages/playground/playground_model.dart';
 import 'package:example/pages/playground/playground_page.dart';
 import 'package:example/pages/secret_field_page.dart';
+import 'package:example/pages/spoiler_benchmark_page.dart';
 import 'package:example/pages/spoiler_chat_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -171,6 +172,23 @@ void main() {
     expect(tester.takeException(), isNull);
 
     await _unmount(tester);
+  });
+
+  testWidgets('benchmark: leaving the page releases the forced backend', (
+    tester,
+  ) async {
+    addTearDown(() => debugForcedParticleBackend = null);
+    await _pumpPage(tester, const SpoilerBenchmarkPage(), _desktop);
+
+    final mesh = find.text('Mesh');
+    await tester.ensureVisible(mesh);
+    await tester.pump();
+    await tester.tap(mesh);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(debugForcedParticleBackend, ParticleRenderBackend.vertices);
+
+    await _unmount(tester);
+    expect(debugForcedParticleBackend, isNull);
   });
 
   test('playground field code carries convertTypedMarkup', () {

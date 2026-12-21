@@ -108,6 +108,9 @@ class _SpoilerBenchmarkPageState extends State<SpoilerBenchmarkPage>
     SchedulerBinding.instance.removeTimingsCallback(_timingsCallback);
     _fpsTicker.dispose();
     _controller.dispose();
+    // The override is global: leaving it set would force this backend
+    // onto every other page for the rest of the session.
+    debugForcedParticleBackend = null;
     super.dispose();
   }
 
