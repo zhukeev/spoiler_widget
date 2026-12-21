@@ -43,6 +43,31 @@ class ShaderConfig {
     this.usesSpriteSampler,
   });
 
+  /// The file name of [customShaderPath], or null without one.
+  String? get _fileName => customShaderPath?.split('/').last;
+
+  /// Whether the particle sprite texture is bound to this shader's first
+  /// sampler and `uUseSprite` is set: [usesSpriteSampler] when given,
+  /// else whether the file is named exactly `particles.frag`.
+  bool get bindsSpriteSampler =>
+      usesSpriteSampler ?? _fileName == 'particles.frag';
+
+  /// Whether this shader takes the particle-shader uniform layout — the
+  /// trailing `uAttractor`/`uRipple` blocks the drawer patches per frame,
+  /// and specks kept [FadeConfig.padding] inside each box.
+  ///
+  /// True for [ShaderConfig.particles] whatever its [customShaderPath]
+  /// (the uniforms come from the particle builder), and for a sprite
+  /// sampler shader ([usesSpriteSampler]); otherwise inferred from the
+  /// bundled file names `particles.frag` / `particles_nosprite.frag`.
+  bool get usesParticleUniforms {
+    if (onGetShaderUniforms == _particleUniforms || usesSpriteSampler == true) {
+      return true;
+    }
+    final name = _fileName;
+    return name == 'particles.frag' || name == 'particles_nosprite.frag';
+  }
+
   /// No shader: the spoiler draws CPU particles.
   ///
   /// The same as leaving [SpoilerConfig.shaderConfig] null, except under a
@@ -83,19 +108,20 @@ class ShaderConfig {
 
   /// Shared suffix: uDensity, uSize, uSpeed, uFadeCenter, uFadeRadius,
   /// uIsFading, uEdgeThickness — the tail shared by all built-in shaders.
+  ///
+  /// uEdgeThickness is [FadeConfig.edgeThickness] in px, unscaled: the
+  /// cover shaders soften every box edge over that distance (bounded to a
+  /// quarter of the box's short side), so a larger value fades a word-
+  /// sized box out entirely.
   static List<double> _tailUniforms(
     Offset fadeOffset,
     bool isFading,
     double fadeRadius,
-    SpoilerConfig config, {
-    required bool scaleEdgeThickness,
-    required bool clampDensity,
-  }) {
+    SpoilerConfig config,
+  ) {
     return [
       // 6. uDensity
-      clampDensity
-          ? config.particleConfig.density.clamp(0.0, 1.0)
-          : config.particleConfig.density,
+      config.particleConfig.density,
       // 7. uSize
       config.particleConfig.maxParticleSize,
       // 8. uSpeed — unused by the cover shaders; kept for contract shape
@@ -108,9 +134,7 @@ class ShaderConfig {
       // 11. uIsFading
       isFading ? 1.0 : 0.0,
       // 12. uEdgeThickness
-      scaleEdgeThickness
-          ? (config.fadeConfig?.edgeThickness ?? 1.0) * 10.0
-          : (config.fadeConfig?.edgeThickness ?? 1.0),
+      config.fadeConfig?.edgeThickness ?? 1.0,
     ];
   }
 
@@ -125,14 +149,7 @@ class ShaderConfig {
   ) {
     return [
       ..._coreUniforms(rect, time, seed, config),
-      ..._tailUniforms(
-        fadeOffset,
-        isFading,
-        fadeRadius,
-        config,
-        scaleEdgeThickness: true,
-        clampDensity: false,
-      ),
+      ..._tailUniforms(fadeOffset, isFading, fadeRadius, config),
     ];
   }
 
@@ -173,10 +190,8 @@ class ShaderConfig {
       config.fadeConfig?.edgeThickness ?? 1.0,
       // uLifetime — speck lifetime seconds
       particleConfig.lifetime,
-      // uUseSprite — 1 for the sampler variant, 0 for nosprite
-      config.shaderConfig?.customShaderPath?.split('/').last == 'particles.frag'
-          ? 1.0
-          : 0.0,
+      // uUseSprite — 1 when the sprite is bound (see bindsSpriteSampler)
+      (config.shaderConfig?.bindsSpriteSampler ?? false) ? 1.0 : 0.0,
       // uAttractor — patched per frame by ShaderSpoilerDrawer
       0.0,
       0.0,
@@ -340,9 +355,7 @@ class ShaderConfig {
         if (config.customShaderPath case final path?)
           SpoilerShaderRenderer.warmUp(
             path,
-            usesSampler:
-                config.usesSpriteSampler ??
-                path.split('/').last == 'particles.frag',
+            usesSampler: config.bindsSpriteSampler,
           ),
     ]);
   }

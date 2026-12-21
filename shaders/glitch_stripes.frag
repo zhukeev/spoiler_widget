@@ -74,7 +74,9 @@ void main() {
   col = mix(uColor, split, 0.7);
 
   // Edge softening.
-  float pad = max(uEdgeThickness, 1.0);
+  // Soft edge over uEdgeThickness px, bounded to a quarter of the box's
+  // short side so a word-sized box keeps an opaque core.
+  float pad = clamp(uEdgeThickness, 1.0, max(0.25 * min(uRect.z, uRect.w), 1.0));
   vec2 edgeIn = smoothstep(vec2(0.0), vec2(pad), local);
   vec2 edgeOut = smoothstep(vec2(0.0), vec2(pad), uRect.zw - local);
   float edgeMask = min(min(edgeIn.x, edgeIn.y), min(edgeOut.x, edgeOut.y));
@@ -94,7 +96,9 @@ void main() {
   // Grain for style.
   float grain = hash21(local / stripeH + t * 0.2) * 0.12;
 
-  col = split * alpha + grain;
+  // Fragment output is premultiplied: grain scales with alpha too, or it
+  // adds a wash wherever the cover is translucent.
+  col = clamp(split + grain, 0.0, 1.0) * alpha;
 
   // Keep all uniforms live to match uniform layout.
   float keepAlive = uResolution.x + uResolution.y +

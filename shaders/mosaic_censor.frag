@@ -47,16 +47,21 @@ void main() {
 
   float alpha = 1.0;
 
-  // Fade hole effect.
-  if (uFadeRadius > 0.0001) {
+  // Fade front: the circle is the HIDDEN region (the Dart clip does the
+  // actual reveal), so never cut alpha here — only tint a thin ring at
+  // the front while a sweep runs, like glitch_stripes.
+  if (uIsFading > 0.5 && uFadeRadius > 0.0001) {
     vec2 fadeCenterLocal = uFadeCenter - uRect.xy;
     float dist = length(local - fadeCenterLocal);
-    float ring = smoothstep(uFadeRadius - uEdgeThickness, uFadeRadius, dist);
-    alpha *= ring;
+    float r = min(uFadeRadius, length(uRect.zw));
+    float ring = smoothstep(r - uEdgeThickness, r, dist);
+    col = mix(col, col * 1.05, ring * 0.2);
   }
 
   // Edge soften.
-  float pad = max(uEdgeThickness, 1.0);
+  // Soft edge over uEdgeThickness px, bounded to a quarter of the box's
+  // short side so a word-sized box keeps an opaque core.
+  float pad = clamp(uEdgeThickness, 1.0, max(0.25 * min(uRect.z, uRect.w), 1.0));
   vec2 edgeIn = smoothstep(vec2(0.0), vec2(pad), local);
   vec2 edgeOut = smoothstep(vec2(0.0), vec2(pad), uRect.zw - local);
   float edgeMask = min(min(edgeIn.x, edgeIn.y), min(edgeOut.x, edgeOut.y));
@@ -72,5 +77,6 @@ void main() {
     col += keepAlive;
   }
 
-  fragColor = vec4(col, alpha);
+  // Fragment output is premultiplied.
+  fragColor = vec4(clamp(col, 0.0, 1.0) * alpha, alpha);
 }
