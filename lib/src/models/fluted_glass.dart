@@ -80,9 +80,16 @@ class FlutedGlass {
   @visibleForTesting
   static void debugMarkLoaded() => _debugLoaded = true;
 
-  /// Undoes [debugMarkLoaded] — for tests.
+  /// Replaces the shader load in [precache] — for tests.
   @visibleForTesting
-  static void debugReset() => _debugLoaded = false;
+  static Future<void> Function()? debugLoader;
+
+  /// Undoes [debugMarkLoaded] and [debugLoader] — for tests.
+  @visibleForTesting
+  static void debugReset() {
+    _debugLoaded = false;
+    debugLoader = null;
+  }
 
   /// Loads the refraction shader and compiles it ahead of its first use.
   ///
@@ -91,7 +98,9 @@ class FlutedGlass {
   /// fallback. A no-op where [isSupported] is false.
   static Future<void> precache() {
     if (!isSupported || isLoaded) return SynchronousFuture(null);
-    return _loading ??= _load().whenComplete(() => _loading = null);
+    return _loading ??= (debugLoader ?? _load)().whenComplete(
+      () => _loading = null,
+    );
   }
 
   static Future<void> _load() async {

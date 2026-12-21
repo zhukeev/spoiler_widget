@@ -22,6 +22,7 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
     this.onParticleClipPath,
     this.onInit,
     this.imageFilter,
+    this.imageFilterBuilder,
     this.textSelection,
     this.textRanges,
     this.editableMasks,
@@ -53,6 +54,13 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
 
   final ValueChanged<List<Rect>>? onInit;
   final ui.ImageFilter? imageFilter;
+
+  /// Builds the filter at paint time from this box's top-left in global
+  /// logical coordinates and its size, for a filter that depends on where
+  /// the box is on screen. A non-null result replaces [imageFilter]. The
+  /// box repaints when an enclosing scrollable moves it, so the filter
+  /// follows scrolling without a rebuild.
+  final ui.ImageFilter? Function(Offset origin, Size size)? imageFilterBuilder;
   final bool enableOverlay;
 
   /// Single-range shorthand for [textRanges]. When both are set,
@@ -101,6 +109,7 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
       onParticleClipPath: onParticleClipPath,
       onInit: onInit,
       imageFilter: imageFilter,
+      imageFilterBuilder: imageFilterBuilder,
       enableOverlay: enableOverlay,
       textRanges: _resolvedTextRanges,
       editableMasks: editableMasks,
@@ -123,6 +132,7 @@ class SpoilerRenderObjectWidget extends SingleChildRenderObjectWidget {
       ..onParticleClipPath = onParticleClipPath
       ..onInit = onInit
       ..imageFilter = imageFilter
+      ..imageFilterBuilder = imageFilterBuilder
       ..textRanges = _resolvedTextRanges
       ..editableMasks = editableMasks
       ..repaintListenable = repaintListenable
@@ -151,6 +161,7 @@ class RenderSpoiler extends RenderProxyBox {
     Path? Function(Size size)? onParticleClipPath,
     ValueChanged<List<Rect>>? onInit,
     ui.ImageFilter? imageFilter,
+    ui.ImageFilter? Function(Offset origin, Size size)? imageFilterBuilder,
     List<TextRange>? textRanges,
     List<SpoilerRangeSet>? editableMasks,
     Listenable? repaintListenable,
@@ -166,6 +177,7 @@ class RenderSpoiler extends RenderProxyBox {
        _onParticleClipPath = onParticleClipPath,
        _onInit = onInit,
        _imageFilter = imageFilter,
+       _imageFilterBuilder = imageFilterBuilder,
        _textRanges = textRanges,
        _editableMasks = editableMasks,
        _repaintListenable = repaintListenable,
@@ -217,6 +229,9 @@ class RenderSpoiler extends RenderProxyBox {
   /// for the new position — check after the frame, when transforms are
   /// current.
   void _onAncestorScrolled() {
+    // The filter depends on the global position, which scrolling changes
+    // without painting this box.
+    if (_imageFilterBuilder != null) markNeedsPaint();
     if (_visibilityCheckScheduled) return;
     _visibilityCheckScheduled = true;
     SchedulerBinding.instance.addPostFrameCallback((_) {
@@ -317,6 +332,25 @@ class RenderSpoiler extends RenderProxyBox {
   }
 
   ui.ImageFilter? _imageFilter;
+
+  ui.ImageFilter? Function(Offset origin, Size size)? _imageFilterBuilder;
+  set imageFilterBuilder(
+    ui.ImageFilter? Function(Offset origin, Size size)? value,
+  ) {
+    if (_imageFilterBuilder != value) {
+      _imageFilterBuilder = value;
+      _repaint();
+    }
+  }
+
+  /// The filter of the current paint: [_imageFilterBuilder]'s, else
+  /// [_imageFilter].
+  ui.ImageFilter? _paintFilter;
+
+  /// The filter the last paint used — for tests.
+  @visibleForTesting
+  ui.ImageFilter? get debugPaintFilter => _paintFilter;
+
   set imageFilter(ui.ImageFilter? value) {
     if (_imageFilter != value) {
       _imageFilter = value;
@@ -511,6 +545,9 @@ class RenderSpoiler extends RenderProxyBox {
 
   @override
   void paint(PaintingContext context, Offset offset) {
+    _paintFilter =
+        _imageFilterBuilder?.call(localToGlobal(Offset.zero), size) ??
+        _imageFilter;
     _checkVisibility(duringPaint: true);
     _ensureSubtreeScan();
     final map = _cachedMap;
@@ -548,7 +585,7 @@ class RenderSpoiler extends RenderProxyBox {
       if (clipPath == null &&
           _onPaint == null &&
           _onAfterPaint == null &&
-          _imageFilter == null) {
+          _paintFilter == null) {
         _syncScrollOffsets(visitedOffsets);
         return;
       }
@@ -609,8 +646,8 @@ class RenderSpoiler extends RenderProxyBox {
   void _paintOverlayContent(PaintingContext context, Offset offset) {
     _drawParticles(context, offset, _onPaint);
 
-    if (_imageFilter != null) {
-      context.pushLayer(BackdropFilterLayer(filter: _imageFilter!), (
+    if (_paintFilter != null) {
+      context.pushLayer(BackdropFilterLayer(filter: _paintFilter!), (
         childContext,
         childOffset,
       ) {
@@ -642,9 +679,9 @@ class RenderSpoiler extends RenderProxyBox {
   }
 
   void _paintChildWithFilter(PaintingContext context, Offset offset) {
-    if (_imageFilter != null) {
+    if (_paintFilter != null) {
       context.pushLayer(
-        ImageFilterLayer(imageFilter: _imageFilter!),
+        ImageFilterLayer(imageFilter: _paintFilter!),
         super.paint,
         offset,
       );

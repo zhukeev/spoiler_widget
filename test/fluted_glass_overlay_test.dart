@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -7,9 +8,10 @@ import 'package:spoiler_widget/src/widgets/spoiler_render_object.dart';
 
 final ui.ImageFilter _marker = ui.ImageFilter.blur(sigmaX: 99, sigmaY: 99);
 
+/// The filter the overlay painted with in the last frame.
 ui.ImageFilter? _renderFilter(WidgetTester tester) => tester
-    .widget<SpoilerRenderObjectWidget>(find.byType(SpoilerRenderObjectWidget))
-    .imageFilter;
+    .renderObject<RenderSpoiler>(find.byType(SpoilerRenderObjectWidget))
+    .debugPaintFilter;
 
 Widget _app(WidgetSpoilerConfig config, {double left = 0}) => MaterialApp(
   home: Scaffold(
@@ -35,6 +37,81 @@ void main() {
     FlutedGlass.debugSupportedOverride = null;
     FlutedGlass.debugShaderFilterBuilder = null;
     FlutedGlass.debugReset();
+  });
+
+  testWidgets('falls back while loading, then switches once loaded', (
+    tester,
+  ) async {
+    FlutedGlass.debugSupportedOverride = true;
+    FlutedGlass.debugShaderFilterBuilder = (_, _, _, _) => _marker;
+    final load = Completer<void>();
+    FlutedGlass.debugLoader = () =>
+        load.future.then((_) => FlutedGlass.debugMarkLoaded());
+    await tester.pumpWidget(_app(WidgetSpoilerConfig.flutedGlass()));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(_renderFilter(tester), const FlutedGlass().fallbackFilter);
+    load.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(_renderFilter(tester), same(_marker));
+  });
+
+  testWidgets('unmounted before the load completes', (tester) async {
+    FlutedGlass.debugSupportedOverride = true;
+    FlutedGlass.debugShaderFilterBuilder = (_, _, _, _) => _marker;
+    final load = Completer<void>();
+    FlutedGlass.debugLoader = () =>
+        load.future.then((_) => FlutedGlass.debugMarkLoaded());
+    await tester.pumpWidget(_app(WidgetSpoilerConfig.flutedGlass()));
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pumpWidget(const SizedBox());
+    load.complete();
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('ribs follow a horizontal scroll without a rebuild', (
+    tester,
+  ) async {
+    FlutedGlass.debugSupportedOverride = true;
+    final origins = <Offset>[];
+    FlutedGlass.debugShaderFilterBuilder = (_, _, origin, _) {
+      origins.add(origin);
+      return _marker;
+    };
+    FlutedGlass.debugMarkLoaded();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            height: 120,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                const SizedBox(width: 50),
+                SpoilerOverlay(
+                  config: WidgetSpoilerConfig.flutedGlass(),
+                  child: const SizedBox(width: 200, height: 100),
+                ),
+                const SizedBox(width: 2000),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(origins.last.dx, 50);
+    final gesture = await tester.startGesture(const Offset(400, 60));
+    await gesture.moveBy(const Offset(-20, 0));
+    await gesture.moveBy(const Offset(-30, 0));
+    await tester.pump();
+    expect(origins.last.dx, lessThan(50));
+    final scrolled = tester.getTopLeft(find.byType(SpoilerOverlay)).dx;
+    expect(origins.last.dx, scrolled);
+    await gesture.up();
   });
 
   test('preset fields', () {
