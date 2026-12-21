@@ -123,7 +123,10 @@ class _SpoilerOverlayState extends State<SpoilerOverlay>
             visible ? _spoilerController.resume() : _spoilerController.pause();
           },
           onClipPath: (size) {
-            if (_spoilerController.isEnabled &&
+            // Covered at rest, the effect fills the whole box — unless a
+            // mask cuts it down, which only the controller's path knows.
+            if (_config.maskConfig == null &&
+                _spoilerController.isEnabled &&
                 !_spoilerController.isFading &&
                 !_spoilerController.hasScratch) {
               if (_fullRectClipPath == null || _fullRectClipSize != size) {

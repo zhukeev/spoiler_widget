@@ -7,13 +7,17 @@ import 'package:spoiler_widget/src/spoiler_core.dart';
 import 'package:spoiler_widget/src/spoiler_theme.dart';
 import 'package:spoiler_widget/src/widgets/spoiler_interaction.dart';
 
-/// High-level wrapper that:
-///  - hides all text widgets in the subtree (Text / RichText),
-///  - lets [SpoilerRenderObjectWidget] intercept painting,
-///  - then renders custom spoiler particles + text via canvas.
+/// Hides the text of any widget tree (a `Text`, a `Column`, a custom
+/// layout) under animated particles, without changing the tree.
 ///
-/// You can wrap *any* widget tree (e.g. Column, ListView, custom layouts),
-/// and all text inside will be "spoilered" without changing the tree manually.
+/// The child paints as usual, clipped to the area around the hidden
+/// region, and the particles are drawn over the region itself — the text
+/// underneath is never repainted by this widget. The hidden region is
+/// every `RenderParagraph` and `RenderEditable` in the subtree, covered
+/// word by word (whole line runs for the sequins preset), or just [TextSpoilerConfig.textRanges] (or the single-range
+/// [TextSpoilerConfig.textSelection]) when set; ranges index the
+/// subtree's text as one document, fragment after fragment in tree
+/// order. A reveal sweeps the clip edge away from the tap point.
 ///
 /// To hide several parts of a message and let each be revealed on its
 /// own, pass [TextSpoilerConfig.textRanges] with
@@ -180,9 +184,12 @@ class _SpoilerTextWrapperState extends State<SpoilerTextWrapper>
       child: widget.child,
       builder: (context, child) {
         final config = _config;
-        Widget result = config.excludeSemantics
-            ? ExcludeSemantics(child: child!)
-            : child!;
+        // Stays in the tree either way, so flipping the flag doesn't
+        // remount the child.
+        Widget result = ExcludeSemantics(
+          excluding: config.excludeSemantics,
+          child: child!,
+        );
 
         result = SpoilerInteraction.shieldChild(
           config: config,

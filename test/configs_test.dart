@@ -30,10 +30,14 @@ void main() {
     const baseSelection = TextSelection(baseOffset: 0, extentOffset: 4);
     const nextSelection = TextSelection(baseOffset: 1, extentOffset: 3);
     final base = TextSpoilerConfig(
+      // ignore: deprecated_member_use_from_same_package
       textStyle: const TextStyle(color: Colors.blue),
       textSelection: baseSelection,
+      // ignore: deprecated_member_use_from_same_package
       textAlign: TextAlign.left,
+      // ignore: deprecated_member_use_from_same_package
       maxLines: 2,
+      // ignore: deprecated_member_use_from_same_package
       isEllipsis: true,
       isEnabled: true,
       enableGestureReveal: true,
@@ -46,12 +50,15 @@ void main() {
     );
 
     final next = base.copyWith(
+      // ignore: deprecated_member_use_from_same_package
       textAlign: TextAlign.center,
       textSelection: nextSelection,
     );
 
+    // ignore: deprecated_member_use_from_same_package
     expect(next.textAlign, TextAlign.center);
     expect(next.textSelection, nextSelection);
+    // ignore: deprecated_member_use_from_same_package
     expect(next.textStyle, base.textStyle);
     expect(next.particleConfig, base.particleConfig);
     expect(next.fadeConfig, base.fadeConfig);
@@ -79,6 +86,7 @@ void main() {
     expect(identical(next.imageFilter, config.imageFilter), isFalse);
   });
   fadeClearingTests();
+  nullableClearingTests();
 }
 
 // Sentinel copyWith semantics — appended regression coverage
@@ -115,6 +123,33 @@ void fadeClearingTests() {
         ).fadeConfig,
         isNull,
       );
+    });
+  });
+}
+
+void nullableClearingTests() {
+  group('nullable fields in copyWith', () {
+    final mask = SpoilerMask(
+      maskPath: Path()..addRect(const Rect.fromLTWH(0, 0, 10, 10)),
+      maskOperation: PathOperation.intersect,
+    );
+    const shader = ShaderConfig.none;
+
+    test('null clears fadeConfig and keeps the typed fields', () {
+      final config = TextSpoilerConfig(
+        maskConfig: mask,
+        shaderConfig: shader,
+        fadeConfig: const FadeConfig(padding: 1, edgeThickness: 2),
+      );
+      final copy = config.copyWith(
+        fadeConfig: null,
+        maskConfig: null,
+        shaderConfig: null,
+      );
+      expect(copy.fadeConfig, isNull);
+      expect(copy.maskConfig, same(mask));
+      expect(copy.shaderConfig, same(shader));
+      expect(config.copyWith().fadeConfig, config.fadeConfig);
     });
   });
 }

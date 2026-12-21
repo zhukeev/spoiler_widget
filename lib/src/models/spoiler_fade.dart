@@ -107,7 +107,7 @@ class SpoilerFade {
   void initIfNeeded({
     required bool fadeEnabled,
     required bool startsEnabled,
-    Duration duration = const Duration(milliseconds: 300),
+    required Duration duration,
   }) {
     enabled = fadeEnabled;
     if (!fadeEnabled || _ctrl != null) return;
@@ -164,13 +164,30 @@ class SpoilerFade {
     // Flipping mid-cover must start the reverse at sqrt(v): forward radius
     // is maxR*v, reverse radius is maxR*v² — continuity requires v²=v.
     final flippingForward = ctrl.status == AnimationStatus.forward;
+    // Finish on the dismissed status, synchronously inside the last tick.
+    // The ticker future completes a microtask later, and the web engine
+    // paints before that turn: one frame then showed radius 0, no
+    // transition and the spoiler still enabled — the initially-covered
+    // state, a full-cover blink at the end of every reveal. The future
+    // still covers a cancelled sweep.
+    var finished = false;
+    late final AnimationStatusListener onStatus;
+    void finish() {
+      if (finished) return;
+      finished = true;
+      ctrl.removeStatusListener(onStatus);
+      // If enable() ran before the reverse completed, it bumped the
+      // generation — the stale completion must not stop the spoiler.
+      if (generation == _generation) onFadeOutFinished?.call();
+    }
+
+    onStatus = (status) {
+      if (status == AnimationStatus.dismissed) finish();
+    };
+    ctrl.addStatusListener(onStatus);
     ctrl
         .reverse(from: flippingForward ? math.sqrt(ctrl.value) : null)
-        .whenCompleteOrCancel(() {
-          // If enable() ran before the reverse completed, it bumped the
-          // generation — the stale completion must not stop the spoiler.
-          if (generation == _generation) onFadeOutFinished?.call();
-        });
+        .whenCompleteOrCancel(finish);
     return true;
   }
 

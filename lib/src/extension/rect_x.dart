@@ -39,7 +39,9 @@ extension RectX on Rect {
     return farthest;
   }
 
-  /// Get the nearest corner from {offset}
+  /// The point on or inside the rectangle nearest to [offset]: [offset]
+  /// itself when it lies inside, else [offset] clamped onto the nearest
+  /// edge (a corner only when [offset] is diagonally outside).
   Offset getNearestPoint(Offset offset) {
     // Clamp the x-coordinate of the offset within the rect's horizontal boundaries
     final nearestX = offset.dx.clamp(left, right);

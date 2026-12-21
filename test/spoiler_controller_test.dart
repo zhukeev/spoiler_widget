@@ -76,10 +76,12 @@ void main() {
       // reads an empty path as "no clip" — the child would paint in full.
       final clip = controller.createSplashPathMaskClipper(box.size);
       expect(clip.computeMetrics().isNotEmpty, isTrue);
-      // What the clip does leave is nothing a pixel can show.
-      final left = clip.getBounds();
-      expect(left.width * left.height, lessThan(0.001));
-      expect(clip.contains(const Offset(48, 12)), isFalse);
+      // Nothing inside the box shows; outside it the child may still
+      // paint (overflow such as a floating label).
+      for (final p in const [Offset(1, 1), Offset(48, 12), Offset(95, 23)]) {
+        expect(clip.contains(p), isFalse, reason: '$p');
+      }
+      expect(clip.contains(const Offset(48, -4)), isTrue);
 
       // With room around the region the surround is the real thing.
       final roomy = controller.createSplashPathMaskClipper(const Size(120, 40));
@@ -390,5 +392,81 @@ void main() {
     expect(controller.debugAtlasDisabledByPolicy, isFalse);
     expect(seenRasterSizes, isNotEmpty);
     expect(seenRasterSizes.single, greaterThanOrEqualTo(2.0));
+  });
+
+  group('updateConfiguration maskConfig', () {
+    SpoilerConfig base() => SpoilerConfig(
+      isEnabled: true,
+      enableGestureReveal: true,
+      particleConfig: const ParticleConfig(density: 0.0),
+    );
+    SpoilerMask smallMask() => SpoilerMask(
+      maskPath: Path()..addRect(const Rect.fromLTWH(0, 0, 10, 10)),
+      maskOperation: PathOperation.intersect,
+    );
+
+    test('adding a mask through a config update applies it', () {
+      final controller = SpoilerController(vsync: const TestVSync());
+      addTearDown(controller.dispose);
+      final cfg = base();
+      controller.initializeParticles(
+        Path()..addRect(const Rect.fromLTWH(0, 0, 100, 100)),
+        cfg,
+      );
+      expect(controller.spoilerBounds, const Rect.fromLTWH(0, 0, 100, 100));
+
+      controller.updateConfiguration(cfg.copyWith(maskConfig: smallMask()));
+      expect(controller.spoilerBounds, const Rect.fromLTWH(0, 0, 10, 10));
+      expect(controller.hitTest(const Offset(50, 50)), isFalse);
+    });
+
+    test('changing and removing the mask rebuild from the raw region', () {
+      final controller = SpoilerController(vsync: const TestVSync());
+      addTearDown(controller.dispose);
+      final masked = base().copyWith(maskConfig: smallMask());
+      controller.initializeParticles(
+        Path()..addRect(const Rect.fromLTWH(0, 0, 100, 100)),
+        masked,
+      );
+      expect(controller.spoilerBounds, const Rect.fromLTWH(0, 0, 10, 10));
+
+      // A bigger mask must widen the region again — it is applied to the
+      // unmasked source, not to the previously masked result.
+      controller.updateConfiguration(
+        masked.copyWith(
+          maskConfig: SpoilerMask(
+            maskPath: Path()..addRect(const Rect.fromLTWH(0, 0, 40, 40)),
+            maskOperation: PathOperation.intersect,
+          ),
+        ),
+      );
+      expect(controller.spoilerBounds, const Rect.fromLTWH(0, 0, 40, 40));
+
+      controller.updateConfiguration(base());
+      expect(controller.spoilerBounds, const Rect.fromLTWH(0, 0, 100, 100));
+      expect(controller.hitTest(const Offset(50, 50)), isTrue);
+    });
+  });
+
+  test('stopping clears in-flight ripples', () {
+    final controller = SpoilerController(vsync: const TestVSync());
+    addTearDown(controller.dispose);
+    controller.initializeParticles(
+      Path()..addRect(const Rect.fromLTWH(0, 0, 200, 100)),
+      SpoilerConfig(
+        fadeConfig: null,
+        isEnabled: true,
+        enableGestureReveal: true,
+        particleConfig: const ParticleConfig(density: 0.05),
+      ),
+    );
+
+    // A tap reveal spawns a ripple; without a fade the stop is immediate.
+    expect(controller.toggle(const Offset(50, 50)), isTrue);
+    expect(controller.isEnabled, isFalse);
+    expect(controller.debugRippleCount, 0);
+
+    controller.enable();
+    expect(controller.debugRippleCount, 0);
   });
 }

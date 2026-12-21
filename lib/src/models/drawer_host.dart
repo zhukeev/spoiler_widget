@@ -166,8 +166,9 @@ class SpoilerDrawerHost {
   /// nosprite/foreign shader is treated as absent and a CPU drawer
   /// takes over.
   String? get _effectiveShaderPath {
-    final configured = _config.shaderConfig?.customShaderPath;
-    return _shapeMode && !ShaderSpoilerDrawer.isSpriteShaderPath(configured)
+    final shaderConfig = _config.shaderConfig;
+    final configured = shaderConfig?.customShaderPath;
+    return _shapeMode && !(shaderConfig?.bindsSpriteSampler ?? false)
         ? null
         : configured;
   }

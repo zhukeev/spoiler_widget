@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 // Material is deprecated in favor of package:material_ui from Flutter 3.47;
 // the package still supports Flutter 3.32, so it keeps this import for
@@ -25,7 +24,7 @@ import 'package:spoiler_widget/src/spoiler_theme.dart';
 ///
 /// ```dart
 /// SpoilerTextFieldWrapper(
-///   config: SpoilerConfig(isEnabled: true),
+///   config: SpoilerConfig(isEnabled: true, enableGestureReveal: true),
 ///   controller: myController, // SpoilerEditingController
 ///   builder: (context, contextMenuBuilder) => TextField(
 ///     controller: myController,
@@ -113,7 +112,12 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
   void _bindController(SpoilerEditingController controller) {
     _seenMasks[controller] = controller.mask;
     controller
-      ..attachSpoiler(_spoilerController)
+      ..attachSpoiler(
+        _spoilerController,
+        sharedMaskElsewhere: () => _boundControllers(widget).any(
+          (other) => !identical(other, controller) && other.mask.isNotEmpty,
+        ),
+      )
       ..addListener(_onControllerChanged);
   }
 
@@ -127,10 +131,7 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
   @override
   void initState() {
     super.initState();
-    _bindController(widget.controller);
-    for (final controller in widget.extraControllers) {
-      _bindController(controller);
-    }
+    _boundControllers(widget).forEach(_bindController);
   }
 
   @override
@@ -164,23 +165,24 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
     // Only the config drives a re-init — a rebuilt child subtree surfaces
     // through the render object's rect collection → onInit instead.
     if (oldWidget.config != widget.config) _resolveConfig();
-    if (!identical(oldWidget.controller, widget.controller)) {
-      _unbindController(oldWidget.controller);
-      _bindController(widget.controller);
+    // The primary and the extras are one set of bound controllers: a
+    // controller moving between the two roles stays bound, and each
+    // binding changes exactly once.
+    final previous = _boundControllers(oldWidget);
+    final next = _boundControllers(widget);
+    for (final controller in previous) {
+      if (!next.contains(controller)) _unbindController(controller);
     }
-    if (!listEquals(oldWidget.extraControllers, widget.extraControllers)) {
-      for (final controller in oldWidget.extraControllers) {
-        if (!widget.extraControllers.contains(controller)) {
-          _unbindController(controller);
-        }
-      }
-      for (final controller in widget.extraControllers) {
-        if (!oldWidget.extraControllers.contains(controller)) {
-          _bindController(controller);
-        }
-      }
+    for (final controller in next) {
+      if (!previous.contains(controller)) _bindController(controller);
     }
   }
+
+  static Set<SpoilerEditingController> _boundControllers(
+    SpoilerTextFieldWrapper widget,
+  ) => Set<SpoilerEditingController>.identity()
+    ..add(widget.controller)
+    ..addAll(widget.extraControllers);
 
   /// Controllers notify on every text edit and reveal-state flip —
   /// only rebuild (and report) when a mask itself changed.
@@ -276,10 +278,7 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
 
   @override
   void dispose() {
-    _unbindController(widget.controller);
-    for (final controller in widget.extraControllers) {
-      _unbindController(controller);
-    }
+    _boundControllers(widget).forEach(_unbindController);
     _spoilerController.dispose();
     super.dispose();
   }
@@ -317,7 +316,11 @@ class _SpoilerTextFieldWrapperState extends State<SpoilerTextFieldWrapper>
         // and remount it: the field would drop focus, the keyboard and
         // its undo history at the very moment the user marks — or types
         // — a spoiler.
-        final listens = _config.enableGestureReveal && mask.isNotEmpty;
+        // Any field's mask counts — the shared spoiler covers them all,
+        // and a tap on an extra field's spoiler toggles it as well.
+        final listens =
+            _config.enableGestureReveal &&
+            editableMasks.any((m) => m.isNotEmpty);
         return Listener(
           behavior: listens
               ? HitTestBehavior.translucent

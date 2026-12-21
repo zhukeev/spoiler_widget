@@ -2,6 +2,7 @@ import 'package:example/pages/media_feed_page.dart';
 import 'package:example/pages/playground/playground_model.dart';
 import 'package:example/pages/playground/playground_page.dart';
 import 'package:example/pages/secret_field_page.dart';
+import 'package:example/pages/spoiler_benchmark_page.dart';
 import 'package:example/pages/spoiler_chat_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -93,6 +94,57 @@ void main() {
       expect(state.code, isNot(contains('revealGesture')));
     });
 
+    test(
+      'numbers near a whole value or tiny stay valid, faithful literals',
+      () {
+        final state = PlaygroundState()
+          ..dustSize = 2.998
+          ..dustDrift = 30.001
+          ..dustDensity = 0.0004
+          ..rippleStrength = 0.999999;
+        final code = state.code;
+        expect(code, contains('maxParticleSize: 3.0,'));
+        expect(code, contains('maxDriftSpeed: 30.0,'));
+        expect(code, contains('density: 0.0004,'));
+        expect(code, contains('rippleStrength: 1.0,'));
+        // `3.` / `0.` would not compile
+        expect(code, isNot(matches(RegExp(r'\d\.[,)\s]'))));
+
+        final photo = PlaygroundState()
+          ..content = PlaygroundContent.photo
+          ..adoptContentDefaults()
+          ..blurSigma = 30.001;
+        expect(photo.code, contains('sigmaX: 30.0,'));
+        expect(photo.code, contains('sigmaY: 30.0,'));
+      },
+    );
+
+    test('a small shape density keeps its significant digits', () {
+      // 0.3 * 1.6² / 8² = 0.012 per slider unit; 0.02225 gives 0.00089
+      final state = PlaygroundState()
+        ..effect = PlaygroundEffect.shapes
+        ..shapeDensity = 0.02225;
+      expect(state.particleConfig.density, closeTo(0.00089, 1e-12));
+      expect(state.code, contains('density: 0.00089,'));
+    });
+
+    test('markup with newlines, quotes and dollars is an exact literal', () {
+      final state = PlaygroundState()
+        ..markup = "Costs \$5\nit's ||\${x}|| \\ done\r\tend\u0007";
+      expect(
+        state.code,
+        contains(
+          r"SpoilerMarkup.parse('Costs \$5\nit\'s ||\${x}|| \\ done\r\tend"
+          r"\u{7}');",
+        ),
+      );
+      // the literal stays on one line
+      final line = state.code
+          .split('\n')
+          .firstWhere((l) => l.startsWith('final parsed'));
+      expect(line, endsWith("');"));
+    });
+
     test('a shape preset is not a constant', () {
       final state = PlaygroundState()..effect = PlaygroundEffect.shapes;
       expect(state.code, contains('particleConfig: ParticleConfig('));
@@ -120,6 +172,80 @@ void main() {
     expect(tester.takeException(), isNull);
 
     await _unmount(tester);
+  });
+
+  testWidgets('chat: Enter sends, Shift+Enter does not', (tester) async {
+    await _pumpPage(tester, const SpoilerChatPage(), _desktop);
+
+    await tester.enterText(find.byType(TextField), 'first line');
+    await tester.pump();
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('first line'), findsOneWidget); // still in the field
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump(const Duration(milliseconds: 100));
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.controller!.text, isEmpty);
+    // the bubble, outside the field
+    expect(
+      find.descendant(
+        of: find.byType(SpoilerTextWrapper),
+        matching: find.text('first line'),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+
+    await _unmount(tester);
+  });
+
+  testWidgets('chat: the soft keyboard Send action sends', (tester) async {
+    await _pumpPage(tester, const SpoilerChatPage(), _phone);
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.textInputAction, TextInputAction.send);
+
+    await tester.enterText(find.byType(TextField), 'via keyboard');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(field.controller!.text, isEmpty);
+    expect(tester.takeException(), isNull);
+
+    await _unmount(tester);
+  });
+
+  testWidgets('chat bubbles keep their visible words for screen readers', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await _pumpPage(tester, const SpoilerChatPage(), _phone);
+    expect(find.bySemanticsLabel('Message with spoilers'), findsNothing);
+    expect(
+      find.bySemanticsLabel(RegExp('Code for the party is')),
+      findsOneWidget,
+    );
+    semantics.dispose();
+    await _unmount(tester);
+  });
+
+  testWidgets('benchmark: leaving the page releases the forced backend', (
+    tester,
+  ) async {
+    addTearDown(() => debugForcedParticleBackend = null);
+    await _pumpPage(tester, const SpoilerBenchmarkPage(), _desktop);
+
+    final mesh = find.text('Mesh');
+    await tester.ensureVisible(mesh);
+    await tester.pump();
+    await tester.tap(mesh);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(debugForcedParticleBackend, ParticleRenderBackend.vertices);
+
+    await _unmount(tester);
+    expect(debugForcedParticleBackend, isNull);
   });
 
   test('playground field code carries convertTypedMarkup', () {

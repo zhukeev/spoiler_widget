@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:spoiler_widget/spoiler_widget.dart';
 
 /// A messenger-style thread: messages are stored as markup
@@ -46,6 +48,28 @@ class _SpoilerChatPageState extends State<SpoilerChatPage> {
         ..clear();
     });
   }
+
+  /// Enter sends, Shift+Enter starts a new line — the hardware keyboard
+  /// convention of messengers. Enter that confirms an IME composition is
+  /// left to the IME.
+  KeyEventResult _onComposeKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    if (key != LogicalKeyboardKey.enter &&
+        key != LogicalKeyboardKey.numpadEnter) {
+      return KeyEventResult.ignored;
+    }
+    if (HardwareKeyboard.instance.isShiftPressed) return KeyEventResult.ignored;
+    if (_compose.value.composing.isValid) return KeyEventResult.ignored;
+    _send();
+    return KeyEventResult.handled;
+  }
+
+  /// Soft keyboards get a Send key. Desktop keeps the newline action so
+  /// Shift+Enter still inserts a line break; Enter is caught above.
+  static bool get _softKeyboard =>
+      defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS;
 
   @override
   Widget build(BuildContext context) {
@@ -99,17 +123,28 @@ class _SpoilerChatPageState extends State<SpoilerChatPage> {
                             color: theme.colorScheme.onSurface,
                           ),
                         ),
-                        builder: (context, contextMenuBuilder) => TextField(
-                          controller: _compose,
-                          contextMenuBuilder: contextMenuBuilder,
-                          minLines: 1,
-                          maxLines: 4,
-                          decoration: const InputDecoration(
-                            hintText: 'Message',
-                            border: OutlineInputBorder(),
-                            isDense: true,
+                        builder: (context, contextMenuBuilder) => Focus(
+                          canRequestFocus: false,
+                          skipTraversal: true,
+                          onKeyEvent: _onComposeKey,
+                          child: TextField(
+                            controller: _compose,
+                            contextMenuBuilder: contextMenuBuilder,
+                            minLines: 1,
+                            maxLines: 4,
+                            keyboardType: TextInputType.multiline,
+                            textInputAction: _softKeyboard
+                                ? TextInputAction.send
+                                : TextInputAction.newline,
+                            decoration: const InputDecoration(
+                              hintText: 'Message',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                            // keep the keyboard up between messages
+                            onEditingComplete: () {},
+                            onSubmitted: (_) => _send(),
                           ),
-                          onSubmitted: (_) => _send(),
                         ),
                       ),
                     ),
@@ -152,7 +187,6 @@ class _Bubble extends StatelessWidget {
           borderRadius: BorderRadius.circular(16),
         ),
         child: SpoilerTextWrapper(
-          semanticsLabel: parsed.mask.isEmpty ? null : 'Message with spoilers',
           config: TextSpoilerConfig(
             // An empty list masks nothing — plain messages stay plain.
             textRanges: parsed.mask.ranges,

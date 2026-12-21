@@ -50,8 +50,7 @@ class SpoilerConfig {
   /// Constructor for the SpoilerConfig class.
   ///
   /// [fadeConfig] defaults to a standard soft fade — pass null explicitly
-  /// for instant (unfaded) toggles. In copyWith, passing fadeConfig: null
-  /// actively clears the fade (omitting it keeps the current value).
+  /// for instant (unfaded) toggles.
   SpoilerConfig({
     required this.isEnabled,
     required this.enableGestureReveal,
@@ -74,6 +73,11 @@ class SpoilerConfig {
     fadeConfig: _defaultFadeConfig,
   );
 
+  /// Returns a copy with the given fields replaced.
+  ///
+  /// Passing null for [fadeConfig] turns the fade off; omitting it keeps
+  /// the current value. The other nullable fields keep their value when
+  /// given null — build a new config to drop a mask or shader.
   SpoilerConfig copyWith({
     bool? isEnabled,
     bool? enableGestureReveal,

@@ -14,6 +14,7 @@ import 'package:spoiler_widget/src/utils/spoiler_text_map.dart';
 class SpoilerSemantics extends SingleChildRenderObjectWidget {
   const SpoilerSemantics({
     super.key,
+    this.active = true,
     required this.hidden,
     required this.hiddenRanges,
     required this.label,
@@ -23,6 +24,12 @@ class SpoilerSemantics extends SingleChildRenderObjectWidget {
     this.focusable = false,
     super.child,
   });
+
+  /// Whether this widget shapes the semantics at all. When false it adds
+  /// nothing — no node of its own, the content read as is — so a config
+  /// that reads hidden content aloud keeps the widget in the tree (and
+  /// the content below it mounted) instead of removing it.
+  final bool active;
 
   /// Whether the content is hidden from screen readers now.
   final bool hidden;
@@ -52,6 +59,7 @@ class SpoilerSemantics extends SingleChildRenderObjectWidget {
   @override
   RenderSpoilerSemantics createRenderObject(BuildContext context) =>
       RenderSpoilerSemantics(
+        active: active,
         hidden: hidden,
         hiddenRanges: hiddenRanges,
         label: label,
@@ -68,6 +76,7 @@ class SpoilerSemantics extends SingleChildRenderObjectWidget {
     RenderSpoilerSemantics renderObject,
   ) {
     renderObject
+      ..active = active
       ..hidden = hidden
       ..hiddenRanges = hiddenRanges
       ..label = label
@@ -81,6 +90,7 @@ class SpoilerSemantics extends SingleChildRenderObjectWidget {
 
 class RenderSpoilerSemantics extends RenderProxyBox {
   RenderSpoilerSemantics({
+    bool active = true,
     required bool hidden,
     required List<TextRange>? hiddenRanges,
     required String label,
@@ -89,7 +99,8 @@ class RenderSpoilerSemantics extends RenderProxyBox {
     required VoidCallback? onReveal,
     required bool focusable,
     required TextDirection textDirection,
-  }) : _hidden = hidden,
+  }) : _active = active,
+       _hidden = hidden,
        _focusable = focusable,
        _hiddenRanges = hiddenRanges,
        _label = label,
@@ -97,6 +108,13 @@ class RenderSpoilerSemantics extends RenderProxyBox {
        _hint = hint,
        _onReveal = onReveal,
        _textDirection = textDirection;
+
+  bool _active;
+  set active(bool value) {
+    if (value == _active) return;
+    _active = value;
+    markNeedsSemanticsUpdate();
+  }
 
   bool _hidden;
   set hidden(bool value) {
@@ -200,6 +218,7 @@ class RenderSpoilerSemantics extends RenderProxyBox {
   @override
   void describeSemanticsConfiguration(SemanticsConfiguration config) {
     super.describeSemanticsConfiguration(config);
+    if (!_active) return;
     // A node of its own either way, so a reveal changes what it holds
     // rather than removing it.
     config.isSemanticBoundary = true;
@@ -225,7 +244,7 @@ class RenderSpoilerSemantics extends RenderProxyBox {
 
   @override
   void visitChildrenForSemantics(RenderObjectVisitor visitor) {
-    if (_hidden) return;
+    if (_active && _hidden) return;
     super.visitChildrenForSemantics(visitor);
   }
 }

@@ -47,6 +47,20 @@ void main() {
       expect(config.fadeConfig, isNull);
     });
 
+    test('filling one group keeps the shader and mask a config sets', () {
+      final shader = ShaderConfig.sequins();
+      final mask = SpoilerMask(
+        maskPath: Path()..addRect(const Rect.fromLTWH(0, 0, 10, 10)),
+        maskOperation: PathOperation.intersect,
+      );
+      final config = const SpoilerThemeData(
+        behavior: reduce,
+      ).apply(TextSpoilerConfig(shaderConfig: shader, maskConfig: mask));
+      expect(config.behavior, reduce);
+      expect(config.shaderConfig, shader);
+      expect(config.maskConfig, same(mask));
+    });
+
     test('ShaderConfig.none keeps particles under a themed shader', () {
       final themed = SpoilerThemeData(shaderConfig: ShaderConfig.sequins());
       expect(

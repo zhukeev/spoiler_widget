@@ -77,6 +77,10 @@ class WidgetSpoilerConfig extends SpoilerConfig {
     imageFilter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
   );
 
+  /// Returns a copy with the given fields replaced.
+  ///
+  /// As with [SpoilerConfig.copyWith], only [fadeConfig] can be cleared
+  /// by passing null.
   @override
   WidgetSpoilerConfig copyWith({
     bool? isEnabled,

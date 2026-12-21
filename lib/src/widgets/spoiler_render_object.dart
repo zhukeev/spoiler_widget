@@ -225,7 +225,10 @@ class RenderSpoiler extends RenderProxyBox {
     });
   }
 
-  void _checkVisibility() {
+  /// [duringPaint]: called from [paint], which must not dirty the tree —
+  /// the change is then reported after the frame (that frame paints the
+  /// spoiler anyway).
+  void _checkVisibility({bool duringPaint = false}) {
     if (!hasSize) return;
     _syncAncestorViewports();
     var visible = true;
@@ -243,8 +246,20 @@ class RenderSpoiler extends RenderProxyBox {
     }
     if (visible == _visibleInViewports) return;
     _visibleInViewports = visible;
+    if (duringPaint) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        // A later flip superseded this one.
+        if (!attached || _visibleInViewports != visible) return;
+        _reportVisibility(visible);
+      });
+      return;
+    }
+    _reportVisibility(visible);
+  }
+
+  void _reportVisibility(bool visible) {
     onVisibilityChanged?.call(visible);
-    if (visible) markNeedsPaint();
+    if (visible) _repaint();
   }
 
   ValueChanged<Color?>? _onTextColor;
@@ -253,7 +268,7 @@ class RenderSpoiler extends RenderProxyBox {
       // Newly interested: report on the next collection.
       _rectsDirty = true;
       _reportedTextColor = _unreportedColor;
-      markNeedsPaint();
+      _repaint();
     }
     _onTextColor = value;
   }
@@ -265,7 +280,7 @@ class RenderSpoiler extends RenderProxyBox {
   set onPaint(PaintCallback? value) {
     if (_onPaint != value) {
       _onPaint = value;
-      markNeedsPaint();
+      _repaint();
     }
   }
 
@@ -273,7 +288,7 @@ class RenderSpoiler extends RenderProxyBox {
   set onAfterPaint(PaintCallback? value) {
     if (_onAfterPaint != value) {
       _onAfterPaint = value;
-      markNeedsPaint();
+      _repaint();
     }
   }
 
@@ -281,7 +296,7 @@ class RenderSpoiler extends RenderProxyBox {
   set onClipPath(Path Function(Size size)? value) {
     if (_onClipPath != value) {
       _onClipPath = value;
-      markNeedsPaint();
+      _repaint();
     }
   }
 
@@ -289,7 +304,7 @@ class RenderSpoiler extends RenderProxyBox {
   set onParticleClipPath(Path? Function(Size size)? value) {
     if (_onParticleClipPath != value) {
       _onParticleClipPath = value;
-      markNeedsPaint();
+      _repaint();
     }
   }
 
@@ -297,7 +312,7 @@ class RenderSpoiler extends RenderProxyBox {
   set onInit(ValueChanged<List<Rect>>? value) {
     if (_onInit != value) {
       _onInit = value;
-      markNeedsPaint();
+      _repaint();
     }
   }
 
@@ -305,7 +320,7 @@ class RenderSpoiler extends RenderProxyBox {
   set imageFilter(ui.ImageFilter? value) {
     if (_imageFilter != value) {
       _imageFilter = value;
-      markNeedsPaint();
+      _repaint();
     }
   }
 
@@ -315,7 +330,7 @@ class RenderSpoiler extends RenderProxyBox {
     if (!listEquals(_textRanges, value)) {
       _textRanges = value;
       _rectsDirty = true;
-      markNeedsPaint();
+      _repaint();
     }
   }
 
@@ -326,7 +341,7 @@ class RenderSpoiler extends RenderProxyBox {
     if (!listEquals(_editableMasks, value)) {
       _editableMasks = value;
       _rectsDirty = true;
-      markNeedsPaint();
+      _repaint();
     }
   }
 
@@ -334,7 +349,7 @@ class RenderSpoiler extends RenderProxyBox {
   set enableOverlay(bool value) {
     if (_enableOverlay != value) {
       _enableOverlay = value;
-      markNeedsPaint();
+      _repaint();
     }
   }
 
@@ -344,7 +359,7 @@ class RenderSpoiler extends RenderProxyBox {
     if (_coverLineRuns != value) {
       _coverLineRuns = value;
       _rectsDirty = true;
-      markNeedsPaint();
+      _repaint();
     }
   }
 
@@ -359,9 +374,9 @@ class RenderSpoiler extends RenderProxyBox {
   void _syncRepaintListener() {
     final target = attached ? _repaintListenable : null;
     if (identical(target, _repaintListeningTo)) return;
-    _repaintListeningTo?.removeListener(markNeedsPaint);
+    _repaintListeningTo?.removeListener(_repaint);
     _repaintListeningTo = target;
-    _repaintListeningTo?.addListener(markNeedsPaint);
+    _repaintListeningTo?.addListener(_repaint);
   }
 
   @override
@@ -383,23 +398,120 @@ class RenderSpoiler extends RenderProxyBox {
   List<SpoilerRangeSet>? _lastEditableMasks;
   List<Rect> _cachedSelectionRects = const [];
 
-  // Cached render-subtree scan. The child subtree is only re-walked after
-  // layout invalidates it — previously every paint traversed it twice.
+  // Cached render-subtree scan. The child subtree is re-walked only when
+  // something below may have changed — previously every paint traversed
+  // it twice.
   SpoilerTextMap _cachedMap = SpoilerTextMap.empty();
   bool _subtreeScanValid = false;
 
+  /// What each cached source looked like when the scan ran — its span
+  /// and size. A descendant that is its own relayout boundary (a
+  /// `RenderParagraph` under tight constraints) lays out again without
+  /// our [performLayout] running, so the scan is checked against these
+  /// on every paint: O(1) per source, no text flattening.
+  List<(Object?, Size?)> _scanSnapshot = const [];
+
+  /// Set when a descendant asked for a repaint, as opposed to the
+  /// particle ticks, scroll listeners and setters of this render object.
+  /// A descendant repaint is the one signal that the subtree's text
+  /// render objects may have been added, removed or replaced below a
+  /// relayout boundary — checked by a light walk, not a full rescan.
+  bool _descendantRepainted = true;
+  bool _ownRepaint = false;
+
+  @override
+  void markNeedsPaint() {
+    if (!_ownRepaint) _descendantRepainted = true;
+    super.markNeedsPaint();
+  }
+
+  /// [markNeedsPaint] for this render object's own reasons — it says
+  /// nothing about the subtree.
+  void _repaint() {
+    _ownRepaint = true;
+    try {
+      markNeedsPaint();
+    } finally {
+      _ownRepaint = false;
+    }
+  }
+
+  static (Object?, Size?) _snapshotOf(TextLayoutClient source) {
+    final renderObject = source.renderObject;
+    final span = switch (renderObject) {
+      RenderParagraph() => renderObject.text,
+      RenderEditable() => renderObject.text,
+      _ => null,
+    };
+    final size = renderObject is RenderBox && renderObject.hasSize
+        ? renderObject.size
+        : null;
+    return (span, size);
+  }
+
+  /// Whether every cached source is still attached, with the span and
+  /// size the scan saw.
+  bool _cachedSourcesUnchanged() {
+    final sources = _cachedMap.sources;
+    if (sources.length != _scanSnapshot.length) return false;
+    for (var i = 0; i < sources.length; i++) {
+      final renderObject = sources[i].$1.renderObject;
+      if (renderObject == null || !renderObject.attached) return false;
+      final (span, size) = _scanSnapshot[i];
+      final (nextSpan, nextSize) = _snapshotOf(sources[i].$1);
+      if (!identical(span, nextSpan) || size != nextSize) return false;
+    }
+    return true;
+  }
+
+  /// Whether the subtree still holds exactly the cached text render
+  /// objects, in the same order — the walk the scan does, minus building
+  /// sources and flattening their text.
+  bool _cachedSourcesStillInTree() {
+    final sources = _cachedMap.sources;
+    final root = child;
+    if (root == null) return sources.isEmpty;
+    var index = 0;
+    var same = true;
+    void visit(RenderObject node) {
+      if (!same) return;
+      if (node is RenderEditable || node is RenderParagraph) {
+        if (index >= sources.length ||
+            !identical(sources[index].$1.renderObject, node)) {
+          same = false;
+          return;
+        }
+        index++;
+      }
+      node.visitChildren(visit);
+    }
+
+    visit(root);
+    return same && index == sources.length;
+  }
+
   void _ensureSubtreeScan() {
+    if (_subtreeScanValid &&
+        (!_cachedSourcesUnchanged() ||
+            (_descendantRepainted && !_cachedSourcesStillInTree()))) {
+      _subtreeScanValid = false;
+      _rectsDirty = true;
+    }
+    _descendantRepainted = false;
     if (_subtreeScanValid) return;
     final childRo = child;
     _cachedMap = childRo != null
         ? SpoilerTextMap.fromSubtree(childRo)
         : SpoilerTextMap.empty();
+    _scanSnapshot = [
+      for (final (source, _) in _cachedMap.sources) _snapshotOf(source),
+    ];
     _subtreeScanValid = true;
   }
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    _checkVisibility();
+    _checkVisibility(duringPaint: true);
     _ensureSubtreeScan();
     final map = _cachedMap;
     final visitedOffsets = map.viewportOffsets;
@@ -620,12 +732,12 @@ class RenderSpoiler extends RenderProxyBox {
   /// detects the moved fragments and recollects rects.
   void _onScrollOffsetChanged() {
     _rectsDirty = true;
-    markNeedsPaint();
+    _repaint();
   }
 
   @override
   void detach() {
-    _repaintListeningTo?.removeListener(markNeedsPaint);
+    _repaintListeningTo?.removeListener(_repaint);
     _repaintListeningTo = null;
     for (final offset in _listenedOffsets) {
       offset.removeListener(_onScrollOffsetChanged);

@@ -64,7 +64,11 @@ void main() {
     color += col.zyx * (1.0 - smoothstep(rad * 0.15, rad, dis));
   }
 
-  color *= sqrt(1.5 - 0.5 * length(uv));
+  // Vignette on aspect-free -1..1 coords: uv.x spans ±aspect, so on a
+  // wide box length(uv) passes 3 and the root of a negative is NaN. Same
+  // falloff as before on a square box; floored at 0 for safety.
+  vec2 vuv = -1.0 + 2.0 * localFragCoord / res;
+  color *= sqrt(max(1.5 - 0.5 * length(vuv), 0.0));
 
   // Keep extra uniforms live without altering visuals.
   float keepAlive = uResolution.x + uResolution.y +

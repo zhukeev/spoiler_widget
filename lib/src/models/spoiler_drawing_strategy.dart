@@ -231,18 +231,17 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
   /// only in non-`nosprite` dust shaders. Matched by filename so a
   /// user-supplied modified copy keeps working; a loose endsWith would
   /// also match names like my_particles.frag and inject an unwanted
-  /// sampler.
+  /// sampler. A config can say so itself — see
+  /// [ShaderConfig.bindsSpriteSampler], which falls back to this.
   static bool isSpriteShaderPath(String? path) =>
       path != null && path.split('/').last == 'particles.frag';
 
-  /// Either bundled dust variant — both declare the trailing
-  /// `uAttractor`/`uRipple` blocks that [_paramsForShader] patches per
-  /// frame.
-  static bool _isDustShaderFamily(String? path) {
-    if (path == null) return false;
-    final name = path.split('/').last;
-    return name == 'particles.frag' || name == 'particles_nosprite.frag';
-  }
+  /// The dust shader family — both bundled variants and any shader fed by
+  /// the particle uniform builder ([ShaderConfig.usesParticleUniforms]).
+  /// They declare the trailing `uAttractor`/`uRipple` blocks that
+  /// [_paramsForShader] patches per frame.
+  static bool _isDustShaderFamily(ShaderConfig? config) =>
+      config?.usesParticleUniforms ?? false;
 
   /// The bundled sequin shader — it declares the trailing `uRipple`
   /// block (no attractor) that [_paramsForShader] patches per frame.
@@ -317,33 +316,34 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
     _shaderTime += dt;
   }
 
-  /// Patches the dust attractor/ripple uniforms (`uAttractor`/`uRipple`
-  /// — the last eight floats `_dustUniforms` emits as placeholders) with
-  /// the live [SpoilerContext] state. Only applied for the bundled dust
-  /// shader family and the sequin shader (ripples only) — other shaders
-  /// must not receive rewritten floats.
+  /// Patches the dust attractor/ripple uniforms (`uAttractor`, then the
+  /// ripple config and `uRipple0..2` — the last 19 floats
+  /// `ShaderConfig._particleUniforms` emits, the attractor's 4 and the
+  /// ripple slots' 12 being placeholders) with the live [SpoilerContext]
+  /// state. Only applied for the dust shader family and the sequin shader
+  /// (ripples only) — other shaders must not receive rewritten floats.
   static List<double> _paramsForShader(
     List<double> params,
     SpoilerConfig config,
     SpoilerContext context,
   ) {
-    final shaderPath = config.shaderConfig?.customShaderPath;
-    if (_isSequinShader(shaderPath)) {
+    final shaderConfig = config.shaderConfig;
+    if (_isSequinShader(shaderConfig?.customShaderPath)) {
       if (params.length < _sequinFloatCount) return params;
       final patched = List<double>.of(params);
       _patchRipples(patched, context.ripples);
       return patched;
     }
-    if (!_isDustShaderFamily(shaderPath) || params.length < 40) {
+    if (!_isDustShaderFamily(shaderConfig) || params.length < 40) {
       return params;
     }
     final patched = List<double>.of(params);
-    // Coverage correction: emission is uniform across the bounds rect,
-    // but CPU backends spawn inside the actual spoiler paths. For text,
-    // glyph rects cover only a fraction of the bounds — scale density by
-    // the inverse coverage so the glyph band matches the CPU backends
-    // instead of diluting into whitespace. uDensity sits at float index
-    // 11 (after uResolution/uTime/uRect/uSeed/uColor).
+    // Coverage correction: uDensity is divided by the share of the bounds
+    // the spoiler rects cover. The shader's emission constants
+    // (kEmitterBoost in particles.frag) were tuned with this in place:
+    // without it GPU dust over text is about 3x fainter than the CPU
+    // backends (measured on release web builds). uDensity sits at float
+    // index 11 (after uResolution/uTime/uRect/uSeed/uColor).
     final boundsArea =
         context.spoilerBounds.width * context.spoilerBounds.height;
     if (boundsArea > 0 && context.spoilerRects.isNotEmpty) {
@@ -420,19 +420,22 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
     final config = context.config;
     final shaderConfig = config.shaderConfig;
     // An explicit usesSpriteSampler wins; otherwise infer from the filename.
-    final bool isParticleShader =
-        shaderConfig?.usesSpriteSampler ??
-        isSpriteShaderPath(shaderConfig?.customShaderPath);
-    final CircleImage? sprite = isParticleShader ? _ensureSprite(config) : null;
+    final bool bindsSprite = shaderConfig?.bindsSpriteSampler ?? false;
+    final CircleImage? sprite = bindsSprite ? _ensureSprite(config) : null;
     // 1.0.25 contract: the shader's fade radius is the hidden-circle
     // sweep — the same radius driving the child clip.
     final effectiveFadeRadius = context.fadeRadius;
 
-    final Rect logicalBounds = spoilerBounds;
+    // The bundled dust shaders keep their specks [FadeConfig.padding]
+    // inside each box, like the CPU backends; covers fill the whole box.
+    final double padding = _isDustShaderFamily(shaderConfig)
+        ? (config.fadeConfig?.padding ?? 0.0)
+        : 0.0;
+    final Rect logicalBounds = particleSpawnRect(spoilerBounds, padding);
 
     if (spoilerRects.isEmpty) {
       canvas.save();
-      canvas.clipRect(spoilerBounds);
+      canvas.clipRect(logicalBounds);
 
       final params = _paramsForShader(
         config.shaderConfig?.onGetShaderUniforms?.call(
@@ -451,9 +454,7 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
 
       _renderer.render(
         canvas,
-        spoilerBounds,
-        _shaderTime,
-        seed: 0.0,
+        logicalBounds,
         params: params,
         images: sprite == null ? null : [sprite.image],
       );
@@ -468,7 +469,8 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
     final drawRects = isSequins ? _lineRunsFor(spoilerRects) : spoilerRects;
 
     int i = 0;
-    for (final rect in drawRects) {
+    for (final box in drawRects) {
+      final rect = particleSpawnRect(box, padding);
       final seed = isSequins
           ? _sequinSeed(i, drawRects.first)
           : i * 123.45 + rect.left + rect.top;
@@ -494,8 +496,6 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
       _renderer.render(
         canvas,
         rect,
-        _shaderTime,
-        seed: seed,
         params: params,
         images: sprite == null ? null : [sprite.image],
         // Each rect carries its own uRect/uSeed — see the renderer's
@@ -544,6 +544,20 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
 /// Hermite smoothstep — 0 below [edge0], 1 above [edge1], smooth between.
 /// Lifted out of [ParticleSpoilerDrawer.buildParticleVisual] so a closure
 /// isn't allocated per particle per draw.
+/// The rect the specks of a box live in: [bounds] inset by [padding]
+/// ([FadeConfig.padding]) on every side.
+///
+/// The inset never collapses the rect: on a box too small for it, at
+/// least a 1 px band through the middle is kept, so a short word still
+/// gets its specks.
+@visibleForTesting
+Rect particleSpawnRect(Rect bounds, double padding) {
+  if (padding <= 0) return bounds;
+  final room = (min(bounds.width, bounds.height) - 1.0) / 2.0;
+  final inset = min(padding, max(0.0, room));
+  return bounds.deflate(inset);
+}
+
 double _smoothstep(double edge0, double edge1, double x) {
   final t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
   return t * t * (3.0 - 2.0 * t);
@@ -628,6 +642,19 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
   double _rippleWidth = 20.0;
   double _rippleStrength = 1.0;
 
+  /// [FadeConfig.padding]: how far the specks keep from the edges of
+  /// each box they fill.
+  double _padding = 0.0;
+
+  /// Where each path's specks live — its bounds inset by [_padding]
+  /// (see [particleSpawnRect]).
+  final Map<Path, Rect> _spawnRectCache = {};
+
+  Rect _spawnRectFor(Path path) => _spawnRectCache.putIfAbsent(
+    path,
+    () => particleSpawnRect(path.getBounds(), _padding),
+  );
+
   @override
   bool get hasContent => _particles.isNotEmpty;
 
@@ -646,7 +673,9 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
     _particles.clear();
     _pointPools.clear();
     _inflatedBoundsCache.clear();
+    _spawnRectCache.clear();
     _pointPoolCursors.clear();
+    _padding = config.fadeConfig?.padding ?? 0.0;
     final particleConfig = config.particleConfig;
     _maxParticleSize = particleConfig.maxParticleSize;
     _particleColor = particleConfig.color;
@@ -660,7 +689,7 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
     _particleConfig = particleConfig;
 
     for (final path in paths) {
-      final rect = path.getBounds();
+      final rect = _spawnRectFor(path);
       final screenArea = rect.width * rect.height;
       // dust emits a fixed rate per unit area rather than a coverage
       // fraction — count scales with masked area directly.
@@ -712,6 +741,24 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
     _rippleSpeed = other._rippleSpeed;
     _rippleWidth = other._rippleWidth;
     _rippleStrength = other._rippleStrength;
+    _padding = other._padding;
+    _shapePreset = other._shapePreset;
+    _particleConfig = other._particleConfig;
+    // The particles keep their source paths, so the per-path pools and
+    // their cursors stay valid — respawns continue the scaled, shuffled
+    // pools instead of rebuilding default-size ones (which clump).
+    _pointPools
+      ..clear()
+      ..addAll(other._pointPools);
+    _pointPoolCursors
+      ..clear()
+      ..addAll(other._pointPoolCursors);
+    _spawnRectCache
+      ..clear()
+      ..addAll(other._spawnRectCache);
+    _inflatedBoundsCache
+      ..clear()
+      ..addAll(other._inflatedBoundsCache);
     onParticlesInitialized();
   }
 
@@ -730,19 +777,27 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
       // the spoiler region and render across the screen on pipelines with
       // no particle clip (overlay). Emitter semantics self-heal: a speck
       // leaving its region dies and respawns inside it. The margin keeps
-      // edge-grazing specks from flickering.
-      final escaped = !_boundsFor(p.path).contains(p);
-      _particles[i] = (p.life <= _dustRespawnThreshold || escaped)
-          ? _spawnParticle(p.path)
-          : p.moveBallistic(
-              dtSeconds: dt,
-              lifetimeSeconds: _lifetime,
-              attractor: attractor,
-              ripples: ripples,
-              rippleSpeed: _rippleSpeed,
-              rippleWidth: _rippleWidth,
-              rippleStrength: _rippleStrength,
-            );
+      // edge-grazing specks from flickering. With a padding the region is
+      // the inset spawn rect itself: a speck drifting into the margin
+      // respawns inside, so the margin stays clear.
+      // The check runs on the moved speck, so none is drawn outside its
+      // region even for the one frame it left on.
+      if (p.life <= _dustRespawnThreshold) {
+        _particles[i] = _spawnParticle(p.path);
+        continue;
+      }
+      final moved = p.moveBallistic(
+        dtSeconds: dt,
+        lifetimeSeconds: _lifetime,
+        attractor: attractor,
+        ripples: ripples,
+        rippleSpeed: _rippleSpeed,
+        rippleWidth: _rippleWidth,
+        rippleStrength: _rippleStrength,
+      );
+      _particles[i] = _boundsFor(p.path).contains(moved)
+          ? moved
+          : _spawnParticle(p.path);
     }
   }
 
@@ -751,7 +806,7 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
   Rect _boundsFor(Path path) {
     return _inflatedBoundsCache.putIfAbsent(
       path,
-      () => path.getBounds().inflate(24),
+      () => _padding > 0 ? _spawnRectFor(path) : path.getBounds().inflate(24),
     );
   }
 
@@ -763,7 +818,7 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
   }
 
   List<Offset> _buildPointPool(Path path, int targetSize) {
-    final bounds = path.getBounds();
+    final bounds = _spawnRectFor(path);
     final points = <Offset>[];
     // Jittered grid: exactly one sample per cell at a random position
     // inside the cell. Pure random (Poisson) placement clusters — some
@@ -802,8 +857,9 @@ abstract class ParticleSpoilerDrawer implements SpoilerDrawer {
   }
 
   /// Spawns a particle at a pre-validated point from [path]'s pool.
-  /// Initial life starts at 0.2+ — below that the particle would respawn
-  /// again on its very first tick (wasted allocation).
+  /// Initial life starts at 0.05+ — above [_dustRespawnThreshold], so a
+  /// fresh particle never respawns again on its very first tick (wasted
+  /// allocation).
   Particle _spawnParticle(Path path) {
     final pool = _pointPoolFor(path);
     // Consume shuffled pool positions in order — spawning with replacement

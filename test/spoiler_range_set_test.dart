@@ -67,7 +67,8 @@ void main() {
     test('coversAll reports everything', () {
       const mask = SpoilerRangeSet.all();
       expect(mask.isNotEmpty, isTrue);
-      expect(mask.containsOffset(999), isFalse); // no single range to report
+      expect(mask.containsOffset(999), isTrue);
+      expect(mask.rangeAtOffset(999), isNull); // no single range to report
       expect(mask.intersects(const TextRange(start: 2, end: 4)), isTrue);
       expect(mask.add(const TextRange(start: 0, end: 3)), same(mask));
       expect(mask.remove(const TextRange(start: 0, end: 3)), same(mask));
@@ -330,6 +331,63 @@ void main() {
       expect(c1.text, 'ab');
       expect(c2.children, hasLength(2)); // 'c' + 'def'
       expect(c3.children, hasLength(2)); // 'gh' + 'ij'
+    });
+  });
+
+  group('SpoilerRangeSet regressions', () {
+    test('all() contains every offset and intersects collapsed ranges', () {
+      const all = SpoilerRangeSet.all();
+      expect(all.containsOffset(0), isTrue);
+      expect(all.containsOffset(3), isTrue);
+      expect(all.intersects(const TextRange.collapsed(3)), isTrue);
+      expect(all.intersects(const TextRange(start: 1, end: 4)), isTrue);
+      expect(all.rangeAtOffset(3), isNull);
+    });
+
+    test('adjustForEdit merges ranges a deletion makes touch', () {
+      final m = SpoilerRangeSet(const [
+        TextRange(start: 0, end: 2),
+        TextRange(start: 3, end: 5),
+      ]);
+      final a = m.adjustForEdit(
+        const TextEditingValue(text: 'abcdef'),
+        const TextEditingValue(text: 'abdef'),
+      );
+      expect(a.ranges, const [TextRange(start: 0, end: 4)]);
+      expect(a, SpoilerRangeSet(const [TextRange(start: 0, end: 4)]));
+    });
+
+    test('adjustForDelta merges ranges a deletion makes touch', () {
+      final m = SpoilerRangeSet(const [
+        TextRange(start: 0, end: 2),
+        TextRange(start: 3, end: 5),
+      ]);
+      final a = m.adjustForDelta(
+        const TextEditingDeltaDeletion(
+          oldText: 'abcdef',
+          deletedRange: TextRange(start: 2, end: 3),
+          selection: TextSelection.collapsed(offset: 2),
+          composing: TextRange.empty,
+        ),
+      );
+      expect(a, SpoilerRangeSet(const [TextRange(start: 0, end: 4)]));
+    });
+
+    test('remove with a collapsed range is a no-op', () {
+      final m = SpoilerRangeSet(const [TextRange(start: 0, end: 5)]);
+      final r = m.remove(const TextRange.collapsed(2));
+      expect(identical(r, m), isTrue);
+      expect(r.ranges, const [TextRange(start: 0, end: 5)]);
+    });
+
+    test('remove result equals its normalized form', () {
+      final m = SpoilerRangeSet(const [TextRange(start: 0, end: 10)]);
+      final r = m.remove(const TextRange(start: 3, end: 5));
+      expect(r, SpoilerRangeSet(r.ranges));
+      expect(r.ranges, const [
+        TextRange(start: 0, end: 3),
+        TextRange(start: 5, end: 10),
+      ]);
     });
   });
 }

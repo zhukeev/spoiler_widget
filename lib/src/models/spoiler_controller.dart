@@ -81,8 +81,17 @@ class SpoilerController extends ChangeNotifier {
   /// The bounding area where particles are rendered.
   Rect _spoilerBounds = Rect.zero;
 
-  /// A Path describing the spoiler region (may be multiple rectangles).
+  /// A Path describing the spoiler region (may be multiple rectangles) —
+  /// [_sourcePath] with [SpoilerConfig.maskConfig] applied.
   final Path _spoilerPath = Path();
+
+  /// The region as last handed in, before [SpoilerConfig.maskConfig] —
+  /// kept so a config-only update can re-apply a changed mask to the raw
+  /// geometry (one single-level combine, never on [_spoilerPath]).
+  final Path _sourcePath = Path();
+
+  /// The mask [_spoilerPath] was last built with.
+  SpoilerMask? _appliedMask;
 
   /// Explicit list of rectangles for per-rect shader rendering.
   List<Rect> _spoilerRects = [];
@@ -169,9 +178,9 @@ class SpoilerController extends ChangeNotifier {
   /// The bounding rectangle for the spoiler region.
   Rect get spoilerBounds => _spoilerBounds;
 
-  /// Base fade sweep duration — [FadeConfig.duration] wins; the dust
-  /// preset defaults to ~550ms (The spot animation), everything
-  /// else keeps the historical 300ms.
+  /// Base fade sweep duration — [FadeConfig.duration] wins, otherwise
+  /// 550 ms (the reference's spot animation). Tap reveals scale the
+  /// default down by tap position, see [_dustRevealDuration].
   Duration get _baseFadeDuration =>
       _config.fadeConfig?.duration ?? const Duration(milliseconds: 550);
 
@@ -333,7 +342,7 @@ class SpoilerController extends ChangeNotifier {
     if (color == _matchedTextColor) return;
     _matchedTextColor = color;
     if (_hasInitialized) {
-      _initializeGeometry(_spoilerPath, _rawConfig, wasEnabled: _isEnabled);
+      _initializeGeometry(_sourcePath, _rawConfig, wasEnabled: _isEnabled);
     }
   }
 
@@ -764,6 +773,10 @@ class SpoilerController extends ChangeNotifier {
     return _cachedChildClipPath = Path()..addPath(_spoilerPath, Offset.zero);
   }
 
+  /// How far past its box the child may paint while covered — see
+  /// [createSplashPathMaskClipper].
+  static const double _paintOverflowAllowance = 4096;
+
   Path createSplashPathMaskClipper(Size size) {
     // Uninitialized or disabled: no child clip — the spoiler region
     // doesn't hide anything when the effect is off (revealed).
@@ -787,9 +800,13 @@ class SpoilerController extends ChangeNotifier {
         (_fade.radius <= 0.01 && !_fade.isTransitioning);
     final hidden = _hiddenRegion(covered: covered);
     _cachedHiddenRegion = hidden;
+    // The outer rect reaches well past the box: a child may paint outside
+    // its own layout box (an outlined TextField's floating label sits half
+    // above it, shadows spill), and a clip at the box edge cut that off
+    // while the spoiler was on. Still one single-level difference.
     final surround = _combine(
       PathOperation.difference,
-      Path()..addRect(Offset.zero & size),
+      Path()..addRect((Offset.zero & size).inflate(_paintOverflowAllowance)),
       hidden,
     );
     // A hidden region that covers the whole box (a text exactly the size
@@ -874,7 +891,7 @@ class SpoilerController extends ChangeNotifier {
     if (config.isEnabled != _config.isEnabled) {
       _isEnabled = config.isEnabled;
     }
-    _initializeGeometry(_spoilerPath, config, wasEnabled: wasEnabled);
+    _initializeGeometry(_sourcePath, config, wasEnabled: wasEnabled);
   }
 
   /// The geometry/particle/backend half of initialization — shared by
@@ -903,21 +920,32 @@ class SpoilerController extends ChangeNotifier {
       _spoilerRects = rects ?? [];
     }
 
-    if (_spoilerPath != path && !keepRegionDuringFadeOut) {
+    // Config-only updates hand in [_sourcePath] itself; a new source or a
+    // changed mask rebuilds the region from the raw geometry.
+    final newSource = !identical(path, _sourcePath);
+    if (!keepRegionDuringFadeOut &&
+        (newSource || config.maskConfig != _appliedMask)) {
+      if (newSource) {
+        _sourcePath
+          ..reset()
+          ..fillType = path.fillType
+          ..addPath(path, Offset.zero);
+      }
+      final mask = _appliedMask = config.maskConfig;
       _spoilerPath.reset();
-      if (config.maskConfig != null) {
+      if (mask != null) {
         final newPath = _combine(
-          config.maskConfig!.maskOperation,
-          path,
-          config.maskConfig!.maskPath.shift(config.maskConfig!.offset),
+          mask.maskOperation,
+          _sourcePath,
+          mask.maskPath.shift(mask.offset),
         );
         _spoilerPath
           ..fillType = newPath.fillType
           ..addPath(newPath, Offset.zero);
       } else {
         _spoilerPath
-          ..fillType = path.fillType
-          ..addPath(path, Offset.zero);
+          ..fillType = _sourcePath.fillType
+          ..addPath(_sourcePath, Offset.zero);
       }
       final nextBounds = _spoilerPath.getBounds();
       // The scratch grid is laid over the bounds — a resize voids it.
@@ -994,7 +1022,6 @@ class SpoilerController extends ChangeNotifier {
   /// enabled state is owned by runtime calls, not [SpoilerConfig.isEnabled].
   bool _hasRuntimeToggle = false;
 
-  /// True while the fade animation is running backwards (revealing).
   /// A point inside the spoiler mask (the first masked region's center),
   /// or null when nothing is masked — a reliable hit target for a11y
   /// reveal actions that call [toggle] without a real pointer position.
@@ -1002,6 +1029,7 @@ class SpoilerController extends ChangeNotifier {
   Offset? get revealAnchor =>
       _spoilerRects.isEmpty ? null : _spoilerRects.first.center;
 
+  /// True while the fade animation is running backwards (revealing).
   bool get isRevealing => _fade.isRevealing;
 
   /// True while the mask is mid-transition — a fade is animating or a
@@ -1085,7 +1113,7 @@ class SpoilerController extends ChangeNotifier {
   bool toggle(Offset fadeOffset) {
     // Mid-fade taps are allowed: reversing direction continues the circle
     // from the current radius in both directions (forward↔reverse), so the
-    // toggle stays responsive through the ~300ms transition.
+    // toggle stays responsive through the ~550ms transition.
     if (!_spoilerPath.contains(fadeOffset)) {
       return false;
     }
@@ -1323,6 +1351,12 @@ class SpoilerController extends ChangeNotifier {
     _lastParticleValue = 0.0;
     _frozen = false;
     _idleSeconds = 0.0;
+    // Drop in-flight and scheduled ripples: a frozen ring would resume
+    // from a stale tap point on the next enable and count against
+    // maxConcurrentRipples. The ambient countdown re-randomizes.
+    _ripples.clear();
+    _pendingRippleSpawns.clear();
+    _nextAmbientRippleIn = -1.0;
     _clearScratch();
     notifyListeners();
     _syncPhase();

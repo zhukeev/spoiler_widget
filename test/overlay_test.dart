@@ -91,12 +91,18 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('overlay-child')));
     await tester.pump();
     expect(states, isEmpty);
+    // The detector stays in the tree (so toggling the flag doesn't
+    // remount the child) but recognizes nothing.
     expect(
-      find.descendant(
-        of: find.byType(SpoilerOverlay),
-        matching: find.byType(GestureDetector),
-      ),
-      findsNothing,
+      tester
+          .widget<GestureDetector>(
+            find.descendant(
+              of: find.byType(SpoilerOverlay),
+              matching: find.byType(GestureDetector),
+            ),
+          )
+          .onTapDown,
+      isNull,
     );
   });
 

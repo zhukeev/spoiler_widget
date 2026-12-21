@@ -353,6 +353,91 @@ void main() {
     });
   });
 
+  _testWidgets('coming into view during a repaint reports after the frame', (
+    tester,
+  ) async {
+    // Scrolled back in on a frame where it repaints anyway: paint itself
+    // sees the visibility flip and must not dirty the tree from inside
+    // paint (debug: an assertion, and the spoiler skips that frame).
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    final label = ValueNotifier('first');
+    addTearDown(label.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ListView(
+          controller: scroll,
+          cacheExtent: 2000,
+          children: [
+            SpoilerOverlay(
+              config: WidgetSpoilerConfig.defaultConfig().copyWith(
+                behavior: const SpoilerBehavior(pauseWhenOffscreen: true),
+              ),
+              child: SizedBox(
+                height: 100,
+                child: ValueListenableBuilder<String>(
+                  valueListenable: label,
+                  builder: (context, value, _) => Text(value),
+                ),
+              ),
+            ),
+            const SizedBox(height: 2000),
+          ],
+        ),
+      ),
+    );
+    final state = tester.state(find.byType(SpoilerOverlay)) as dynamic;
+    final controller = state.spoilerController as SpoilerController;
+    scroll.jumpTo(600);
+    await tester.pump();
+    await tester.pump();
+    expect(controller.isPaused, isTrue);
+
+    scroll.jumpTo(0);
+    label.value = 'second';
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    await tester.pump();
+    expect(controller.isPaused, isFalse);
+  });
+
+  _testWidgets('the last reveal frame is not painted as covered', (
+    tester,
+  ) async {
+    // The web engine runs drawFrame straight after the animation tick,
+    // with no microtask turn in between: a stop scheduled through a
+    // Future left one frame with radius 0, no transition and the spoiler
+    // still enabled — the "initially covered" state, a full-cover blink.
+    await tester.pumpWidget(
+      Center(
+        child: SizedBox(
+          width: 200,
+          height: 100,
+          child: SpoilerOverlay(
+            config: WidgetSpoilerConfig.defaultConfig(),
+            child: const ColoredBox(color: Color(0xFF3366FF)),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final state = tester.state(find.byType(SpoilerOverlay)) as dynamic;
+    final controller = state.spoilerController as SpoilerController;
+    controller.disable();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // The final tick, without flushing microtasks before inspecting.
+    final binding = tester.binding;
+    binding.handleBeginFrame(
+      binding.currentSystemFrameTimeStamp + const Duration(seconds: 2),
+    );
+    expect(controller.isTransitioning, isFalse);
+    expect(controller.isEnabled, isFalse);
+    binding.handleDrawFrame();
+    await tester.pump();
+  });
+
   group('transition shapes', () {
     Future<SpoilerController> midSweep(
       WidgetTester tester,
@@ -868,11 +953,15 @@ void main() {
           ),
         );
         await tester.pump();
+        // The selection gate is the outermost AbsorbPointer; the gesture
+        // shield inside it stays in the tree too, inert for a tap.
         AbsorbPointer gate() => tester.widget<AbsorbPointer>(
-          find.descendant(
-            of: find.byType(SpoilerTextWrapper),
-            matching: find.byType(AbsorbPointer),
-          ),
+          find
+              .descendant(
+                of: find.byType(SpoilerTextWrapper),
+                matching: find.byType(AbsorbPointer),
+              )
+              .first,
         );
         expect(gate().absorbing, isTrue);
 

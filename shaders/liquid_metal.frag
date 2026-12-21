@@ -235,11 +235,14 @@ void main() {
   col = mix(col, uColor, 0.25);
 
   // Soft edge padding to avoid hard borders.
-  float pad = max(uEdgeThickness, 1.0);
+  // Soft edge over uEdgeThickness px, bounded to a quarter of the box's
+  // short side so a word-sized box keeps an opaque core.
+  float pad = clamp(uEdgeThickness, 1.0, max(0.25 * min(uRect.z, uRect.w), 1.0));
   vec2 edgeIn = smoothstep(vec2(0.0), vec2(pad), localFragCoord);
   vec2 edgeOut = smoothstep(vec2(0.0), vec2(pad), uRect.zw - localFragCoord);
   float edgeMask = min(min(edgeIn.x, edgeIn.y), min(edgeOut.x, edgeOut.y));
-  col *= edgeMask;
+  // Premultiplied output: col and alpha both carry the edge mask.
+  col = clamp(col, 0.0, 1.0) * edgeMask;
 
   // Keep extra uniforms live without affecting visuals.
   float keepAlive = uResolution.x + uResolution.y +
@@ -252,5 +255,5 @@ void main() {
     col += keepAlive;
   }
 
-  fragColor = vec4(col, 1.0);
+  fragColor = vec4(col, edgeMask);
 }

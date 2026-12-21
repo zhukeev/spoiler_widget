@@ -59,8 +59,10 @@ class RenderEditableLayoutClient implements TextLayoutClient {
 
   /// Vertical delta between the caret top at offset 0 and the first glyph
   /// box top — i.e. where the line box starts relative to tight glyph
-  /// boxes. Cached per client: instances are rebuilt on layout, so a stale
-  /// delta can't outlive the layout it was measured on.
+  /// boxes. Cached per client: `RenderSpoiler` builds new clients whenever
+  /// its scan sees the editable's span or size change — its own layout or
+  /// one the editable ran alone — so a stale delta can't outlive the
+  /// layout it was measured on.
   ///
   /// This is NOT scroll compensation — `getBoxesForSelection` and
   /// `getLocalRectForCaret` both already include `_paintOffset`, so the

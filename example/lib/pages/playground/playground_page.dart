@@ -260,7 +260,6 @@ class _PlaygroundPageState extends State<PlaygroundPage> {
       case PlaygroundContent.line:
         return Center(
           child: SpoilerTextWrapper(
-            semanticsLabel: 'Hidden text',
             config: _s.textConfig(onPhaseChanged: _onPhase),
             child: text('Tap to reveal the ending'),
           ),
@@ -268,7 +267,6 @@ class _PlaygroundPageState extends State<PlaygroundPage> {
       case PlaygroundContent.paragraph:
         final parsed = SpoilerMarkup.parse(_s.markup);
         return SpoilerTextWrapper(
-          semanticsLabel: 'Text with spoilers',
           config: _s.textConfig(
             ranges: parsed.mask.ranges,
             onPhaseChanged: _onPhase,
