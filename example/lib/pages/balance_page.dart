@@ -3,7 +3,8 @@ import 'package:spoiler_widget/spoiler_widget.dart';
 
 /// A banking home screen: balances that roll in like an odometer and
 /// hide their length, an eye button that hides them all at once, and a
-/// login code and a password that decrypt into place. Sample values.
+/// login code and a password that decrypt into place, and a savings card
+/// under fluted glass. Sample values.
 class BalancePage extends StatefulWidget {
   const BalancePage({super.key});
 
@@ -19,6 +20,8 @@ class _BalancePageState extends State<BalancePage> {
   void initState() {
     super.initState();
     _balances.addListener(_onBalances);
+    // Refraction from the first frame instead of the blur fallback.
+    FlutedGlass.precache();
   }
 
   void _onBalances() => setState(() {});
@@ -124,6 +127,22 @@ class _BalancePageState extends State<BalancePage> {
           const SizedBox(height: 20),
           _row('Savings', SpoilerValue('12 480,55', controller: _balances)),
           _row('Travel fund', SpoilerValue('930,00', controller: _balances)),
+          const SizedBox(height: 16),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(22),
+            child: SpoilerOverlay(
+              config: WidgetSpoilerConfig.flutedGlass(),
+              child: const _SavingsCard(),
+            ),
+          ),
+          const SizedBox(height: 8),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 4),
+            child: Text(
+              'Fluted glass: the card shows through as shapes. Tap to reveal.',
+              style: TextStyle(color: Colors.black54),
+            ),
+          ),
           const Divider(height: 40),
           _row(
             'Login code · hold to see',
@@ -169,4 +188,65 @@ class _BalancePageState extends State<BalancePage> {
       ],
     ),
   );
+}
+
+class _SavingsCard extends StatelessWidget {
+  const _SavingsCard();
+
+  @override
+  Widget build(BuildContext context) {
+    const ink = Color(0xFFFFF7EE);
+    return Container(
+      padding: const EdgeInsets.all(22),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFE0723C), Color(0xFF8E2F5A)],
+        ),
+      ),
+      child: DefaultTextStyle(
+        style: const TextStyle(color: ink),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.beach_access_outlined, color: ink),
+                SizedBox(width: 10),
+                Text(
+                  'Holiday fund',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            const FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                '2 340,00 € of 4 000 €',
+                style: TextStyle(fontSize: 30, fontWeight: FontWeight.w500),
+              ),
+            ),
+            const SizedBox(height: 14),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: const LinearProgressIndicator(
+                value: 0.585,
+                minHeight: 8,
+                color: ink,
+                backgroundColor: Color(0x40FFFFFF),
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Goal: 12 July · 58%',
+              style: TextStyle(fontSize: 13, color: Color(0xCCFFF7EE)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

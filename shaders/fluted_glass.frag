@@ -4,10 +4,10 @@ precision highp float;
 #include <flutter/runtime_effect.glsl>
 
 // Fluted (reeded) glass: an ImageFilter.shader that refracts the content
-// behind it through vertical ribs. Each rib shows its strip of content
-// squeezed toward the rib centre and shifted sideways, sampled with a
-// small cross-shaped frost, and shaded light on the left, dark on the
-// right. All lengths are physical pixels.
+// behind it through vertical ribs. Each rib magnifies a narrow slice of
+// content at its centre and shifts it sideways, softened by a vertically
+// stretched frost, and is shaded light on the left, dark on the right.
+// All lengths are physical pixels.
 
 uniform vec2 uSize;        // filter input size (required first)
 uniform vec2 uOrigin;      // widget top-left in input pixels
@@ -31,16 +31,27 @@ void main() {
   float rib = floor(p.x / w);
   float u = fract(p.x / w);
   float center = (rib + 0.5) * w;
-  float sx = center + (p.x - center) / (1.0 + 1.5 * uRefraction) +
-      uRefraction * 0.35 * w;
 
+  // Each rib is a cylindrical lens: it shows a narrow slice of the
+  // content around its centre, magnified, compressed toward its edges,
+  // and shifted sideways.
+  float k = 1.0 + 3.5 * uRefraction;          // magnification
+  float d = (u - 0.5) * 2.0;                   // -1..1 across the rib
+  float lens = d * (1.0 + 0.35 * uRefraction * (d * d - 1.0));
+  float sx = center + lens * 0.5 * w / k + uRefraction * 0.35 * w;
+
+  // Frost: two rings of 8 samples around the refracted point, stretched
+  // vertically so letter shapes lose their outline.
   vec2 q = vec2(sx, p.y) + uOrigin;
+  vec2 r = vec2(uFrost * 0.5, uFrost * 2.5);
   vec4 color = sampleAt(q);
-  color += sampleAt(q + vec2(uFrost, 0.0));
-  color += sampleAt(q - vec2(uFrost, 0.0));
-  color += sampleAt(q + vec2(0.0, uFrost));
-  color += sampleAt(q - vec2(0.0, uFrost));
-  color /= 5.0;
+  for (int i = 0; i < 8; i++) {
+    float a = float(i) * 0.78539816;
+    vec2 dir = vec2(cos(a), sin(a));
+    color += sampleAt(q + dir * r);
+    color += sampleAt(q + vec2(-dir.y, dir.x) * r * 0.5);
+  }
+  color /= 17.0;
 
   color.rgb *= 1.0 + 0.10 * uRefraction * (0.5 - u) * 2.0;
   fragColor = color;

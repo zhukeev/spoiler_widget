@@ -13,7 +13,7 @@ void main() {
     const glass = FlutedGlass();
     expect(glass.ribWidth, 14);
     expect(glass.refraction, 0.6);
-    expect(glass.frost, 4);
+    expect(glass.frost, 6);
     expect(glass.fallbackBlur, 12);
   });
 

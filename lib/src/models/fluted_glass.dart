@@ -18,7 +18,7 @@ class FlutedGlass {
   const FlutedGlass({
     this.ribWidth = 14,
     this.refraction = 0.6,
-    this.frost = 4,
+    this.frost = 6,
     this.fallbackBlur = 12,
   });
 

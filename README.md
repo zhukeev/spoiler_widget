@@ -73,6 +73,7 @@ Each row opens in the live demo or in the guide.
 | 3D sequins | [sequins](https://zhukeev.github.io/spoiler_widget/?demo=playground&effect=sequins) | Tumbling discs with lit faces, glints and bokeh, from one fragment shader. |
 | Cover shaders | [bokeh](https://zhukeev.github.io/spoiler_widget/?demo=playground&effect=bokeh) · [liquid metal](https://zhukeev.github.io/spoiler_widget/?demo=playground&effect=liquidMetal) · [glitch](https://zhukeev.github.io/spoiler_widget/?demo=playground&effect=glitch) | Full-surface presets, or your own `.frag`. |
 | Hidden values: odometer and decrypt | [balance](https://zhukeev.github.io/spoiler_widget/?demo=balance) | `SpoilerValue` hides a balance, amount or code with digit drums or scrambling characters; with a template it hides the length too. |
+| Fluted glass | [balance](https://zhukeev.github.io/spoiler_widget/?demo=balance) | `WidgetSpoilerConfig.flutedGlass()`: content shows through vertical glass ribs as shapes you cannot read. |
 | Custom masks | [guide](https://github.com/zhukeev/spoiler_widget/blob/main/doc/guide.md#custom-masks) | Hide only a shape: any `Path` combined with a `PathOperation`. |
 | Transition shapes | [guide](https://github.com/zhukeev/spoiler_widget/blob/main/doc/guide.md#transition-shapes) | Circle, curtains, diamond or square. |
 | Accessibility | [guide](https://github.com/zhukeev/spoiler_widget/blob/main/doc/guide.md#accessibility) | Screen readers say "spoiler" instead of the hidden words; Reduce Motion and keyboard are supported. |

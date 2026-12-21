@@ -319,6 +319,30 @@ void main() {
       await _unmount(tester);
     });
 
+    testWidgets('balance fluted glass card reveals ($name)', (tester) async {
+      await _pumpPage(tester, const BalancePage(), size);
+      final card = find.text('Holiday fund');
+      await tester.scrollUntilVisible(
+        card,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byType(SpoilerOverlay), findsOneWidget);
+      final controller =
+          (tester.state(find.byType(SpoilerOverlay)) as dynamic)
+                  .spoilerController
+              as SpoilerController;
+      expect(controller.isEnabled, isTrue);
+      await tester.tap(card);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 3));
+      expect(controller.isEnabled, isFalse);
+      expect(card.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await _unmount(tester);
+    });
+
     testWidgets('scenario pages build and scroll ($name)', (tester) async {
       await _pumpPage(tester, const MediaFeedPage(), size);
       await tester.drag(find.byType(Scrollable).first, const Offset(0, -900));

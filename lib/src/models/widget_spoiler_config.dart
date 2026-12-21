@@ -101,7 +101,7 @@ class WidgetSpoilerConfig extends SpoilerConfig {
   factory WidgetSpoilerConfig.flutedGlass({
     double ribWidth = 14,
     double refraction = 0.6,
-    double frost = 4,
+    double frost = 6,
     double fallbackBlur = 12,
     bool isEnabled = true,
     bool enableGestureReveal = true,
