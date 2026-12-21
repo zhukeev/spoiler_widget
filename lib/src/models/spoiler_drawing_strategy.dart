@@ -338,10 +338,22 @@ class ShaderSpoilerDrawer implements SpoilerDrawer {
       return params;
     }
     final patched = List<double>.of(params);
-    // No density correction: with spoiler rects the shader is drawn once
-    // per rect (uRect = that rect), so it emits only where the CPU
-    // backends spawn — a coverage of 1 per draw. Without rects it fills
-    // spoilerBounds, which is then the whole spoiler, also 1.
+    // Coverage correction: uDensity is divided by the share of the bounds
+    // the spoiler rects cover. The shader's emission constants
+    // (kEmitterBoost in particles.frag) were tuned with this in place:
+    // without it GPU dust over text is about 3x fainter than the CPU
+    // backends (measured on release web builds). uDensity sits at float
+    // index 11 (after uResolution/uTime/uRect/uSeed/uColor).
+    final boundsArea =
+        context.spoilerBounds.width * context.spoilerBounds.height;
+    if (boundsArea > 0 && context.spoilerRects.isNotEmpty) {
+      var covered = 0.0;
+      for (final r in context.spoilerRects) {
+        covered += r.width * r.height;
+      }
+      final coverage = (covered / boundsArea).clamp(0.15, 1.0);
+      patched[11] = patched[11] / coverage;
+    }
     final attractorBase = patched.length - 19;
     final attractor = context.attractor;
     if (attractor == null) {

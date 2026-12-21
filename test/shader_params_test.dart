@@ -149,24 +149,37 @@ void main() {
       expect(identical(patched, params), isTrue);
     });
 
-    // The shader is drawn once per spoiler rect with uRect = that rect, so
-    // it only emits where the CPU backends spawn: no coverage correction.
-    test('per-rect draws keep the configured density', () {
+    // The emission constants in particles.frag are tuned with the density
+    // divided by the rects' share of the bounds (clamped at 0.15).
+    test('density is scaled by the inverse rect coverage', () {
       final config = _config(shader: ShaderConfig.particles());
       final params = _uniforms(config);
-      final patched = ShaderSpoilerDrawer.debugParamsForShader(
-        params,
-        config,
-        _context(
-          config,
-          rects: const [
-            Rect.fromLTWH(10, 10, 60, 20),
-            Rect.fromLTWH(200, 120, 40, 20),
-          ],
-        ),
+      double densityFor(List<Rect> rects) =>
+          ShaderSpoilerDrawer.debugParamsForShader(
+            params,
+            config,
+            _context(
+              config,
+              bounds: const Rect.fromLTWH(0, 0, 100, 100),
+              rects: rects,
+            ),
+          )[_density];
+      final d = config.particleConfig.density;
+      // Half the bounds covered: twice the density.
+      expect(
+        densityFor(const [Rect.fromLTWH(0, 0, 100, 50)]),
+        closeTo(d * 2, 1e-9),
       );
-      expect(patched[_density], params[_density]);
-      expect(patched[_density], config.particleConfig.density);
+      // Fully covered: unchanged.
+      expect(
+        densityFor(const [Rect.fromLTWH(0, 0, 100, 100)]),
+        closeTo(d, 1e-9),
+      );
+      // A sliver: capped at 1 / 0.15.
+      expect(
+        densityFor(const [Rect.fromLTWH(0, 0, 10, 10)]),
+        closeTo(d / 0.15, 1e-9),
+      );
     });
   });
 

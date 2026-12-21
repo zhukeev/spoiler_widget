@@ -9,7 +9,7 @@ Mostly fixes. One visible change: `FadeConfig.padding` now works, so particle sp
   * Cover presets were nearly invisible over text: they received `edgeThickness × 10` (200 px by default) as their soft edge, so a word box ended up about 1% opaque. The edge is no longer scaled and is capped at a quarter of the box.
   * Liquid spectrum painted colored static over wide boxes (its vignette overflowed); bokeh produced NaN on wide boxes; mosaic turned fully transparent after its first cover animation; liquid metal drew black edges instead of fading them; mosaic and glitch blended additively where they should have faded.
   * `particles.frag` no longer returns early next to a texture sampler, which Flutter 3.50+ warns can crash shader compilation on Windows ([flutter#190809](https://github.com/flutter/flutter/issues/190809)).
-  * Shader dust over a paragraph with a few hidden phrases was about 5× denser than the CPU backends; tap and ripple displacement could push GPU specks out of reach and cut them in half.
+  * Tap and ripple displacement could push GPU dust specks out of reach of the shader's search and cut them in half.
   * A renamed copy of the particle shader with `usesSpriteSampler: true` now gets its sprite, attractor and ripples.
   * When the atlas fails and a spoiler falls back to another backend, it keeps its shape preset.
 * **Fixes — widgets and fields:**
