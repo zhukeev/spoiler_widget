@@ -107,7 +107,7 @@ class SpoilerFade {
   void initIfNeeded({
     required bool fadeEnabled,
     required bool startsEnabled,
-    Duration duration = const Duration(milliseconds: 300),
+    required Duration duration,
   }) {
     enabled = fadeEnabled;
     if (!fadeEnabled || _ctrl != null) return;

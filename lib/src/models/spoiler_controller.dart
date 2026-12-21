@@ -178,9 +178,9 @@ class SpoilerController extends ChangeNotifier {
   /// The bounding rectangle for the spoiler region.
   Rect get spoilerBounds => _spoilerBounds;
 
-  /// Base fade sweep duration — [FadeConfig.duration] wins; the dust
-  /// preset defaults to ~550ms (The spot animation), everything
-  /// else keeps the historical 300ms.
+  /// Base fade sweep duration — [FadeConfig.duration] wins, otherwise
+  /// 550 ms (the reference's spot animation). Tap reveals scale the
+  /// default down by tap position, see [_dustRevealDuration].
   Duration get _baseFadeDuration =>
       _config.fadeConfig?.duration ?? const Duration(milliseconds: 550);
 
@@ -1014,7 +1014,6 @@ class SpoilerController extends ChangeNotifier {
   /// enabled state is owned by runtime calls, not [SpoilerConfig.isEnabled].
   bool _hasRuntimeToggle = false;
 
-  /// True while the fade animation is running backwards (revealing).
   /// A point inside the spoiler mask (the first masked region's center),
   /// or null when nothing is masked — a reliable hit target for a11y
   /// reveal actions that call [toggle] without a real pointer position.
@@ -1022,6 +1021,7 @@ class SpoilerController extends ChangeNotifier {
   Offset? get revealAnchor =>
       _spoilerRects.isEmpty ? null : _spoilerRects.first.center;
 
+  /// True while the fade animation is running backwards (revealing).
   bool get isRevealing => _fade.isRevealing;
 
   /// True while the mask is mid-transition — a fade is animating or a
@@ -1105,7 +1105,7 @@ class SpoilerController extends ChangeNotifier {
   bool toggle(Offset fadeOffset) {
     // Mid-fade taps are allowed: reversing direction continues the circle
     // from the current radius in both directions (forward↔reverse), so the
-    // toggle stays responsive through the ~300ms transition.
+    // toggle stays responsive through the ~550ms transition.
     if (!_spoilerPath.contains(fadeOffset)) {
       return false;
     }

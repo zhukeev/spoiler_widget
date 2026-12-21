@@ -15,8 +15,9 @@ class FadeConfig {
   /// Thickness of the fade edge band.
   final double edgeThickness;
 
-  /// Fade sweep duration. When null the controller default applies
-  /// (300 ms, or ~550 ms for the dust preset).
+  /// Fade sweep duration. When null the controller default applies:
+  /// 550 ms, with tap reveals of the circle shape shortened toward the
+  /// region's edge (down to 220 ms). An explicit value is used as is.
   final Duration? duration;
 
   /// The silhouette the transition sweeps with. Non-circle shapes have
