@@ -8,6 +8,7 @@ import 'package:spoiler_widget/src/models/spoiler_value_controller.dart';
 import 'package:spoiler_widget/src/models/spoiler_value_effect.dart';
 import 'package:spoiler_widget/src/models/spoiler_value_layout.dart';
 import 'package:spoiler_widget/src/spoiler_theme.dart';
+import 'package:spoiler_widget/src/widgets/odometer_cell_renderer.dart';
 import 'package:spoiler_widget/src/widgets/value_cell_renderer.dart';
 
 /// A value — a balance, an amount, a code — that is hidden until
@@ -209,7 +210,10 @@ class _SpoilerValueState extends State<SpoilerValue>
     super.dispose();
   }
 
-  ValueCellRenderer get _renderer => const StaticCellRenderer();
+  ValueCellRenderer get _renderer => switch (widget.effect) {
+    OdometerEffect e => OdometerCellRenderer(e),
+    DecryptEffect() => const StaticCellRenderer(),
+  };
 
   @override
   Widget build(BuildContext context) {
