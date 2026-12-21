@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 /// Minimal interface to access text layout boxes from either RenderEditable or TextPainter.
 abstract class TextLayoutClient {
   Size get size;
+  double get preferredLineHeight;
 
   /// The plain text whose UTF-16 offsets index [getBoxesForSelection]
   /// selections. Normalized to match the painted glyphs — semantics labels
@@ -25,8 +26,8 @@ abstract class TextLayoutClient {
   TextRange getWordBoundary(TextPosition position);
 
   /// Normalizes a local selection box into the rect the spoiler covers.
-  /// Editables re-height tight glyph boxes to the editable's preferred
-  /// line height; other sources keep the tight box.
+  /// Editables re-height tight glyph boxes to [preferredLineHeight]; other
+  /// sources keep the tight box.
   Rect normalizeBox(Rect box);
 }
 
@@ -45,7 +46,7 @@ class RenderEditableLayoutClient implements TextLayoutClient {
   @override
   String get text => render.plainText;
 
-  /// The height of one line of the editable's text.
+  @override
   double get preferredLineHeight => render.preferredLineHeight;
 
   @override
@@ -123,6 +124,19 @@ class RenderParagraphLayoutClient implements TextLayoutClient {
   String get text => render.text.toPlainText(includeSemanticsLabels: false);
 
   @override
+  double get preferredLineHeight {
+    final text = this.text;
+    if (text.isEmpty) return 0;
+    final boxes = render.getBoxesForSelection(
+      const TextSelection(baseOffset: 0, extentOffset: 1),
+    );
+    if (boxes.isNotEmpty) {
+      return boxes.first.toRect().height;
+    }
+    return render.size.height;
+  }
+
+  @override
   List<TextBox> getBoxesForSelection(TextSelection selection) =>
       render.getBoxesForSelection(selection);
 
@@ -143,6 +157,9 @@ class TextPainterLayoutClient implements TextLayoutClient {
   @override
   List<TextBox> getBoxesForSelection(TextSelection selection) =>
       painter.getBoxesForSelection(selection);
+
+  @override
+  double get preferredLineHeight => painter.preferredLineHeight;
 
   @override
   Size get size => painter.size;
