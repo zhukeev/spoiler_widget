@@ -13,6 +13,7 @@ Mostly fixes. One visible change: `FadeConfig.padding` now works, so particle sp
   * A renamed copy of the particle shader with `usesSpriteSampler: true` now gets its sprite, attractor and ripples.
   * When the atlas fails and a spoiler falls back to another backend, it keeps its shape preset.
 * **Fixes — widgets and fields:**
+  * A `SpoilerOverlay` with a `maskConfig` blurred the whole widget while it sat covered; the mask only showed during a transition. The resting cover now follows the mask too.
   * Changing `enableGestureReveal`, the reveal gesture, `keyboardReveal` or `readHiddenContent` no longer remounts the wrapped child (it lost its state: video, scroll position, text field focus).
   * Text that changes below an inner relayout boundary is covered again: the hidden boxes used to stay where the old text was.
   * `SpoilerTextFieldWrapper`: a controller moved from `extraControllers` to `controller` stays bound; a tap reveals an extra field while the primary one has no mask; clearing one field's mask no longer turns the cover off while another field still hides text.

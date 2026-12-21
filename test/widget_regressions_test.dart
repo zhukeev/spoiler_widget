@@ -248,6 +248,41 @@ void main() {
     });
   });
 
+  testWidgets('a masked overlay keeps its mask while covered at rest', (
+    tester,
+  ) async {
+    // A star cut out of the box: covered at rest, the blur and particles
+    // must stay off the star instead of falling back to the whole box.
+    final star = SpoilerMask.buildStarPath(const Offset(80, 45), 30, 5, 0.45);
+    await tester.pumpWidget(
+      Center(
+        child: SizedBox(
+          width: 160,
+          height: 90,
+          child: SpoilerOverlay(
+            config: WidgetSpoilerConfig(
+              imageFilter: ui.ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+              maskConfig: SpoilerMask(
+                maskPath: star,
+                maskOperation: PathOperation.difference,
+              ),
+              fadeConfig: const FadeConfig(padding: 3, edgeThickness: 20),
+            ),
+            child: const ColoredBox(color: Color(0xFF3366FF)),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final widget = tester.widget<SpoilerRenderObjectWidget>(
+      find.byType(SpoilerRenderObjectWidget),
+    );
+    final clip = widget.onClipPath!(const Size(160, 90));
+    expect(clip.contains(const Offset(80, 45)), isFalse); // inside the star
+    expect(clip.contains(const Offset(5, 5)), isTrue); // covered corner
+  });
+
   group('SpoilerTextFieldWrapper', () {
     SpoilerController spoilerOf(WidgetTester tester) =>
         (tester.state(find.byType(SpoilerTextFieldWrapper)) as dynamic)
