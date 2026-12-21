@@ -1,3 +1,4 @@
+import 'package:example/pages/balance_page.dart';
 import 'package:example/pages/media_feed_page.dart';
 import 'package:example/pages/playground/playground_model.dart';
 import 'package:example/pages/playground/playground_page.dart';
@@ -322,6 +323,19 @@ void main() {
       await _pumpPage(tester, const MediaFeedPage(), size);
       await tester.drag(find.byType(Scrollable).first, const Offset(0, -900));
       await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.takeException(), isNull);
+      await _unmount(tester);
+
+      await _pumpPage(tester, const BalancePage(), size);
+      expect(find.byType(SpoilerValue), findsWidgets);
+      await tester.tap(find.byTooltip('Show balances'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.bySemanticsLabel('84 250,17'), findsOneWidget);
+      await tester.tap(find.text('Change amount'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.bySemanticsLabel('1 200,00'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await _unmount(tester);
 

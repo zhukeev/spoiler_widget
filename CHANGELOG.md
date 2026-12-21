@@ -1,9 +1,14 @@
 # Changelog
 
-## Unreleased
+## 2.3.0
 
-Mostly fixes. One visible change: `FadeConfig.padding` now works, so particle spoilers keep a 3 px margin inside each box by default.
+One new widget, `SpoilerValue`, and a round of fixes. One visible change: `FadeConfig.padding` now works, so particle spoilers keep a 3 px margin inside each box by default.
 
+* **New:** `SpoilerValue` — hides a value you pass as a string (a balance, an amount, a code, a password) with an animated effect. It owns the value, so while hidden the characters are in neither the widget tree nor the semantics tree, and with a `template` (`'## ###,##'`: `#` is a slot) the hidden width does not depend on the value, so its length is hidden too. Without a template the hidden value keeps the real length.
+  * `OdometerEffect` — digit drums spin while hidden and stop left to right on reveal, lined up on the last digit; extra drums collapse, missing ones expand.
+  * `DecryptEffect` — characters scramble while hidden (digits for a numeric value, letters and digits otherwise, or your `charset`) and settle left to right.
+  * `SpoilerValueController` — reveal, hide or toggle one or several values from outside, e.g. an eye button that hides every balance.
+  * Takes a `SpoilerBehavior` (or the `SpoilerTheme`'s): reveal gestures, auto-hide, hide on app background, haptics, keyboard, screen-reader label, reduce motion.
 * **`FadeConfig.padding` works:** it was stored but never read. It now keeps the particles that many pixels inside each box they fill, like CSS padding (CPU backends and the bundled dust shaders; covers and sequins still fill the box). Particle counts follow the smaller area, so density per px² is unchanged.
 * **Fixes — shaders:**
   * Cover presets were nearly invisible over text: they received `edgeThickness × 10` (200 px by default) as their soft edge, so a word box ended up about 1% opaque. The edge is no longer scaled and is capped at a quarter of the box.
@@ -28,7 +33,7 @@ Mostly fixes. One visible change: `FadeConfig.padding` now works, so particle sp
   * A ripple in flight when a spoiler stopped resumed from its old tap point on the next cover.
 * **Deprecated:** `TextSpoilerConfig.textStyle`, `textAlign`, `maxLines` and `isEllipsis`. They never had an effect; style the `Text` you wrap instead.
 * **Docs:** README rewritten as a short front page with the demo recordings; the detail moved to `doc/guide.md`, `doc/effects.md` and `doc/migrating-to-2.md`. Stale API docs corrected (default sweep 550 ms, `excludeSemantics`, `SpoilerEditingController.toggle`, and others). `example/README.md` describes the demos.
-* **Example:** "Copy code" in the playground produces valid Dart for every slider value and any markup; the benchmark no longer leaves its forced backend on for the other demos; Enter sends in the chat demo; text spoilers in the demos and recipes no longer hide their visible words from screen readers.
+* **Example:** "Copy code" in the playground produces valid Dart for every slider value and any markup; the benchmark no longer leaves its forced backend on for the other demos; Enter sends in the chat demo; text spoilers in the demos and recipes no longer hide their visible words from screen readers; a Balance demo (`?demo=balance`).
 
 ## 2.2.0
 
