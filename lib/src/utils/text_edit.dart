@@ -6,6 +6,10 @@ import 'package:flutter/widgets.dart';
 /// common-prefix/suffix diff any single insertion, deletion, or replacement
 /// produces. `null` when the texts are identical.
 ///
+/// The span never splits a surrogate pair: an emoji typed next to another
+/// one shares its high surrogate, and a boundary between the two halves
+/// would shift a mask edge into the middle of a character.
+///
 /// This is the deepest edit signal available to a `TextEditingController`:
 /// `EditableText` is a plain `TextInputClient`, so `TextEditingDelta`s from
 /// the platform never reach the field — the `value` setter only ever sees
@@ -22,11 +26,18 @@ import 'package:flutter/widgets.dart';
       before.codeUnitAt(prefix) == after.codeUnitAt(prefix)) {
     prefix++;
   }
+  if (prefix > 0 && _isHighSurrogate(before.codeUnitAt(prefix - 1))) {
+    prefix--;
+  }
   var suffix = 0;
   while (suffix < minLen - prefix &&
       before.codeUnitAt(before.length - 1 - suffix) ==
           after.codeUnitAt(after.length - 1 - suffix)) {
     suffix++;
+  }
+  if (suffix > 0 &&
+      _isLowSurrogate(before.codeUnitAt(before.length - suffix))) {
+    suffix--;
   }
 
   final removedLen = before.length - prefix - suffix;
@@ -35,6 +46,10 @@ import 'package:flutter/widgets.dart';
 
   return (spanStart: prefix, removedLen: removedLen, insertedLen: insertedLen);
 }
+
+bool _isHighSurrogate(int unit) => unit >= 0xD800 && unit <= 0xDBFF;
+
+bool _isLowSurrogate(int unit) => unit >= 0xDC00 && unit <= 0xDFFF;
 
 /// Shifts [ranges] through a replacement of [removedLen] code units at
 /// [spanStart] with [insertedLen] new ones, keeping ranges glued to their
