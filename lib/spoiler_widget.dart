@@ -16,5 +16,6 @@ export 'package:spoiler_widget/src/models/spoiler_markup.dart';
 export 'package:spoiler_widget/src/spoiler_editing_controller.dart';
 export 'package:spoiler_widget/src/models/spoiler_value_effect.dart';
 export 'package:spoiler_widget/src/models/spoiler_value_controller.dart';
+export 'package:spoiler_widget/src/models/fluted_glass.dart';
 export 'package:spoiler_widget/src/models/spoiler_drawing_strategy.dart'
     show ParticleRenderBackend;
