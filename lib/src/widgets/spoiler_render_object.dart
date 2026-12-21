@@ -225,7 +225,10 @@ class RenderSpoiler extends RenderProxyBox {
     });
   }
 
-  void _checkVisibility() {
+  /// [duringPaint]: called from [paint], which must not dirty the tree —
+  /// the change is then reported after the frame (that frame paints the
+  /// spoiler anyway).
+  void _checkVisibility({bool duringPaint = false}) {
     if (!hasSize) return;
     _syncAncestorViewports();
     var visible = true;
@@ -243,6 +246,18 @@ class RenderSpoiler extends RenderProxyBox {
     }
     if (visible == _visibleInViewports) return;
     _visibleInViewports = visible;
+    if (duringPaint) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        // A later flip superseded this one.
+        if (!attached || _visibleInViewports != visible) return;
+        _reportVisibility(visible);
+      });
+      return;
+    }
+    _reportVisibility(visible);
+  }
+
+  void _reportVisibility(bool visible) {
     onVisibilityChanged?.call(visible);
     if (visible) _repaint();
   }
@@ -496,7 +511,7 @@ class RenderSpoiler extends RenderProxyBox {
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    _checkVisibility();
+    _checkVisibility(duringPaint: true);
     _ensureSubtreeScan();
     final map = _cachedMap;
     final visitedOffsets = map.viewportOffsets;
