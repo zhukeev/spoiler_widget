@@ -31,10 +31,11 @@ import 'package:spoiler_widget/spoiler_widget.dart';
 SpoilerTextWrapper(
   config: TextSpoilerConfig(
     isEnabled: true,
-    fadeConfig: const FadeConfig(padding: 10.0, edgeThickness: 20.0),
+    fadeConfig: const FadeConfig(padding: 2.0, edgeThickness: 20.0),
     enableGestureReveal: true,
-    onSpoilerVisibilityChanged: (isVisible) {
-      debugPrint('Spoiler is now: ${isVisible ? 'Visible' : 'Hidden'}');
+    // true when a gesture starts covering, false when it starts revealing
+    onSpoilerVisibilityChanged: (covering) {
+      debugPrint(covering ? 'Covering' : 'Revealing');
     },
   ),
   child: Column(
@@ -70,7 +71,7 @@ SpoilerTextFieldWrapper(
 );
 ```
 
-The mask follows edits, and undo and redo restore it together with the text. `onRangesChanged` reports the whole `SpoilerRangeSet` when the user marks or unmarks a spoiler.
+The mask follows edits, and undo and redo restore it together with the text. `onRangesChanged` reports the whole `SpoilerRangeSet` whenever the mask changes: when the user marks or unmarks a spoiler, and when an edit shifts the ranges.
 
 ## Any widget
 
@@ -207,29 +208,37 @@ SpoilerOverlay(
 | `freezeAfter` | `null` | Stops animating a covered, undisturbed field after this long. It stays drawn as a still image and wakes on the next transition. |
 | `pauseWhenOffscreen` | `false` | Stops ticking while the spoiler is scrolled out of its viewport. |
 | `hapticFeedback` | `false` | A selection click on reveal and hide gestures. |
-| `keyboardReveal` | `false` | Makes the spoiler focusable; Enter and Space toggle it. |
+| `keyboardReveal` | `false` | Makes the spoiler focusable; Enter and Space toggle it (with `tapOnce`, they only reveal). Needs `enableGestureReveal`. |
 | `scratchRadius` | `22` | Radius of the scratch brush, in logical pixels. |
 | `scratchRevealThreshold` | `0.6` | Fraction scratched off after which the rest reveals on its own. |
 | `hiddenLabel` | `'spoiler'` | What screen readers say for hidden content. |
 | `revealHint` | `'reveal'` | The screen-reader action hint ("double tap to reveal"). |
 | `readHiddenContent` | `false` | `true` lets screen readers read hidden content (the 2.1 behavior). |
 
-`onPhaseChanged` reports the full lifecycle — `SpoilerPhase.hidden`, `revealing`, `revealed`, `hiding` — where `onSpoilerVisibilityChanged` only reports the final state.
+`onPhaseChanged` reports the full lifecycle — `SpoilerPhase.hidden`, `revealing`, `revealed`, `hiding` — on gestures, programmatic changes and auto-hides alike. Use it to react to the *end* of a transition. `onSpoilerVisibilityChanged` only reports the moment a gesture starts one: `true` when the cover starts coming back, `false` when the reveal starts.
 
 ## Transition shapes
 
 `FadeConfig.shape` picks the silhouette of the reveal and cover sweep: `circle` (the default), `horizontalCurtain`, `verticalCurtain`, `diamond` or `square`.
 
 ```dart
-fadeConfig: const FadeConfig(shape: SpoilerTransitionShape.diamond),
+fadeConfig: const FadeConfig(
+  padding: 3.0,
+  edgeThickness: 20.0,
+  shape: SpoilerTransitionShape.diamond,
+),
 ```
 
-Only the circle has a feathered edge (`edgeThickness`); the other shapes have a hard one.
+The other `FadeConfig` fields:
+
+- `padding` keeps the particles that many pixels clear of the edges of each box they fill, like CSS padding. The content stays hidden up to the box edge.
+- `edgeThickness` softens the circle's edge when a shader draws the field. On the CPU backends, and for the other shapes, the edge is hard.
+- `duration` sets how long the sweep takes.
 
 ## Accessibility
 
 - **Screen readers never read hidden content.** A text spoiler reads its visible words with `hiddenLabel` in place of each hidden range — "The killer is spoiler." — and a cover over a widget reads `hiddenLabel`. With `enableGestureReveal`, the spoiler is a button: a double tap reveals it and reads the revealed text. Pass `semanticsLabel` to the widget to read something else for the whole content.
-- **Translate the words** once for the app:
+- **Translate the words** once for the app (text fields announce `SpoilerEditingController.maskedSemanticsLabel` instead, which the theme does not set):
 
   ```dart
   SpoilerTheme(
@@ -241,7 +250,7 @@ Only the circle has a feathered edge (`edgeThickness`); the other shapes have a 
   ```
 
 - **Reduced motion.** `reduceMotion: null` follows the platform's setting: particles hold still and reveals are instant for people who asked for less motion. The default is `false` to keep the 2.0 visuals; `null` is the recommended setting, and a `SpoilerTheme` can set it for the whole app.
-- **Keyboard.** `keyboardReveal: true` adds the spoiler to the focus order with a focus ring; Enter and Space toggle it.
+- **Keyboard.** With `enableGestureReveal`, `keyboardReveal: true` adds the spoiler to the focus order with a focus ring; Enter and Space toggle it.
 - **Fields** mask their hidden ranges for screen readers through `SpoilerEditingController.maskedSemanticsLabel`.
 
 ## Selection, copy and screenshots
@@ -286,7 +295,7 @@ A value passed explicitly but equal to the default counts as the default. Preset
 final controller = SpoilerController(vsync: this);
 
 controller.initializeParticles(path, config);
-controller.enable();   // cover with the circular transition
+controller.enable();   // cover with the configured transition
 controller.disable();  // reveal
 controller.toggle(offset); // toggle at a fade center
 controller.reveal(from: offset); // idempotent variants of toggle
@@ -309,11 +318,11 @@ The full reference is in the [API docs](https://pub.dev/documentation/spoiler_wi
 | `isEnabled` | `bool` | Whether the spoiler starts enabled (hidden). |
 | `enableGestureReveal` | `bool` | Whether gestures reveal and hide it. |
 | `particleConfig` | `ParticleConfig` | Particle system parameters (density, drift, color, size, shape, ripples). |
-| `fadeConfig` | `FadeConfig?` | Transition parameters (`padding`, `edgeThickness`, `duration`, `shape`). |
+| `fadeConfig` | `FadeConfig?` | Transition and particle-inset parameters (`padding`, `edgeThickness`, `duration`, `shape`); `null` means no transition. |
 | `shaderConfig` | `ShaderConfig?` | Draw the field with a fragment shader. |
 | `maskConfig` | `SpoilerMask?` | Limit the spoiler to a `Path`. |
 | `behavior` | `SpoilerBehavior` | Reveal gesture, auto-hide, reduce motion, power saving, haptics, keyboard. |
-| `onSpoilerVisibilityChanged` | `ValueChanged<bool>?` | Fired when the spoiler becomes visible or hidden. |
+| `onSpoilerVisibilityChanged` | `ValueChanged<bool>?` | Fired when a gesture starts covering (`true`) or revealing (`false`). |
 | `onPhaseChanged` | `ValueChanged<SpoilerPhase>?` | Lifecycle callback: `hidden`, `revealing`, `revealed`, `hiding`. |
 
 ### TextSpoilerConfig
@@ -340,7 +349,7 @@ The full reference is in the [API docs](https://pub.dev/documentation/spoiler_wi
 
 ### How can I change the effect at runtime?
 
-Pass a new configuration object. The widgets diff it and call `updateConfiguration` internally. Particle-field changes respawn the field; `isEnabled` flips animate through the transition.
+Pass a new configuration object. The widgets diff it and call `updateConfiguration` internally. Particle-field changes respawn the field. A changed `isEnabled` applies at once, without the transition.
 
 ### Can I turn off the ripple shockwaves?
 

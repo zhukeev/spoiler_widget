@@ -23,7 +23,7 @@ What covers a spoiler, how it is drawn, and what a frame costs. You can try ever
 
 ## Particle shapes
 
-Pick a shape once in `ParticleConfig`; it works on every backend. Leave `shapePreset` null for the default circle, which is the fastest path.
+Pick a shape in `ParticleConfig`. Leave `shapePreset` null for the default dust: small irregular specks. `ParticlePathPreset.circle`, `star`, `snowflake` and `dollar` are built in.
 
 ```dart
 particleConfig: ParticleConfig(
@@ -32,7 +32,7 @@ particleConfig: ParticleConfig(
 ),
 ```
 
-For full control, give your own `Path`, in a unit box around the origin:
+For full control, give your own `Path`. Its coordinates can be anything: the path is centred and scaled so its larger side matches the particle size.
 
 ```dart
 final starPath = Path()
@@ -62,8 +62,8 @@ The same `ParticleConfig` can be drawn four ways. The package picks one for you;
 | --- | --- | --- | --- |
 | `shader` | A fragment shader evaluates the field per pixel on the GPU. | Covered pixels, not particle count | Large and full-screen spoilers, dense fields |
 | `atlas` (default) | One batched `drawAtlas` call. | Particle count (CPU update each frame) | Small and medium spoilers |
-| `vertices` | One batched `drawVertices` call. | Particle count | The fallback when the atlas is not available |
-| `vector` | One `drawPath` per particle. | Particle count × path complexity | The fallback for shape presets when the atlas is not available; small, sparse spoilers |
+| `vertices` | One batched `drawVertices` call. | Particle count | Specks of 1 px or less, and the fallback when the atlas is not available |
+| `vector` | One `drawPath` per particle. | Particle count × path complexity | Shape presets when the atlas is not used (specks of 1 px or less, or no atlas); small, sparse spoilers |
 
 To draw with the GPU, pass a `ShaderConfig`:
 
@@ -84,11 +84,11 @@ SpoilerTextWrapper(
 );
 ```
 
-A shape preset always routes rendering to the CPU backends.
+A shape preset is drawn by the atlas (or vector) backend. On the GPU it works only with `ShaderConfig.particles()` in profile and release builds, which draws the shape from a sprite; with any other shader, and in debug builds, a shape preset moves drawing to the CPU.
 
 ## Cover shaders
 
-Besides `ShaderConfig.particles()`, the package bundles full-cover presets: one procedural surface instead of particles. Only color, density and size reach them.
+Besides `ShaderConfig.particles()`, the package bundles full-cover presets: one procedural surface instead of particles. Of the particle settings they receive color, density and size; liquid metal and spectrum use only the color, glitch uses color and density, mosaic uses all three, and bokeh uses none.
 
 | Preset | Try it |
 | --- | --- |
@@ -169,14 +169,14 @@ A loaded shader is kept for the app's lifetime, so without precaching only the f
 
 ## Performance
 
-On the CPU backends, the cost of a frame follows the number of particles, and that follows the hidden area. Each line of text gets `area × density` particles, up to 20,000 per line.
+On the CPU backends, the cost of a frame follows the number of particles, and that follows the hidden area. Each box gets `area × density` particles, up to 20,000 per box. For text a box is one word (spaces are skipped); for `SpoilerOverlay` it is the whole widget. Shape presets get more, to make up for the area their outline leaves empty.
 
-- A hidden paragraph of 50 lines (32 characters at 14 px, the default text density) carries about 94,000 particles: five times what a `SpoilerOverlay` of the same size gets.
-- The number of spoilers barely matters: 50 one-line spoilers cost about the same as one spoiler over 50 lines.
+- The benchmark's hidden paragraph of 50 lines (14 px text at the default text density of 0.3) carries about 76,000 particles: nearly four times a `SpoilerOverlay` of the same size, which is capped at 20,000.
+- The number of spoilers barely matters: 50 one-line spoilers carry as many particles as one spoiler over 50 lines.
 
 What to do about it:
 
 - For long hidden paragraphs, lower `ParticleConfig.density`, or use a `ShaderConfig`, which draws the field on the GPU at a cost that does not depend on particle count.
 - For spoilers in scrolling lists, `pauseWhenOffscreen: true` stops the ones out of view, and `freezeAfter` stills a field nobody is touching.
 
-The repository's CI runs a CPU frame-cost benchmark (including a `text_50_lines` scenario) and compares it on every pull request.
+The repository's CI runs a CPU frame-cost benchmark (including a `text_50_lines` scenario) on pull requests that touch `lib/`, `shaders/` or the benchmark, and fails when a backend gets more than 25% slower.
