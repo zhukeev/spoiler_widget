@@ -55,3 +55,5 @@ flutter:
     - shaders/mosaic_censor.frag
     - shaders/liquid_spectrum.frag
     - shaders/sequins.frag
+    - shaders/fluted_glass.frag
+    - shaders/fluted_ribs.frag
