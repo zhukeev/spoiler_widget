@@ -113,8 +113,9 @@ void main() {
         paths: [Path()..addRect(const Rect.fromLTWH(0, 0, 100, 100))],
         config: dustConfig(),
       );
-      // 100*100 px² × 0.05 specks/px² = 500
-      expect(drawer.particles.length, 700);
+      // The default FadeConfig.padding (3) insets the box to 94×94:
+      // 94*94 px² × 0.07 specks/px² = 618.5 → 619.
+      expect(drawer.particles.length, 619);
     });
 
     test('ballistic update keeps headings fixed; attractor bends them', () {
