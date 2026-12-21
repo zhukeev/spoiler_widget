@@ -174,6 +174,49 @@ void main() {
     await _unmount(tester);
   });
 
+  testWidgets('chat: Enter sends, Shift+Enter does not', (tester) async {
+    await _pumpPage(tester, const SpoilerChatPage(), _desktop);
+
+    await tester.enterText(find.byType(TextField), 'first line');
+    await tester.pump();
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('first line'), findsOneWidget); // still in the field
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump(const Duration(milliseconds: 100));
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.controller!.text, isEmpty);
+    // the bubble, outside the field
+    expect(
+      find.descendant(
+        of: find.byType(SpoilerTextWrapper),
+        matching: find.text('first line'),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+
+    await _unmount(tester);
+  });
+
+  testWidgets('chat: the soft keyboard Send action sends', (tester) async {
+    await _pumpPage(tester, const SpoilerChatPage(), _phone);
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.textInputAction, TextInputAction.send);
+
+    await tester.enterText(find.byType(TextField), 'via keyboard');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(field.controller!.text, isEmpty);
+    expect(tester.takeException(), isNull);
+
+    await _unmount(tester);
+  });
+
   testWidgets('benchmark: leaving the page releases the forced backend', (
     tester,
   ) async {
