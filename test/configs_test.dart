@@ -128,56 +128,28 @@ void fadeClearingTests() {
 }
 
 void nullableClearingTests() {
-  group('nullable field clearing', () {
+  group('nullable fields in copyWith', () {
     final mask = SpoilerMask(
       maskPath: Path()..addRect(const Rect.fromLTWH(0, 0, 10, 10)),
       maskOperation: PathOperation.intersect,
     );
     const shader = ShaderConfig.none;
 
-    test('SpoilerConfig clears maskConfig and shaderConfig', () {
-      final config = SpoilerConfig(
-        isEnabled: true,
-        enableGestureReveal: false,
-        maskConfig: mask,
-        shaderConfig: shader,
-      );
-      expect(config.copyWith().maskConfig, same(mask));
-      expect(config.copyWith().shaderConfig, same(shader));
-      expect(config.copyWith(maskConfig: null).maskConfig, isNull);
-      expect(config.copyWith(maskConfig: null).shaderConfig, same(shader));
-      expect(config.copyWith(shaderConfig: null).shaderConfig, isNull);
-      expect(config.copyWith(shaderConfig: null).maskConfig, same(mask));
-    });
-
-    test('TextSpoilerConfig clears nullable fields', () {
+    test('null clears fadeConfig and keeps the typed fields', () {
       final config = TextSpoilerConfig(
         maskConfig: mask,
         shaderConfig: shader,
-        textSelection: const TextSelection(baseOffset: 0, extentOffset: 3),
-        textRanges: const [TextRange(start: 0, end: 2)],
+        fadeConfig: const FadeConfig(padding: 1, edgeThickness: 2),
       );
-      final kept = config.copyWith();
-      expect(kept.maskConfig, same(mask));
-      expect(kept.shaderConfig, same(shader));
-      expect(kept.textSelection, config.textSelection);
-      expect(kept.textRanges, config.textRanges);
-      expect(config.copyWith(maskConfig: null).maskConfig, isNull);
-      expect(config.copyWith(shaderConfig: null).shaderConfig, isNull);
-      expect(config.copyWith(textSelection: null).textSelection, isNull);
-      expect(config.copyWith(textRanges: null).textRanges, isNull);
-    });
-
-    test('WidgetSpoilerConfig clears maskConfig and shaderConfig', () {
-      final config = WidgetSpoilerConfig(
-        imageFilter: ImageFilter.blur(sigmaX: 1, sigmaY: 1),
-        maskConfig: mask,
-        shaderConfig: shader,
+      final copy = config.copyWith(
+        fadeConfig: null,
+        maskConfig: null,
+        shaderConfig: null,
       );
-      expect(config.copyWith().maskConfig, same(mask));
-      expect(config.copyWith().shaderConfig, same(shader));
-      expect(config.copyWith(maskConfig: null).maskConfig, isNull);
-      expect(config.copyWith(shaderConfig: null).shaderConfig, isNull);
+      expect(copy.fadeConfig, isNull);
+      expect(copy.maskConfig, same(mask));
+      expect(copy.shaderConfig, same(shader));
+      expect(config.copyWith().fadeConfig, config.fadeConfig);
     });
   });
 }

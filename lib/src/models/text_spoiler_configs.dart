@@ -151,26 +151,25 @@ class TextSpoilerConfig extends SpoilerConfig {
 
   /// Returns a copy with the given fields replaced.
   ///
-  /// As with [SpoilerConfig.copyWith], passing null for [fadeConfig],
-  /// [maskConfig], [shaderConfig], [textSelection] or [textRanges]
-  /// clears the field; omitting it keeps the current value.
+  /// As with [SpoilerConfig.copyWith], only [fadeConfig] can be cleared
+  /// by passing null.
   @override
   TextSpoilerConfig copyWith({
     bool? isEnabled,
     bool? enableGestureReveal,
     ParticleConfig? particleConfig,
     Object? fadeConfig = spoilerConfigUnset,
-    Object? maskConfig = spoilerConfigUnset,
+    SpoilerMask? maskConfig,
     ValueChanged<bool>? onSpoilerVisibilityChanged,
-    Object? shaderConfig = spoilerConfigUnset,
+    ShaderConfig? shaderConfig,
     SpoilerBehavior? behavior,
     ValueChanged<SpoilerPhase>? onPhaseChanged,
     @Deprecated(
       'Has no effect: style the Text you wrap instead. Will be removed in 3.0.',
     )
     TextStyle? textStyle,
-    Object? textSelection = spoilerConfigUnset,
-    Object? textRanges = spoilerConfigUnset,
+    TextSelection? textSelection,
+    List<TextRange>? textRanges,
     SpoilerRevealMode? revealMode,
     void Function(int index, bool hidden)? onRangeVisibilityChanged,
     bool? matchTextColor,
@@ -196,18 +195,12 @@ class TextSpoilerConfig extends SpoilerConfig {
           : fadeConfig as FadeConfig?,
       isEnabled: isEnabled ?? this.isEnabled,
       enableGestureReveal: enableGestureReveal ?? this.enableGestureReveal,
-      maskConfig: identical(maskConfig, spoilerConfigUnset)
-          ? this.maskConfig
-          : maskConfig as SpoilerMask?,
+      maskConfig: maskConfig ?? this.maskConfig,
       onSpoilerVisibilityChanged:
           onSpoilerVisibilityChanged ?? this.onSpoilerVisibilityChanged,
       textStyle: textStyle ?? this.textStyle,
-      textSelection: identical(textSelection, spoilerConfigUnset)
-          ? this.textSelection
-          : textSelection as TextSelection?,
-      textRanges: identical(textRanges, spoilerConfigUnset)
-          ? this.textRanges
-          : textRanges as List<TextRange>?,
+      textSelection: textSelection ?? this.textSelection,
+      textRanges: textRanges ?? this.textRanges,
       revealMode: revealMode ?? this.revealMode,
       onRangeVisibilityChanged:
           onRangeVisibilityChanged ?? this.onRangeVisibilityChanged,
@@ -220,9 +213,7 @@ class TextSpoilerConfig extends SpoilerConfig {
       maxLines: maxLines ?? this.maxLines,
       isEllipsis: isEllipsis ?? this.isEllipsis,
       excludeSemantics: excludeSemantics ?? this.excludeSemantics,
-      shaderConfig: identical(shaderConfig, spoilerConfigUnset)
-          ? this.shaderConfig
-          : shaderConfig as ShaderConfig?,
+      shaderConfig: shaderConfig ?? this.shaderConfig,
     );
   }
 

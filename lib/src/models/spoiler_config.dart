@@ -75,18 +75,17 @@ class SpoilerConfig {
 
   /// Returns a copy with the given fields replaced.
   ///
-  /// The nullable fields [fadeConfig], [maskConfig] and [shaderConfig]
-  /// distinguish "omitted" from null: omitting one keeps the current
-  /// value, passing null clears it (`copyWith(fadeConfig: null)` turns
-  /// the fade off).
+  /// Passing null for [fadeConfig] turns the fade off; omitting it keeps
+  /// the current value. The other nullable fields keep their value when
+  /// given null — build a new config to drop a mask or shader.
   SpoilerConfig copyWith({
     bool? isEnabled,
     bool? enableGestureReveal,
     ParticleConfig? particleConfig,
     Object? fadeConfig = spoilerConfigUnset,
-    Object? maskConfig = spoilerConfigUnset,
+    SpoilerMask? maskConfig,
     ValueChanged<bool>? onSpoilerVisibilityChanged,
-    Object? shaderConfig = spoilerConfigUnset,
+    ShaderConfig? shaderConfig,
     SpoilerBehavior? behavior,
     ValueChanged<SpoilerPhase>? onPhaseChanged,
   }) {
@@ -97,14 +96,10 @@ class SpoilerConfig {
       fadeConfig: identical(fadeConfig, spoilerConfigUnset)
           ? this.fadeConfig
           : fadeConfig as FadeConfig?,
-      maskConfig: identical(maskConfig, spoilerConfigUnset)
-          ? this.maskConfig
-          : maskConfig as SpoilerMask?,
+      maskConfig: maskConfig ?? this.maskConfig,
       onSpoilerVisibilityChanged:
           onSpoilerVisibilityChanged ?? this.onSpoilerVisibilityChanged,
-      shaderConfig: identical(shaderConfig, spoilerConfigUnset)
-          ? this.shaderConfig
-          : shaderConfig as ShaderConfig?,
+      shaderConfig: shaderConfig ?? this.shaderConfig,
       behavior: behavior ?? this.behavior,
       onPhaseChanged: onPhaseChanged ?? this.onPhaseChanged,
     );

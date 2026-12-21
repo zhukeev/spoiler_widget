@@ -23,7 +23,6 @@ Mostly fixes. One visible change: `FadeConfig.padding` now works, so particle sp
   * `SpoilerRangeSet`: `all().containsOffset` and `intersects` returned false; edits could leave touching ranges unmerged, so equal masks compared unequal.
   * The `dollar` particle preset had holes.
   * A ripple in flight when a spoiler stopped resumed from its old tap point on the next cover.
-  * `copyWith` can now clear `maskConfig`, `shaderConfig`, `textSelection` and `textRanges` by passing `null`.
 * **Deprecated:** `TextSpoilerConfig.textStyle`, `textAlign`, `maxLines` and `isEllipsis`. They never had an effect; style the `Text` you wrap instead.
 * **Docs:** README rewritten as a short front page with the demo recordings; the detail moved to `doc/guide.md`, `doc/effects.md` and `doc/migrating-to-2.md`. Stale API docs corrected (default sweep 550 ms, `excludeSemantics`, `SpoilerEditingController.toggle`, and others). `example/README.md` describes the demos.
 * **Example:** "Copy code" in the playground produces valid Dart for every slider value and any markup; the benchmark no longer leaves its forced backend on for the other demos; Enter sends in the chat demo; text spoilers in the demos and recipes no longer hide their visible words from screen readers.

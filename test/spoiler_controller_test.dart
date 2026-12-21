@@ -440,7 +440,7 @@ void main() {
       );
       expect(controller.spoilerBounds, const Rect.fromLTWH(0, 0, 40, 40));
 
-      controller.updateConfiguration(masked.copyWith(maskConfig: null));
+      controller.updateConfiguration(base());
       expect(controller.spoilerBounds, const Rect.fromLTWH(0, 0, 100, 100));
       expect(controller.hitTest(const Offset(50, 50)), isTrue);
     });

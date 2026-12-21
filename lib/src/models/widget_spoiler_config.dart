@@ -79,16 +79,15 @@ class WidgetSpoilerConfig extends SpoilerConfig {
 
   /// Returns a copy with the given fields replaced.
   ///
-  /// As with [SpoilerConfig.copyWith], passing null for [fadeConfig],
-  /// [maskConfig] or [shaderConfig] clears the field; omitting it keeps
-  /// the current value.
+  /// As with [SpoilerConfig.copyWith], only [fadeConfig] can be cleared
+  /// by passing null.
   @override
   WidgetSpoilerConfig copyWith({
     bool? isEnabled,
     bool? enableGestureReveal,
-    Object? maskConfig = spoilerConfigUnset,
+    SpoilerMask? maskConfig,
     ValueChanged<bool>? onSpoilerVisibilityChanged,
-    Object? shaderConfig = spoilerConfigUnset,
+    ShaderConfig? shaderConfig,
     Object? fadeConfig = spoilerConfigUnset,
     ParticleConfig? particleConfig,
     ImageFilter? imageFilter,
@@ -97,18 +96,14 @@ class WidgetSpoilerConfig extends SpoilerConfig {
   }) {
     return WidgetSpoilerConfig(
       imageFilter: imageFilter ?? this.imageFilter,
-      shaderConfig: identical(shaderConfig, spoilerConfigUnset)
-          ? this.shaderConfig
-          : shaderConfig as ShaderConfig?,
+      shaderConfig: shaderConfig ?? this.shaderConfig,
       particleConfig: particleConfig ?? this.particleConfig,
       fadeConfig: identical(fadeConfig, spoilerConfigUnset)
           ? this.fadeConfig
           : fadeConfig as FadeConfig?,
       isEnabled: isEnabled ?? this.isEnabled,
       enableGestureReveal: enableGestureReveal ?? this.enableGestureReveal,
-      maskConfig: identical(maskConfig, spoilerConfigUnset)
-          ? this.maskConfig
-          : maskConfig as SpoilerMask?,
+      maskConfig: maskConfig ?? this.maskConfig,
       onSpoilerVisibilityChanged:
           onSpoilerVisibilityChanged ?? this.onSpoilerVisibilityChanged,
       behavior: behavior ?? this.behavior,
