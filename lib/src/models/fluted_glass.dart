@@ -60,8 +60,29 @@ class FlutedGlass {
   static ui.FragmentProgram? _program;
   static Future<void>? _loading;
 
+  static bool _debugLoaded = false;
+
   /// Whether the refraction shader is loaded and warmed up.
-  static bool get isLoaded => _program != null;
+  static bool get isLoaded => _program != null || _debugLoaded;
+
+  /// Stands in for the refraction filter — for tests, which cannot run
+  /// shaders. Used by [shaderFilter] once loaded.
+  @visibleForTesting
+  static ui.ImageFilter Function(
+    FlutedGlass glass,
+    Size size,
+    Offset origin,
+    double devicePixelRatio,
+  )?
+  debugShaderFilterBuilder;
+
+  /// Marks the shader loaded without loading it — for tests.
+  @visibleForTesting
+  static void debugMarkLoaded() => _debugLoaded = true;
+
+  /// Undoes [debugMarkLoaded] — for tests.
+  @visibleForTesting
+  static void debugReset() => _debugLoaded = false;
 
   /// Loads the refraction shader and compiles it ahead of its first use.
   ///
@@ -69,7 +90,7 @@ class FlutedGlass {
   /// glass shows refraction from its first frame instead of the blur
   /// fallback. A no-op where [isSupported] is false.
   static Future<void> precache() {
-    if (!isSupported || _program != null) return SynchronousFuture(null);
+    if (!isSupported || isLoaded) return SynchronousFuture(null);
     return _loading ??= _load().whenComplete(() => _loading = null);
   }
 
@@ -121,7 +142,11 @@ class FlutedGlass {
     required Offset origin,
     required double devicePixelRatio,
   }) {
-    if (!isSupported) return null;
+    if (!isSupported || !isLoaded) return null;
+    final builder = debugShaderFilterBuilder;
+    if (builder != null) {
+      return builder(this, size, origin, devicePixelRatio);
+    }
     final program = _program;
     if (program == null) return null;
     final dpr = devicePixelRatio;

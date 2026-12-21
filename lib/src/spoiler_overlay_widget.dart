@@ -1,4 +1,7 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/widgets.dart';
+import 'package:spoiler_widget/src/models/fluted_glass.dart';
 import 'package:spoiler_widget/src/models/spoiler_controller.dart';
 import 'package:spoiler_widget/src/models/widget_spoiler_config.dart';
 import 'package:spoiler_widget/src/spoiler_theme.dart';
@@ -53,10 +56,75 @@ class _SpoilerOverlayState extends State<SpoilerOverlay>
   Path? _fullRectClipPath;
   Size _fullRectClipSize = Size.zero;
 
+  /// Fluted glass geometry, read after layout: the refraction shader
+  /// works in screen pixels, so its filter follows the overlay.
+  Offset _glassOrigin = Offset.zero;
+  Size _glassSize = Size.zero;
+  bool _glassSyncScheduled = false;
+  bool _glassLoadStarted = false;
+  ui.ImageFilter? _glassFilter;
+  Object? _glassKey;
+
   @override
   void initState() {
     super.initState();
     _spoilerController = SpoilerController(vsync: this);
+  }
+
+  /// The filter painted over the hidden region: none once revealed; for
+  /// fluted glass on a backend that runs shader filters, the refraction
+  /// filter once loaded; otherwise the config's [imageFilter].
+  ui.ImageFilter? _resolveImageFilter(BuildContext context) {
+    if (!_spoilerController.isEnabled) return null;
+    final glass = _config.flutedGlass;
+    if (glass == null || !FlutedGlass.isSupported) return _config.imageFilter;
+    if (!FlutedGlass.isLoaded) {
+      _startGlassLoad();
+      return _config.imageFilter;
+    }
+    _scheduleGlassSync();
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final key = (glass, _glassSize, _glassOrigin, dpr);
+    if (_glassFilter == null || key != _glassKey) {
+      _glassKey = key;
+      _glassFilter = glass.shaderFilter(
+        size: _glassSize,
+        origin: _glassOrigin,
+        devicePixelRatio: dpr,
+      );
+    }
+    return _glassFilter ?? _config.imageFilter;
+  }
+
+  void _startGlassLoad() {
+    if (_glassLoadStarted) return;
+    _glassLoadStarted = true;
+    FlutedGlass.precache().then((_) {
+      if (mounted && FlutedGlass.isLoaded) setState(() {});
+    });
+  }
+
+  /// Reads the overlay's global position and size after this frame and
+  /// rebuilds if they changed. Runs after builds only — scrolling moves
+  /// the layer without one, and the ribs keep the last phase until the
+  /// next build (only the rib phase depends on it; the content under each
+  /// rib is sampled around the pixel itself).
+  void _scheduleGlassSync() {
+    if (_glassSyncScheduled) return;
+    _glassSyncScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _glassSyncScheduled = false;
+      if (!mounted) return;
+      final box = context.findRenderObject();
+      if (box is! RenderBox || !box.attached || !box.hasSize) return;
+      final origin = box.localToGlobal(Offset.zero);
+      final size = box.size;
+      if (origin == _glassOrigin && size == _glassSize) return;
+      setState(() {
+        _glassOrigin = origin;
+        _glassSize = size;
+      });
+    });
   }
 
   @override
@@ -139,9 +207,7 @@ class _SpoilerOverlayState extends State<SpoilerOverlay>
             return _spoilerController.createClipPath(size);
           },
           enableOverlay: true,
-          imageFilter: _spoilerController.isEnabled
-              ? _config.imageFilter
-              : null,
+          imageFilter: _resolveImageFilter(context),
           child: SpoilerInteraction.shieldChild(
             config: _config,
             controllers: [_spoilerController],

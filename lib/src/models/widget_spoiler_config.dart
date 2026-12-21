@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/widgets.dart';
+import 'package:spoiler_widget/src/models/fluted_glass.dart';
 import 'package:spoiler_widget/src/models/spoiler_configs.dart';
 
 /// Configuration for the widget-based spoiler effect.
@@ -14,9 +15,18 @@ class WidgetSpoilerConfig extends SpoilerConfig {
   /// before it is revealed.
   final ImageFilter imageFilter;
 
+  /// Fluted glass parameters, set by [WidgetSpoilerConfig.flutedGlass].
+  ///
+  /// When set and the backend supports shader filters, the overlay
+  /// refracts the content through the glass instead of applying
+  /// [imageFilter], which stays the fallback (and the filter used while
+  /// the shader loads).
+  final FlutedGlass? flutedGlass;
+
   /// Creates a widget spoiler configuration with the specified parameters.
   WidgetSpoilerConfig({
     required this.imageFilter,
+    this.flutedGlass,
     super.isEnabled = true,
     super.enableGestureReveal = false,
     super.maskConfig,
@@ -70,6 +80,58 @@ class WidgetSpoilerConfig extends SpoilerConfig {
     onPhaseChanged: onPhaseChanged,
   );
 
+  /// Fluted (reeded) glass: the content stays visible as shapes through
+  /// vertical glass ribs, but cannot be read. A calm cover for balance
+  /// cards, amounts and photos.
+  ///
+  /// ```dart
+  /// SpoilerOverlay(
+  ///   config: WidgetSpoilerConfig.flutedGlass(),
+  ///   child: BalanceCard(),
+  /// )
+  /// ```
+  ///
+  /// On Impeller (iOS, modern Android) the ribs refract the real content;
+  /// on Skia and the web the cover is a blur of [fallbackBlur] with the
+  /// same rib lighting on top. Call [FlutedGlass.precache] before the
+  /// screen so the refraction shows from the first frame instead of the
+  /// blur. The glass does not animate: unless [behavior] sets its own
+  /// [SpoilerBehavior.freezeAfter], the cover stops ticking as soon as it
+  /// is hidden and still.
+  factory WidgetSpoilerConfig.flutedGlass({
+    double ribWidth = 14,
+    double refraction = 0.6,
+    double frost = 4,
+    double fallbackBlur = 12,
+    bool isEnabled = true,
+    bool enableGestureReveal = true,
+    SpoilerBehavior behavior = const SpoilerBehavior(),
+    FadeConfig? fadeConfig,
+    ValueChanged<bool>? onSpoilerVisibilityChanged,
+    ValueChanged<SpoilerPhase>? onPhaseChanged,
+  }) {
+    final glass = FlutedGlass(
+      ribWidth: ribWidth,
+      refraction: refraction,
+      frost: frost,
+      fallbackBlur: fallbackBlur,
+    );
+    return WidgetSpoilerConfig(
+      imageFilter: glass.fallbackFilter,
+      flutedGlass: glass,
+      shaderConfig: ShaderConfig.flutedRibs(ribWidth: ribWidth),
+      particleConfig: const ParticleConfig(density: 0),
+      fadeConfig: fadeConfig ?? SpoilerConfig.defaultFadeConfig,
+      isEnabled: isEnabled,
+      enableGestureReveal: enableGestureReveal,
+      behavior: behavior.freezeAfter == null
+          ? behavior.copyWith(freezeAfter: Duration.zero)
+          : behavior,
+      onSpoilerVisibilityChanged: onSpoilerVisibilityChanged,
+      onPhaseChanged: onPhaseChanged,
+    );
+  }
+
   /// Returns a default configuration for the widget spoiler effect.
   ///
   /// This includes a strong blur effect and other default settings.
@@ -96,6 +158,7 @@ class WidgetSpoilerConfig extends SpoilerConfig {
   }) {
     return WidgetSpoilerConfig(
       imageFilter: imageFilter ?? this.imageFilter,
+      flutedGlass: flutedGlass,
       shaderConfig: shaderConfig ?? this.shaderConfig,
       particleConfig: particleConfig ?? this.particleConfig,
       fadeConfig: identical(fadeConfig, spoilerConfigUnset)
@@ -114,6 +177,7 @@ class WidgetSpoilerConfig extends SpoilerConfig {
   @override
   int get hashCode => Object.hash(
     imageFilter,
+    flutedGlass,
     particleConfig,
     fadeConfig,
     isEnabled,
@@ -130,6 +194,7 @@ class WidgetSpoilerConfig extends SpoilerConfig {
       identical(this, other) ||
       other is WidgetSpoilerConfig &&
           imageFilter == other.imageFilter &&
+          flutedGlass == other.flutedGlass &&
           particleConfig == other.particleConfig &&
           fadeConfig == other.fadeConfig &&
           isEnabled == other.isEnabled &&
