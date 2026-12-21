@@ -28,7 +28,6 @@ Widget buildMessage(String markup, TextStyle style) {
   if (parsed.mask.isEmpty) return Text(parsed.text, style: style);
 
   return SpoilerTextWrapper(
-    semanticsLabel: 'Message with hidden text',
     config: TextSpoilerConfig(
       isEnabled: true,
       enableGestureReveal: true,

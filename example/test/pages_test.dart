@@ -217,6 +217,20 @@ void main() {
     await _unmount(tester);
   });
 
+  testWidgets('chat bubbles keep their visible words for screen readers', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await _pumpPage(tester, const SpoilerChatPage(), _phone);
+    expect(find.bySemanticsLabel('Message with spoilers'), findsNothing);
+    expect(
+      find.bySemanticsLabel(RegExp('Code for the party is')),
+      findsOneWidget,
+    );
+    semantics.dispose();
+    await _unmount(tester);
+  });
+
   testWidgets('benchmark: leaving the page releases the forced backend', (
     tester,
   ) async {

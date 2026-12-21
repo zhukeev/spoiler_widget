@@ -187,7 +187,6 @@ class _Bubble extends StatelessWidget {
           borderRadius: BorderRadius.circular(16),
         ),
         child: SpoilerTextWrapper(
-          semanticsLabel: parsed.mask.isEmpty ? null : 'Message with spoilers',
           config: TextSpoilerConfig(
             // An empty list masks nothing — plain messages stay plain.
             textRanges: parsed.mask.ranges,
