@@ -4,9 +4,9 @@ import 'dart:ui' show Color, Offset, Path;
 /// A radial attractor that pulls particles toward [center].
 ///
 /// Models the `simpleAttractor` behavior the reference's dust emitter uses
-/// during the tap reveal: a spring-like acceleration scaled by [mass] and
-/// confined to [radius]. [stiffness] is the spring constant in s⁻² —
-/// uses 4.0.
+/// during the tap reveal: a spring-like acceleration, divided by each
+/// particle's `Particle.mass` and confined to [radius]. [stiffness] is the
+/// spring constant in s⁻² — the controller uses 4.0.
 class ParticleAttractor {
   const ParticleAttractor({
     required this.center,
@@ -68,7 +68,7 @@ class Particle extends Offset {
   final Path path;
 
   /// Inertial mass — scales how strongly [ParticleAttractor] accelerates
-  /// this particle. the reference's dust cells spawn mass 3.0 ± 2.0.
+  /// this particle. The reference's dust cells spawn mass 3.0 ± 2.0.
   final double mass;
 
   const Particle(
@@ -167,7 +167,7 @@ class Particle extends Offset {
 
     // Shockwave rings: while a ring front passes, the speck picks up
     // outward radial velocity. The amplitude decays over the ripple's
-    // 1.4s lifetime as the ring's energy spreads. Lifetime-bounded (1s)
+    // 1.4s lifetime as the ring's energy spreads. Lifetime-bounded
     // so the perturbation self-heals on respawn.
     for (final (rc, age) in ripples) {
       final rx = dx - rc.dx;

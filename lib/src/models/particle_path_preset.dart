@@ -111,24 +111,45 @@ class ParticlePathPreset {
       right.add(Offset(pt.dx - nx * halfWidth, pt.dy - ny * halfWidth));
     }
 
-    final path = Path()..moveTo(left.first.dx, left.first.dy);
-    for (final p in left.skip(1)) {
-      path.lineTo(p.dx, p.dy);
-    }
-    for (final p in right.reversed) {
+    final ribbon = [...left, ...right.reversed];
+    final path = Path()..moveTo(ribbon.first.dx, ribbon.first.dy);
+    for (final p in ribbon.skip(1)) {
       path.lineTo(p.dx, p.dy);
     }
     path.close();
 
-    // vertical stroke — overshooting the S terminals like a true $
-    path.addRect(
-      Rect.fromCenter(center: Offset.zero, width: 0.16, height: 2.24),
+    // Vertical stroke — overshooting the S terminals like a true $.
+    // It must wind the same way as the ribbon: under the nonZero fill
+    // opposite windings cancel where the contours overlap, punching
+    // holes where the stroke crosses the S.
+    var twiceArea = 0.0;
+    for (var i = 0; i < ribbon.length; i++) {
+      final a = ribbon[i];
+      final b = ribbon[(i + 1) % ribbon.length];
+      twiceArea += a.dx * b.dy - b.dx * a.dy;
+    }
+    final stroke = Rect.fromCenter(
+      center: Offset.zero,
+      width: 0.16,
+      height: 2.24,
     );
+    final corners = [
+      stroke.topLeft,
+      stroke.topRight,
+      stroke.bottomRight,
+      stroke.bottomLeft,
+    ]; // positive shoelace area (clockwise on screen)
+    final strokeContour = twiceArea >= 0 ? corners : corners.reversed.toList();
+    path.moveTo(strokeContour.first.dx, strokeContour.first.dy);
+    for (final c in strokeContour.skip(1)) {
+      path.lineTo(c.dx, c.dy);
+    }
+    path.close();
     return path;
   }
 
   /// Irregular grainy blob of the Telegram-style dust field —
-  /// vector backend — an uneven 8-point outline approximating the reference's
+  /// vector backend — an uneven 9-point outline approximating the reference's
   /// noise-texture speckle silhouette.
   static final ParticlePathPreset speckle = ParticlePathPreset(
     path: _buildSpecklePath(),

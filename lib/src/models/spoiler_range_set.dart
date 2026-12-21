@@ -75,9 +75,10 @@ class SpoilerRangeSet {
 
   /// Whether [offset] falls inside a masked range (always true when
   /// [coversAll]).
-  bool containsOffset(int offset) => rangeAtOffset(offset) != null;
+  bool containsOffset(int offset) => coversAll || rangeAtOffset(offset) != null;
 
-  /// The masked range containing [offset], if any.
+  /// The masked range containing [offset], if any. Always null when
+  /// [coversAll] — the whole document has no single range to report.
   TextRange? rangeAtOffset(int offset) {
     if (coversAll) return null; // whole document — no single range to report
     for (final r in ranges) {
@@ -87,14 +88,16 @@ class SpoilerRangeSet {
     return null;
   }
 
-  /// Whether [range] overlaps any masked range.
+  /// Whether [range] overlaps any masked range (always true when
+  /// [coversAll]).
   bool intersects(TextRange range) {
+    if (coversAll) return true;
     if (range.isCollapsed) return containsOffset(range.start);
     for (final r in ranges) {
       if (r.start >= range.end) break;
       if (range.start < r.end) return true;
     }
-    return coversAll;
+    return false;
   }
 
   /// Returns a mask with [range] added (merged into existing coverage).
@@ -106,9 +109,11 @@ class SpoilerRangeSet {
   /// Returns a mask with [range] subtracted from existing coverage.
   ///
   /// No-op when [coversAll] — "all minus a range" can't be expressed
-  /// without knowing the document length.
+  /// without knowing the document length — and for a collapsed [range],
+  /// which covers no characters.
   SpoilerRangeSet remove(TextRange range) {
-    if (coversAll || ranges.isEmpty || !intersects(range)) return this;
+    if (coversAll || range.isCollapsed || ranges.isEmpty) return this;
+    if (!intersects(range)) return this;
     final out = <TextRange>[];
     for (final r in ranges) {
       if (r.end <= range.start || r.start >= range.end) {
@@ -122,7 +127,7 @@ class SpoilerRangeSet {
         out.add(TextRange(start: range.end, end: r.end));
       }
     }
-    return SpoilerRangeSet._(out, coversAll: false);
+    return SpoilerRangeSet(out);
   }
 
   /// Returns a mask whose ranges are adjusted for an edit that turned
@@ -135,14 +140,14 @@ class SpoilerRangeSet {
     if (coversAll || ranges.isEmpty) return this;
     final span = textEditSpan(prev.text, next.text);
     if (span == null) return this;
-    return SpoilerRangeSet._(
+    // Re-normalize: a deletion can make two ranges touch.
+    return SpoilerRangeSet(
       shiftRangesForReplacement(
         ranges,
         spanStart: span.spanStart,
         removedLen: span.removedLen,
         insertedLen: span.insertedLen,
       ),
-      coversAll: false,
     );
   }
 
@@ -176,14 +181,14 @@ class SpoilerRangeSet {
       // NonTextUpdate and unknown delta kinds carry no text change.
       return this;
     }
-    return SpoilerRangeSet._(
+    // Re-normalize: a deletion can make two ranges touch.
+    return SpoilerRangeSet(
       shiftRangesForReplacement(
         ranges,
         spanStart: spanStart,
         removedLen: removedLen,
         insertedLen: insertedLen,
       ),
-      coversAll: false,
     );
   }
 

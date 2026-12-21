@@ -43,6 +43,15 @@ void main() {
       expect(ParticlePathPreset.dollar.areaFactor, lessThan(1.0));
     });
 
+    test('vertical stroke fills where it crosses the S ribbon', () {
+      // Regression: the ribbon and the stroke wound in opposite
+      // directions, so nonZero fill cancelled their overlaps into holes.
+      final path = ParticlePathPreset.dollar.path;
+      for (final y in [-1.05, -0.9, -0.5, -0.1, 0.0, 0.1, 0.5, 0.85, 1.05]) {
+        expect(path.contains(Offset(0, y)), isTrue, reason: 'y=$y');
+      }
+    });
+
     test('renders on vector backend without throwing', () {
       final drawer = VectorSpoilerDrawer();
       addTearDown(drawer.dispose);
