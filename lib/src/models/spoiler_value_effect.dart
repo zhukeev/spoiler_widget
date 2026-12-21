@@ -76,6 +76,11 @@ final class DecryptEffect extends SpoilerValueEffect {
   static const String _alphanumeric =
       'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghkmnpqrstuvwxyz0123456789';
 
+  /// The glyphs a hidden slot's width is measured over: [charset] when
+  /// set, else every glyph the automatic charset can pick. Never derived
+  /// from the value, so a template's hidden width doesn't depend on it.
+  String get measureGlyphs => charset ?? _alphanumeric;
+
   /// The charset scrambling [value]: [charset] when set, else digits for
   /// a numeric value and letters plus digits for anything else.
   String charsetFor(String value) {

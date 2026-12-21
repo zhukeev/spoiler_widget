@@ -142,7 +142,13 @@ class _SpoilerValueState extends State<SpoilerValue>
     if (hidden == _hidden) return;
     setState(() => _hidden = hidden);
     _reveal.duration = revealDurationFor(widget.effect, _cells.length);
-    if (_instant || _reduceMotion) {
+    // Hiding while the app is leaving the foreground is instant for every
+    // value on the controller, not only the one whose observer ran first,
+    // so none is mid-fade in the app-switcher snapshot.
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    final backgrounded =
+        lifecycle != null && lifecycle != AppLifecycleState.resumed;
+    if (_instant || _reduceMotion || (hidden && backgrounded)) {
       _reveal.value = hidden ? 0 : 1;
     } else {
       hidden ? _reveal.reverse() : _reveal.forward();
@@ -178,6 +184,40 @@ class _SpoilerValueState extends State<SpoilerValue>
     _haptic();
   }
 
+  /// Whether the current hold or hover revealed the value — only then
+  /// does lifting the pointer or leaving hide it again.
+  bool _peeking = false;
+
+  void _peekStart() {
+    if (!_controller.isHidden) return;
+    _peeking = true;
+    _gestureSet(false);
+  }
+
+  void _peekEnd() {
+    if (!_peeking) return;
+    _peeking = false;
+    _gestureSet(true);
+  }
+
+  /// A screen-reader or keyboard activation: like a tap, except that
+  /// every gesture mode toggles, and [SpoilerRevealGesture.tapOnce] only
+  /// reveals.
+  void _activate() {
+    if (_behavior.revealGesture == SpoilerRevealGesture.tapOnce) {
+      _gestureSet(false);
+    } else {
+      _gestureSet(!_controller.isHidden);
+    }
+  }
+
+  static const Set<PointerDeviceKind> _touchKinds = {
+    PointerDeviceKind.touch,
+    PointerDeviceKind.stylus,
+    PointerDeviceKind.invertedStylus,
+    PointerDeviceKind.unknown,
+  };
+
   void _onTap() {
     switch (_behavior.revealGesture) {
       case SpoilerRevealGesture.tapOnce:
@@ -197,7 +237,7 @@ class _SpoilerValueState extends State<SpoilerValue>
         event.logicalKey != LogicalKeyboardKey.space) {
       return KeyEventResult.ignored;
     }
-    _controller.toggle();
+    _activate();
     return KeyEventResult.handled;
   }
 
@@ -244,7 +284,7 @@ class _SpoilerValueState extends State<SpoilerValue>
           ? revealHint
           : null,
       button: widget.enableGestureReveal,
-      onTap: widget.enableGestureReveal ? _controller.toggle : null,
+      onTap: widget.enableGestureReveal ? _activate : null,
       excludeSemantics: true,
       child: result,
     );
@@ -254,23 +294,28 @@ class _SpoilerValueState extends State<SpoilerValue>
       result = GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: gesture == SpoilerRevealGesture.hold ? null : _onTap,
+        // Hover reveals a mouse by pointing; only touch, which can't
+        // hover, toggles by tapping.
+        supportedDevices: gesture == SpoilerRevealGesture.hover
+            ? _touchKinds
+            : null,
         child: result,
       );
       if (gesture == SpoilerRevealGesture.hold) {
         result = Listener(
           behavior: HitTestBehavior.opaque,
-          onPointerDown: (_) => _gestureSet(false),
-          onPointerUp: (_) => _gestureSet(true),
-          onPointerCancel: (_) => _gestureSet(true),
+          onPointerDown: (_) => _peekStart(),
+          onPointerUp: (_) => _peekEnd(),
+          onPointerCancel: (_) => _peekEnd(),
           child: result,
         );
       } else if (gesture == SpoilerRevealGesture.hover) {
         result = MouseRegion(
           onEnter: (e) {
-            if (e.kind == PointerDeviceKind.mouse) _gestureSet(false);
+            if (e.kind == PointerDeviceKind.mouse) _peekStart();
           },
           onExit: (e) {
-            if (e.kind == PointerDeviceKind.mouse) _gestureSet(true);
+            if (e.kind == PointerDeviceKind.mouse) _peekEnd();
           },
           child: result,
         );

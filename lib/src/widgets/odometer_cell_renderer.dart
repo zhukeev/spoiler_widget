@@ -70,6 +70,7 @@ class OdometerRowState extends State<OdometerRow>
   late final Ticker _ticker;
   double _spinBase = 0;
   double _spinTime = 0;
+  final ValueNotifier<double> _spinClock = ValueNotifier<double>(0);
 
   /// Each drum's position when the reveal left 0 — the point it rolls
   /// from to its digit.
@@ -84,10 +85,10 @@ class OdometerRowState extends State<OdometerRow>
   void initState() {
     super.initState();
     _lastReveal = widget.reveal.value;
+    // The spin repaints the drums only: no rebuild per frame.
     _ticker = createTicker((elapsed) {
-      setState(() {
-        _spinTime = _spinBase + elapsed.inMicroseconds / 1e6;
-      });
+      _spinTime = _spinBase + elapsed.inMicroseconds / 1e6;
+      _spinClock.value = _spinTime;
     });
     widget.reveal.addListener(_onReveal);
     _captureFrom();
@@ -134,9 +135,12 @@ class OdometerRowState extends State<OdometerRow>
   /// Drum [i]'s position, in digits, from the spin clock. Each drum runs
   /// at its own speed and starts at its own phase, so they never line up.
   double _spinPos(int i) {
-    final spread = 0.8 + 0.4 * ((i * 37) % 10) / 10;
+    // Keyed by the position from the right — the edge cells line up on —
+    // so a value outgrowing the template doesn't make the drums jump.
+    final k = widget.cells.length - 1 - i;
+    final spread = 0.8 + 0.4 * ((k * 37) % 10) / 10;
     final period = widget.effect.spinPeriod.inMicroseconds / 1e6 * spread;
-    final phase = (i * 3.7) % 10;
+    final phase = (k * 3.7) % 10;
     return phase + (period <= 0 ? 0 : _spinTime * 10 / period);
   }
 
@@ -149,8 +153,12 @@ class OdometerRowState extends State<OdometerRow>
     if (total <= 0) return widget.reveal.value >= 1 ? 1 : 0;
     final start = (e.stagger * i).inMicroseconds / total;
     final end = (e.stagger * i + e.settleDuration).inMicroseconds / total;
+    if (end <= start) return widget.reveal.value > start ? 1 : 0;
     final t = ((widget.reveal.value - start) / (end - start)).clamp(0.0, 1.0);
-    return e.curve.transform(t);
+    if (t >= 1) return 1;
+    // An overshooting curve must not count as settled before its end:
+    // a settled cell shows the real character as text.
+    return e.curve.transform(t).clamp(0.0, 0.999);
   }
 
   static bool _isDigit(String? c) =>
@@ -215,6 +223,7 @@ class OdometerRowState extends State<OdometerRow>
   void dispose() {
     widget.reveal.removeListener(_onReveal);
     _ticker.dispose();
+    _spinClock.dispose();
     for (final p in _digitPainters) {
       p.dispose();
     }
@@ -254,8 +263,9 @@ class OdometerRowState extends State<OdometerRow>
       height: lineHeight,
       child: CustomPaint(
         painter: _DrumPainter(
-          position: _drumPos(i, q, target),
+          position: () => _drumPos(i, q, target),
           digits: _digitPainters,
+          repaint: _spinClock,
         ),
       ),
     );
@@ -307,21 +317,32 @@ class OdometerRowState extends State<OdometerRow>
       }
     }
 
-    return Row(mainAxisSize: MainAxisSize.min, children: children);
+    // Digits read left to right in every locale.
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      textDirection: TextDirection.ltr,
+      children: children,
+    );
   }
 }
 
 class _DrumPainter extends CustomPainter {
-  _DrumPainter({required this.position, required this.digits});
+  _DrumPainter({
+    required this.position,
+    required this.digits,
+    required Listenable repaint,
+  }) : super(repaint: repaint);
 
-  final double position;
+  /// Read at paint time, so the spin clock repaints without a rebuild.
+  final double Function() position;
   final List<TextPainter> digits;
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.clipRect(Offset.zero & size);
-    final base = position.floor();
-    final frac = position - base;
+    final at = position();
+    final base = at.floor();
+    final frac = at - base;
     for (var k = 0; k < 2; k++) {
       final painter = digits[(base + k) % 10];
       final dy = (k - frac) * size.height;
@@ -330,6 +351,5 @@ class _DrumPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_DrumPainter old) =>
-      old.position != position || old.digits != digits;
+  bool shouldRepaint(_DrumPainter old) => true;
 }

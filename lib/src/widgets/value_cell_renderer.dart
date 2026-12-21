@@ -64,6 +64,7 @@ class StaticCellRenderer extends ValueCellRenderer {
     final slotWidth = measureSlotWidth(context, style, slotGlyphs);
     return Row(
       mainAxisSize: MainAxisSize.min,
+      textDirection: TextDirection.ltr,
       crossAxisAlignment: CrossAxisAlignment.baseline,
       textBaseline: TextBaseline.alphabetic,
       children: [

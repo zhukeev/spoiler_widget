@@ -19,7 +19,7 @@ class DecryptCellRenderer extends ValueCellRenderer {
   final math.Random? random;
 
   @override
-  String get slotGlyphs => charset;
+  String get slotGlyphs => effect.measureGlyphs;
 
   @override
   Widget build(
@@ -43,6 +43,7 @@ class DecryptCellRenderer extends ValueCellRenderer {
     return DecryptRow(
       effect: effect,
       charset: charset,
+      measureGlyphs: effect.measureGlyphs,
       random: random,
       cells: cells,
       style: style,
@@ -57,6 +58,7 @@ class DecryptRow extends StatefulWidget {
     super.key,
     required this.effect,
     required this.charset,
+    required this.measureGlyphs,
     required this.cells,
     required this.style,
     required this.reveal,
@@ -65,6 +67,10 @@ class DecryptRow extends StatefulWidget {
 
   final DecryptEffect effect;
   final String charset;
+
+  /// The glyphs slot width is measured over (see
+  /// [DecryptEffect.measureGlyphs]).
+  final String measureGlyphs;
   final List<ValueCell> cells;
   final TextStyle style;
   final Animation<double> reveal;
@@ -182,7 +188,7 @@ class DecryptRowState extends State<DecryptRow>
   @override
   Widget build(BuildContext context) {
     final style = widget.style;
-    final slotWidth = measureSlotWidth(context, style, widget.charset);
+    final slotWidth = measureSlotWidth(context, style, widget.measureGlyphs);
     Widget scramble(int i) => SizedBox(
       width: slotWidth,
       child: Text(_scrambled[i], style: style, textAlign: TextAlign.center),
@@ -206,6 +212,11 @@ class DecryptRowState extends State<DecryptRow>
         children.add(revealed == null ? _sized(1 - q, literal) : literal);
       }
     }
-    return Row(mainAxisSize: MainAxisSize.min, children: children);
+    // Codes and keys read left to right in every locale.
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      textDirection: TextDirection.ltr,
+      children: children,
+    );
   }
 }
