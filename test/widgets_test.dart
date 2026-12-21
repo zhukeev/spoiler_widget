@@ -156,12 +156,18 @@ void main() {
     await tester.pump();
 
     expect(lastVisibility, isNull);
+    // The detector stays in the tree (so toggling the flag doesn't
+    // remount the child) but recognizes nothing.
     expect(
-      find.descendant(
-        of: find.byType(SpoilerTextWrapper),
-        matching: find.byType(GestureDetector),
-      ),
-      findsNothing,
+      tester
+          .widget<GestureDetector>(
+            find.descendant(
+              of: find.byType(SpoilerTextWrapper),
+              matching: find.byType(GestureDetector),
+            ),
+          )
+          .onTapDown,
+      isNull,
     );
   });
 

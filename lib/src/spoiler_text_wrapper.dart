@@ -180,9 +180,12 @@ class _SpoilerTextWrapperState extends State<SpoilerTextWrapper>
       child: widget.child,
       builder: (context, child) {
         final config = _config;
-        Widget result = config.excludeSemantics
-            ? ExcludeSemantics(child: child!)
-            : child!;
+        // Stays in the tree either way, so flipping the flag doesn't
+        // remount the child.
+        Widget result = ExcludeSemantics(
+          excluding: config.excludeSemantics,
+          child: child!,
+        );
 
         result = SpoilerInteraction.shieldChild(
           config: config,

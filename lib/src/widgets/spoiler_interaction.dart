@@ -67,17 +67,16 @@ class SpoilerInteraction extends StatefulWidget {
   }
 
   /// Wraps [child] so it ignores pointers while any of [controllers]
-  /// still covers it — a no-op unless [shieldsChild]. The wrapper stays
-  /// in the tree either way a config asks for it, so the child keeps
-  /// its state across reveals.
+  /// still covers it — inert unless [shieldsChild]. The wrapper stays in
+  /// the tree whatever the config and state, so the child keeps its
+  /// state across reveals and config changes.
   static Widget shieldChild({
     required SpoilerConfig config,
     required List<SpoilerController> controllers,
     required Widget child,
   }) {
-    if (!shieldsChild(config)) return child;
     return AbsorbPointer(
-      absorbing: controllers.any((c) => c.isEnabled),
+      absorbing: shieldsChild(config) && controllers.any((c) => c.isEnabled),
       child: child,
     );
   }
@@ -230,6 +229,11 @@ class _SpoilerInteractionState extends State<SpoilerInteraction> {
     _peeking.removeWhere((c) => !widget.controllers.contains(c));
   }
 
+  static const Map<ShortcutActivator, Intent> _activateShortcuts = {
+    SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+    SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+  };
+
   static const Set<PointerDeviceKind> _touchKinds = {
     PointerDeviceKind.touch,
     PointerDeviceKind.stylus,
@@ -237,115 +241,110 @@ class _SpoilerInteractionState extends State<SpoilerInteraction> {
     PointerDeviceKind.unknown,
   };
 
-  Widget _wrapGesture(Widget child) {
-    switch (_gesture) {
-      case SpoilerRevealGesture.tap:
-        return GestureDetector(
-          behavior: widget.hitTestBehavior,
-          onTapDown: _onTapDown,
-          child: child,
-        );
-      case SpoilerRevealGesture.tapOnce:
-        // Once everything is revealed the detector stops recognizing
-        // (it stays in the tree so the child keeps its state), and taps
-        // reach the content underneath.
-        return GestureDetector(
-          behavior: widget.hitTestBehavior,
-          onTapDown: widget.controllers.any((c) => c.isHiddenOrHiding)
-              ? _onTapDown
+  /// The gesture layers, all of them always in the tree — the gesture and
+  /// [SpoilerConfig.enableGestureReveal] only switch their callbacks.
+  /// Adding or swapping a wrapper would change the tree's shape above
+  /// the child and remount it, dropping its state (a playing video, a
+  /// focused field, a scroll position).
+  Widget _wrapGesture(Widget child, {required bool interactive}) {
+    final gesture = interactive ? _gesture : null;
+    final behavior = interactive
+        ? widget.hitTestBehavior
+        : HitTestBehavior.deferToChild;
+    final hold = gesture == SpoilerRevealGesture.hold;
+    final hover = gesture == SpoilerRevealGesture.hover;
+    final scratch = gesture == SpoilerRevealGesture.scratch;
+
+    final GestureTapDownCallback? onTapDown = switch (gesture) {
+      SpoilerRevealGesture.tap || SpoilerRevealGesture.hover => _onTapDown,
+      // Once everything is revealed the detector stops recognizing, and
+      // taps reach the content underneath.
+      SpoilerRevealGesture.tapOnce =>
+        widget.controllers.any((c) => c.isHiddenOrHiding) ? _onTapDown : null,
+      SpoilerRevealGesture.scratch => (d) => _scratch(
+        d.localPosition,
+        continueStroke: false,
+      ),
+      SpoilerRevealGesture.hold || null => null,
+    };
+
+    return MouseRegion(
+      opaque: false,
+      onEnter: hover ? (event) => _peekAt(event.localPosition) : null,
+      onHover: hover ? (event) => _peekAt(event.localPosition) : null,
+      onExit: hover ? (event) => _endPeek(event.localPosition) : null,
+      child: Listener(
+        behavior: hold ? behavior : HitTestBehavior.deferToChild,
+        onPointerDown: hold ? (event) => _peekAt(event.localPosition) : null,
+        onPointerUp: hold ? (event) => _endPeek(event.localPosition) : null,
+        onPointerCancel: hold ? (event) => _endPeek(event.localPosition) : null,
+        child: GestureDetector(
+          behavior: hold ? HitTestBehavior.deferToChild : behavior,
+          // Touch can't hover — it toggles instead.
+          supportedDevices: hover ? _touchKinds : null,
+          onTapDown: onTapDown,
+          onPanStart: scratch
+              ? (d) => _scratch(d.localPosition, continueStroke: false)
+              : null,
+          onPanUpdate: scratch
+              ? (d) => _scratch(d.localPosition, continueStroke: true)
               : null,
           child: child,
-        );
-      case SpoilerRevealGesture.hold:
-        return Listener(
-          behavior: widget.hitTestBehavior,
-          onPointerDown: (event) => _peekAt(event.localPosition),
-          onPointerUp: (event) => _endPeek(event.localPosition),
-          onPointerCancel: (event) => _endPeek(event.localPosition),
-          child: child,
-        );
-      case SpoilerRevealGesture.hover:
-        return MouseRegion(
-          opaque: false,
-          onEnter: (event) => _peekAt(event.localPosition),
-          onHover: (event) => _peekAt(event.localPosition),
-          onExit: (event) => _endPeek(event.localPosition),
-          // Touch can't hover — it toggles instead.
-          child: GestureDetector(
-            behavior: widget.hitTestBehavior,
-            supportedDevices: _touchKinds,
-            onTapDown: _onTapDown,
-            child: child,
-          ),
-        );
-      case SpoilerRevealGesture.scratch:
-        return GestureDetector(
-          behavior: widget.hitTestBehavior,
-          onTapDown: (d) => _scratch(d.localPosition, continueStroke: false),
-          onPanStart: (d) => _scratch(d.localPosition, continueStroke: false),
-          onPanUpdate: (d) => _scratch(d.localPosition, continueStroke: true),
-          child: child,
-        );
-    }
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    var result = widget.child;
     final interactive = widget.config.enableGestureReveal;
+    final keyboard = interactive && _behavior.keyboardReveal;
+    final showRing = keyboard && _showFocusRing;
 
-    if (interactive) {
-      result = _wrapGesture(result);
+    Widget result = FocusableActionDetector(
+      enabled: keyboard,
+      shortcuts: keyboard ? _activateShortcuts : const {},
+      actions: <Type, Action<Intent>>{
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            if (keyboard) _activateAll();
+            return null;
+          },
+        ),
+      },
+      onShowFocusHighlight: (show) {
+        if (show != _showFocusRing) setState(() => _showFocusRing = show);
+      },
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          border: showRing
+              ? Border.all(
+                  color: Theme.of(context).colorScheme.primary,
+                  width: 2,
+                )
+              : null,
+          borderRadius: const BorderRadius.all(Radius.circular(4)),
+        ),
+        child: _wrapGesture(widget.child, interactive: interactive),
+      ),
+    );
 
-      if (_behavior.keyboardReveal) {
-        result = FocusableActionDetector(
-          shortcuts: const <ShortcutActivator, Intent>{
-            SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
-            SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
-          },
-          actions: <Type, Action<Intent>>{
-            ActivateIntent: CallbackAction<ActivateIntent>(
-              onInvoke: (_) {
-                _activateAll();
-                return null;
-              },
-            ),
-          },
-          onShowFocusHighlight: (show) {
-            if (show != _showFocusRing) setState(() => _showFocusRing = show);
-          },
-          child: DecoratedBox(
-            position: DecorationPosition.foreground,
-            decoration: BoxDecoration(
-              border: _showFocusRing
-                  ? Border.all(
-                      color: Theme.of(context).colorScheme.primary,
-                      width: 2,
-                    )
-                  : null,
-              borderRadius: const BorderRadius.all(Radius.circular(4)),
-            ),
-            child: result,
-          ),
-        );
-      }
-    }
-
+    // Always built, like the layers above: a config that reads hidden
+    // content aloud only turns the node off.
     final label = widget.semanticsLabel;
-    if (label != null || !_behavior.readHiddenContent) {
-      result = SpoilerSemantics(
-        key: _semanticsKey,
-        hidden: _masked.isNotEmpty,
-        hiddenRanges: _hiddenRanges(),
-        label: _behavior.hiddenLabel,
-        wholeLabel: label,
-        hint: _behavior.revealHint,
-        onReveal: interactive ? _revealForScreenReader : null,
-        focusable: interactive && _behavior.keyboardReveal,
-        child: result,
-      );
-    }
-
-    return result;
+    final active = label != null || !_behavior.readHiddenContent;
+    return SpoilerSemantics(
+      key: _semanticsKey,
+      active: active,
+      hidden: active && _masked.isNotEmpty,
+      hiddenRanges: active ? _hiddenRanges() : null,
+      label: _behavior.hiddenLabel,
+      wholeLabel: label,
+      hint: _behavior.revealHint,
+      onReveal: interactive ? _revealForScreenReader : null,
+      focusable: keyboard,
+      child: result,
+    );
   }
 }
