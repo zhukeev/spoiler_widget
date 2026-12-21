@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:spoiler_widget/src/models/spoiler_configs.dart';
-import 'package:spoiler_widget/src/models/spoiler_controller.dart';
+import 'package:spoiler_widget/src/models/spoiler_reveal_target.dart';
 import 'package:spoiler_widget/src/widgets/spoiler_semantics.dart';
 
 /// The pointer / keyboard / semantics shell the spoiler widgets share.
@@ -15,7 +15,9 @@ import 'package:spoiler_widget/src/widgets/spoiler_semantics.dart';
 /// Wraps the render object built for [controllers] — every one of them
 /// paints in the same coordinate space as [child], so a local pointer
 /// position can be hit-tested against each in turn. One controller is
-/// the usual case; several means individually revealed ranges.
+/// the usual case; several means individually revealed ranges. A
+/// controller is any [SpoilerRevealTarget]: the particle cover's
+/// `SpoilerController`, or a `SpoilerValue`'s adapter.
 ///
 /// Must be built inside a builder that already listens to the
 /// controllers: what it installs depends on their state.
@@ -23,20 +25,32 @@ class SpoilerInteraction extends StatefulWidget {
   const SpoilerInteraction({
     super.key,
     required this.controllers,
-    required this.config,
+    required this.enableGestureReveal,
+    required this.behavior,
     required this.child,
     this.semanticsLabel,
+    this.revealAnnouncement,
     this.controllerRanges,
     this.hitTestBehavior = HitTestBehavior.translucent,
     this.supportsScratch = false,
+    this.revealOnTapUp = false,
   });
 
-  final List<SpoilerController> controllers;
-  final SpoilerConfig config;
+  final List<SpoilerRevealTarget> controllers;
+
+  /// [SpoilerConfig.enableGestureReveal]: off leaves only programmatic
+  /// reveals — no pointer, keyboard or screen-reader activation.
+  final bool enableGestureReveal;
+
+  final SpoilerBehavior behavior;
   final Widget child;
 
   /// Replaces the subtree's semantics while anything is masked.
   final String? semanticsLabel;
+
+  /// What a screen-reader reveal announces. Null reads the text below,
+  /// which is right when the content stays in the tree while hidden.
+  final String Function()? revealAnnouncement;
 
   /// The text ranges each of [controllers] hides, index for index; a null
   /// entry, or no list, means the controller hides everything. Screen
@@ -48,6 +62,12 @@ class SpoilerInteraction extends StatefulWidget {
   /// Whether the render pipeline underneath can show a scratched cover.
   /// Without it [SpoilerRevealGesture.scratch] behaves like a tap.
   final bool supportsScratch;
+
+  /// Whether a tap acts when it completes rather than when the finger
+  /// lands. A tap-down also fires for a finger that rests briefly and
+  /// then scrolls, so content in scrolling lists — values above all —
+  /// reveals only on a real tap.
+  final bool revealOnTapUp;
 
   /// Whether [config]'s gesture needs the content underneath to stay out
   /// of the gesture arena while it is covered. A tappable child would
@@ -72,7 +92,7 @@ class SpoilerInteraction extends StatefulWidget {
   /// state across reveals and config changes.
   static Widget shieldChild({
     required SpoilerConfig config,
-    required List<SpoilerController> controllers,
+    required List<SpoilerRevealTarget> controllers,
     required Widget child,
   }) {
     return AbsorbPointer(
@@ -88,11 +108,15 @@ class SpoilerInteraction extends StatefulWidget {
 class _SpoilerInteractionState extends State<SpoilerInteraction> {
   /// Controllers revealed by a hold or hover that must be covered again
   /// when the pointer lifts or leaves.
-  final Set<SpoilerController> _peeking = Set<SpoilerController>.identity();
+  final Set<SpoilerRevealTarget> _peeking = Set<SpoilerRevealTarget>.identity();
+
+  /// Controllers under the held or hovering pointer. A peek reveals only
+  /// on entering one, so moving within it does not undo an auto-hide.
+  final Set<SpoilerRevealTarget> _entered = Set<SpoilerRevealTarget>.identity();
 
   bool _showFocusRing = false;
 
-  SpoilerBehavior get _behavior => widget.config.behavior;
+  SpoilerBehavior get _behavior => widget.behavior;
 
   SpoilerRevealGesture get _gesture {
     final gesture = _behavior.revealGesture;
@@ -128,13 +152,15 @@ class _SpoilerInteractionState extends State<SpoilerInteraction> {
   void _peekAt(Offset position) {
     for (final controller in widget.controllers) {
       if (controller.hitTest(position)) {
+        if (!_entered.add(controller)) continue;
         if (controller.isHiddenOrHiding) {
           controller.reveal(from: position);
           _peeking.add(controller);
           _haptic();
         }
-      } else if (_peeking.remove(controller)) {
-        controller.hide(from: position);
+      } else {
+        _entered.remove(controller);
+        if (_peeking.remove(controller)) controller.hide(from: position);
       }
     }
   }
@@ -144,6 +170,7 @@ class _SpoilerInteractionState extends State<SpoilerInteraction> {
       controller.hide(from: position);
     }
     _peeking.clear();
+    _entered.clear();
   }
 
   // ---- scratch -----------------------------------------------------------
@@ -194,7 +221,7 @@ class _SpoilerInteractionState extends State<SpoilerInteraction> {
     final node =
         _semanticsKey.currentContext?.findRenderObject()
             as RenderSpoilerSemantics?;
-    final text = node?.plainText ?? '';
+    final text = widget.revealAnnouncement?.call() ?? node?.plainText ?? '';
     if (text.isNotEmpty) {
       // sendAnnouncement replaces this from Flutter 3.35; the package still
       // supports 3.32.
@@ -227,6 +254,7 @@ class _SpoilerInteractionState extends State<SpoilerInteraction> {
   void didUpdateWidget(covariant SpoilerInteraction oldWidget) {
     super.didUpdateWidget(oldWidget);
     _peeking.removeWhere((c) => !widget.controllers.contains(c));
+    _entered.removeWhere((c) => !widget.controllers.contains(c));
   }
 
   static const Map<ShortcutActivator, Intent> _activateShortcuts = {
@@ -282,7 +310,16 @@ class _SpoilerInteractionState extends State<SpoilerInteraction> {
           behavior: hold ? HitTestBehavior.deferToChild : behavior,
           // Touch can't hover — it toggles instead.
           supportedDevices: hover ? _touchKinds : null,
-          onTapDown: onTapDown,
+          onTapDown: widget.revealOnTapUp ? null : onTapDown,
+          onTapUp: widget.revealOnTapUp && onTapDown != null
+              ? (d) => onTapDown(
+                  TapDownDetails(
+                    globalPosition: d.globalPosition,
+                    localPosition: d.localPosition,
+                    kind: d.kind,
+                  ),
+                )
+              : null,
           onPanStart: scratch
               ? (d) => _scratch(d.localPosition, continueStroke: false)
               : null,
@@ -297,7 +334,7 @@ class _SpoilerInteractionState extends State<SpoilerInteraction> {
 
   @override
   Widget build(BuildContext context) {
-    final interactive = widget.config.enableGestureReveal;
+    final interactive = widget.enableGestureReveal;
     final keyboard = interactive && _behavior.keyboardReveal;
     final showRing = keyboard && _showFocusRing;
 

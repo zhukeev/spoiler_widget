@@ -4,6 +4,7 @@ import 'package:flutter_driver/driver_extension.dart';
 import 'package:spoiler_widget/spoiler_widget.dart';
 // Each demo is a deferred import: on the web its code is a separate file
 // that downloads the first time the demo is opened, so the list loads fast.
+import 'pages/balance_page.dart' deferred as balance;
 import 'pages/media_feed_page.dart' deferred as media_feed;
 import 'pages/playground/playground_page.dart' deferred as playground;
 import 'pages/secret_field_page.dart' deferred as secret_field;
@@ -107,6 +108,13 @@ class _DemoListPage extends StatelessWidget {
         _loadMediaFeed,
       ),
       _DemoEntry(
+        'Balance',
+        'Amounts that roll in like an odometer and hide their length, '
+            'codes that decrypt into place.',
+        Icons.account_balance_wallet_outlined,
+        _loadBalance,
+      ),
+      _DemoEntry(
         'Secret fields',
         'Card numbers and codes: hold to look, hidden in background, no '
             'copying from under the cover.',
@@ -166,7 +174,7 @@ Future<Widget> _loadPlayground([String? effect]) async {
   return playground.PlaygroundPage(initialEffect: effect);
 }
 
-/// The demo a web link asks for: `?demo=playground|chat|feed|secrets|
+/// The demo a web link asks for: `?demo=playground|chat|feed|secrets|balance|
 /// benchmark`, plus `&effect=` and an effect name for the playground
 /// (e.g. `&effect=sequins`).
 /// Null when the link names none.
@@ -178,6 +186,7 @@ Future<Widget> Function()? demoFromLink(Uri uri) {
     'chat' => _loadChat,
     'feed' => _loadMediaFeed,
     'secrets' => _loadSecretFields,
+    'balance' => _loadBalance,
     'benchmark' => _loadBenchmark,
     _ => null,
   };
@@ -191,6 +200,11 @@ Future<Widget> _loadChat() async {
 Future<Widget> _loadMediaFeed() async {
   await media_feed.loadLibrary();
   return media_feed.MediaFeedPage();
+}
+
+Future<Widget> _loadBalance() async {
+  await balance.loadLibrary();
+  return balance.BalancePage();
 }
 
 Future<Widget> _loadSecretFields() async {

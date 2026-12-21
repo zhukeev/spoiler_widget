@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -9,6 +8,8 @@ import 'package:spoiler_widget/src/models/particle.dart';
 import 'package:spoiler_widget/src/models/spoiler_configs.dart';
 import 'package:spoiler_widget/src/models/spoiler_drawing_strategy.dart';
 import 'package:spoiler_widget/src/models/spoiler_fade.dart';
+import 'package:spoiler_widget/src/models/spoiler_lifecycle.dart';
+import 'package:spoiler_widget/src/models/spoiler_reveal_target.dart';
 
 export 'package:spoiler_widget/src/models/drawer_host.dart'
     show SpoilerLogCallback, debugForcedParticleBackend, debugSpoilerLogger;
@@ -31,7 +32,7 @@ export 'package:spoiler_widget/src/models/drawer_host.dart'
 ///  - Call [initializeParticles] to set up the bounding path, the configuration (e.g. fade, color, speed).
 ///  - Use [toggle], [enable], or [disable] to turn the spoiler effect on/off.
 ///  - In your painting code, call [drawParticles] to render the moving particles.
-class SpoilerController extends ChangeNotifier {
+class SpoilerController extends ChangeNotifier implements SpoilerRevealTarget {
   // ---------------------------------------------------------------------------
   // Fields
   // ---------------------------------------------------------------------------
@@ -162,6 +163,7 @@ class SpoilerController extends ChangeNotifier {
   TickerProvider get tickerProvider => _tickerProvider;
 
   /// True if the spoiler effect is currently on (particles + fade).
+  @override
   bool get isEnabled => _isEnabled;
 
   /// Ticks once per animation frame while the spoiler is active.
@@ -267,6 +269,7 @@ class SpoilerController extends ChangeNotifier {
   bool get debugIsTicking => _particleCtrl.isAnimating;
 
   /// Where the spoiler is in its hide/reveal cycle.
+  @override
   SpoilerPhase get phase {
     if (!_isEnabled) return SpoilerPhase.revealed;
     if (_fade.isRevealing) return SpoilerPhase.revealing;
@@ -275,7 +278,17 @@ class SpoilerController extends ChangeNotifier {
   }
 
   SpoilerPhase? _lastPhase;
-  Timer? _autoHideTimer;
+
+  late final SpoilerLifecycle _lifecycle = SpoilerLifecycle(
+    onAutoHide: () {
+      if (_isDisposed || _isEnabled) return;
+      hide();
+    },
+    onBackground: () {
+      if (_isDisposed) return;
+      if (!_isEnabled || _fade.isRevealing) hide(animate: false);
+    },
+  );
 
   /// Reports a phase change to [SpoilerConfig.onPhaseChanged] and keeps
   /// the auto-hide timer in step. [silent] records the phase without
@@ -286,42 +299,13 @@ class SpoilerController extends ChangeNotifier {
     if (next == _lastPhase) return;
     _lastPhase = next;
 
-    _autoHideTimer?.cancel();
-    _autoHideTimer = null;
+    _lifecycle.covered();
     if (silent) return;
 
-    final autoHide = _config.behavior.autoHideAfter;
-    if (next == SpoilerPhase.revealed && autoHide != null) {
-      _autoHideTimer = Timer(autoHide, () {
-        _autoHideTimer = null;
-        if (_isDisposed || _isEnabled) return;
-        hide();
-      });
+    if (next == SpoilerPhase.revealed) {
+      _lifecycle.revealed(_config.behavior.autoHideAfter);
     }
     _config.onPhaseChanged?.call(next);
-  }
-
-  _SpoilerLifecycleObserver? _lifecycleObserver;
-
-  /// Registers (or drops) the app-lifecycle observer to match
-  /// [SpoilerBehavior.hideOnAppBackground].
-  void _syncLifecycleObserver() {
-    final wanted = _config.behavior.hideOnAppBackground;
-    if (wanted == (_lifecycleObserver != null)) return;
-    if (wanted) {
-      _lifecycleObserver = _SpoilerLifecycleObserver(_onAppLifecycleChanged);
-      WidgetsBinding.instance.addObserver(_lifecycleObserver!);
-    } else {
-      WidgetsBinding.instance.removeObserver(_lifecycleObserver!);
-      _lifecycleObserver = null;
-    }
-  }
-
-  void _onAppLifecycleChanged(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed || _isDisposed) return;
-    // Anything short of resumed may be snapshotted by the OS (app
-    // switcher) — cover instantly; a sweep wouldn't get its frames.
-    if (!_isEnabled || _fade.isRevealing) hide(animate: false);
   }
 
   // ---------------------------------------------------------------------------
@@ -395,6 +379,7 @@ class SpoilerController extends ChangeNotifier {
   /// [SpoilerBehavior.scratchRevealThreshold] of the area is cleared the
   /// spoiler reveals. Returns false when [point] is outside the spoiler
   /// or it isn't fully hidden.
+  @override
   bool scratchAt(Offset point, {bool continueStroke = true}) {
     final bounds = _spoilerBounds;
     if (phase != SpoilerPhase.hidden ||
@@ -908,7 +893,7 @@ class SpoilerController extends ChangeNotifier {
     _rawConfig = config;
     _config = config = _resolveConfig(config);
     _invalidateClipCaches();
-    _syncLifecycleObserver();
+    _lifecycle.syncBehavior(_config.behavior);
 
     // While the fade-out is playing, keep the previous region so the
     // shrinking-circle clip and its particles survive the transition —
@@ -1026,6 +1011,7 @@ class SpoilerController extends ChangeNotifier {
   /// or null when nothing is masked — a reliable hit target for a11y
   /// reveal actions that call [toggle] without a real pointer position.
   /// ([spoilerBounds.center] can fall in the gap between disjoint regions.)
+  @override
   Offset? get revealAnchor =>
       _spoilerRects.isEmpty ? null : _spoilerRects.first.center;
 
@@ -1036,6 +1022,7 @@ class SpoilerController extends ChangeNotifier {
   /// reveal is armed waiting for bounds. During this window the growing /
   /// shrinking circle clip controls visibility, so consumers that hide
   /// masked content directly (e.g. transparent text spans) should hold off.
+  @override
   bool get isTransitioning => _fade.isTransitioning;
 
   /// Turn on the spoiler effect: show the fade from 0→1 (if configured),
@@ -1103,13 +1090,16 @@ class SpoilerController extends ChangeNotifier {
 
   /// Whether [point] (in the spoiler's local coordinates) lies inside the
   /// masked region — the hit test [toggle] applies.
+  @override
   bool hitTest(Offset point) => _spoilerPath.contains(point);
 
   /// True while the content is covered or on its way to being covered —
   /// the state in which a gesture should reveal rather than hide.
+  @override
   bool get isHiddenOrHiding => _isEnabled && !_fade.isRevealing;
 
   /// Toggle the spoiler effect on/off. Optional [fadeOffset] for the radial center.
+  @override
   bool toggle(Offset fadeOffset) {
     // Mid-fade taps are allowed: reversing direction continues the circle
     // from the current radius in both directions (forward↔reverse), so the
@@ -1134,6 +1124,7 @@ class SpoilerController extends ChangeNotifier {
   /// [SpoilerConfig.onSpoilerVisibilityChanged] fires. No-op when
   /// already revealed or revealing. Unlike [toggle], [from] is not
   /// hit-tested against the mask.
+  @override
   void reveal({Offset? from, bool animate = true}) {
     if (!isHiddenOrHiding) return;
     if (from != null) {
@@ -1156,6 +1147,7 @@ class SpoilerController extends ChangeNotifier {
 
   /// Covers the content as a gesture would — the counterpart of
   /// [reveal]. No-op when already hidden or hiding.
+  @override
   void hide({Offset? from, bool animate = true}) {
     if (isHiddenOrHiding) return;
     if (from != null) setFadeCenter(from);
@@ -1411,23 +1403,10 @@ class SpoilerController extends ChangeNotifier {
   @override
   void dispose() {
     _isDisposed = true;
-    _autoHideTimer?.cancel();
-    if (_lifecycleObserver != null) {
-      WidgetsBinding.instance.removeObserver(_lifecycleObserver!);
-      _lifecycleObserver = null;
-    }
+    _lifecycle.dispose();
     _particleCtrl.dispose();
     _fade.dispose();
     _drawerHost.dispose();
     super.dispose();
   }
-}
-
-class _SpoilerLifecycleObserver with WidgetsBindingObserver {
-  _SpoilerLifecycleObserver(this.onChanged);
-
-  final void Function(AppLifecycleState state) onChanged;
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) => onChanged(state);
 }

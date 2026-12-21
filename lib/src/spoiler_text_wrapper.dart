@@ -221,7 +221,8 @@ class _SpoilerTextWrapperState extends State<SpoilerTextWrapper>
 
         return SpoilerInteraction(
           controllers: _controllers,
-          config: config,
+          enableGestureReveal: config.enableGestureReveal,
+          behavior: config.behavior,
           semanticsLabel: widget.semanticsLabel,
           controllerRanges: _ranges,
           child: result,

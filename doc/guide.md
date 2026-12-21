@@ -11,6 +11,7 @@ import 'package:spoiler_widget/spoiler_widget.dart';
 - [Text](#text)
 - [Text fields](#text-fields)
 - [Any widget](#any-widget)
+- [Hidden values](#hidden-values)
 - [Spoiler markup](#spoiler-markup)
 - [Reveal spoilers one by one](#reveal-spoilers-one-by-one)
 - [Custom masks](#custom-masks)
@@ -99,6 +100,38 @@ SpoilerOverlay(
 ```
 
 Tap reveals send a ripple shockwave through the particle field, and gentle ambient ripples keep a covered field alive. Tune them with the `ripple*` fields of `ParticleConfig`.
+
+## Hidden values
+
+![Balances rolling in as digit drums, a fluted glass card, and a login code and a password decrypting into place](https://github.com/zhukeev/spoiler_widget/raw/main/assets/spoiler_widget_balance.gif)
+
+`SpoilerValue` is for a value you hand it as a string — a balance, an amount, a one-time code, a password. Unlike the other spoilers, it doesn't cover text you lay out yourself: it owns the value, so while hidden its characters are in neither the widget tree nor the semantics tree.
+
+```dart
+// Digit drums spin while hidden and stop, left to right, on reveal.
+SpoilerValue('84 250,17', template: '## ###,##')
+
+// Characters scramble while hidden and settle into place on reveal.
+SpoilerValue(
+  '482 913',
+  effect: const DecryptEffect(),
+  behavior: const SpoilerBehavior(revealGesture: SpoilerRevealGesture.hold),
+)
+```
+
+**Hiding the length.** Without a `template`, the hidden value has the real length: each letter or digit becomes a slot and everything else (spaces, commas, `€`) stays as it is. Pass a template to fix the hidden shape: `#` is a slot, any other character is shown as is. With `template: '## ###,##'`, `1 200,00` and `84 250,17` look the same until revealed; on reveal the odometer lines up on the last digit and drops the drum it doesn't need. The decrypt effect lines up on the first character, so a password template such as `'################'` hides a password of any length up to 16.
+
+**Hiding several at once.** Share a `SpoilerValueController` between values and call `toggle()`, `reveal()` or `hide()` — the eye button on a banking home screen:
+
+```dart
+final balances = SpoilerValueController();
+
+IconButton(icon: const Icon(Icons.visibility), onPressed: balances.toggle);
+SpoilerValue('84 250,17', controller: balances);
+SpoilerValue('12 480,55', controller: balances);
+```
+
+`behavior` takes the same `SpoilerBehavior` as the other spoilers (or the nearest `SpoilerTheme`'s): reveal gesture, `autoHideAfter`, `hideOnAppBackground`, haptics, keyboard reveal, `hiddenLabel` for screen readers, and reduce motion, which swaps the value without animating. Tune the motion with `OdometerEffect(spinPeriod:, settleDuration:, stagger:, curve:)` or `DecryptEffect(charset:, tickInterval:, settleInterval:)`.
 
 ## Spoiler markup
 

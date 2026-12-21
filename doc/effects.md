@@ -98,6 +98,30 @@ Besides `ShaderConfig.particles()`, the package bundles full-cover presets: one 
 | `ShaderConfig.mosaicCensor()` | [mosaic](https://zhukeev.github.io/spoiler_widget/?demo=playground&effect=mosaic) |
 | `ShaderConfig.liquidSpectrum()` | [spectrum](https://zhukeev.github.io/spoiler_widget/?demo=playground&effect=spectrum) |
 
+## Fluted glass
+
+A calm cover for a balance card, an amount or a photo: the content stays visible as shapes through vertical glass ribs, but cannot be read.
+
+```dart
+@override
+void initState() {
+  super.initState();
+  FlutedGlass.precache(); // refraction from the first frame
+}
+
+ClipRRect(
+  borderRadius: BorderRadius.circular(22),
+  child: SpoilerOverlay(
+    config: WidgetSpoilerConfig.flutedGlass(),
+    child: const SavingsCard(),
+  ),
+);
+```
+
+On Impeller (iOS, Android with Impeller) each rib refracts the real content — shifted, squeezed and lightly frosted — with a light and a shadow edge. Where shader image filters are unsupported (Skia, the web) the same preset is a blur of `fallbackBlur` with the same rib lighting on top; it never builds the shader filter there. Until `FlutedGlass.precache()` has finished, the blur shows.
+
+Tune it with `ribWidth` (logical px, default 14), `refraction` (0–1, default 0.6), `frost` (default 6; spread half as wide across the rib and 2.5× as tall along it) and `fallbackBlur` (default 12). Reveal and hide use the usual sweep from the tap point. The glass does not animate: unless your `behavior` sets `freezeAfter`, the cover stops ticking as soon as it is hidden and still.
+
 ## 3D sequins
 
 `ShaderConfig.sequins()` swaps the dust for a pseudo-3D sequin field ([try it](https://zhukeev.github.io/spoiler_widget/?demo=playground&effect=sequins)). Flat discs tumble through five depth layers under one light. A disc turned to the light shows the sequin color; a disc turned away shows a translucent shadow of it. Small discs throw four-point glints, and the layers nearest the camera fall out of focus into soft bokeh.
