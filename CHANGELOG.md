@@ -13,7 +13,7 @@ One behavior change, for screen readers: hidden content is no longer read aloud 
   * Turning a shader off (or switching to another) while it was still loading brought it back once the load finished.
   * Shader spoilers did not release their `FragmentShader`s when they were disposed.
 * **Docs:** `doc/recipes.md` — the inline Markdown recipe now keeps the paragraph flowing (the old one split it around each spoiler and did not compile), it targets `flutter_markdown_plus`, a Matrix `data-mx-spoiler` converter is added, and the snippets are compiled and tested in CI (`tool/recipes_check`).
-* **Docs:** README explains what a frame costs with long hidden text (particles follow the hidden area, counted per line; the number of spoilers barely matters) and what to do about it. The CI benchmark gets a `text_50_lines` scenario.
+* **Docs:** README explains what a frame costs with long hidden text (particles follow the hidden area, counted per word box; the number of spoilers barely matters) and what to do about it. The CI benchmark gets a `text_50_lines` scenario.
 * **Tests:** an inline `WidgetSpan` inside a hidden `textRanges` range is covered with it (it counts as one character); a pixel test now guards this.
 * **Package:** the published archive no longer carries the tests, goldens, CI scripts and recorded benchmark results (812 KB → 613 KB compressed).
 
