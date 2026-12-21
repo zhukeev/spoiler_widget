@@ -4,6 +4,7 @@
 <p align="center">
   <img src="https://github.com/zhukeev/spoiler_widget/raw/main/assets/spoiler_widget_chat.gif" width="420" align="middle" alt="A chat in which each spoiler is revealed by a tap, one after another">
   <img src="https://github.com/zhukeev/spoiler_widget/raw/main/assets/spoiler_widget_feed.gif" width="290" align="middle" alt="A media feed: a tap reveals the first photo, the second one stays open only while it is pressed">
+  <img src="https://github.com/zhukeev/spoiler_widget/raw/main/assets/spoiler_widget_balance.gif" width="290" align="middle" alt="A banking screen: balances spin as digit drums and roll into place when the eye button is tapped, a card under fluted glass is revealed by a tap, and a login code and a password decrypt into place">
 </p>
 <!-- markdownlint-enable MD033 -->
 

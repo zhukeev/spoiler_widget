@@ -103,6 +103,8 @@ Tap reveals send a ripple shockwave through the particle field, and gentle ambie
 
 ## Hidden values
 
+![Balances rolling in as digit drums, a fluted glass card, and a login code and a password decrypting into place](https://github.com/zhukeev/spoiler_widget/raw/main/assets/spoiler_widget_balance.gif)
+
 `SpoilerValue` is for a value you hand it as a string — a balance, an amount, a one-time code, a password. Unlike the other spoilers, it doesn't cover text you lay out yourself: it owns the value, so while hidden its characters are in neither the widget tree nor the semantics tree.
 
 ```dart

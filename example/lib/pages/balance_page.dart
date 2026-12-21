@@ -176,12 +176,18 @@ class _BalancePageState extends State<BalancePage> {
       children: [
         Expanded(child: Text(label)),
         Flexible(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
+          child: Align(
             alignment: Alignment.centerRight,
-            child: DefaultTextStyle.merge(
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w500),
-              child: value,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: DefaultTextStyle.merge(
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w500,
+                ),
+                child: value,
+              ),
             ),
           ),
         ),
