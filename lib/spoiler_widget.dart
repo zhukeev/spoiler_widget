@@ -5,6 +5,7 @@ export 'package:spoiler_widget/src/spoiler_text_wrapper.dart';
 export 'package:spoiler_widget/src/spoiler_text_field_wrapper.dart';
 export 'package:spoiler_widget/src/spoiler_overlay_widget.dart';
 export 'package:spoiler_widget/src/spoiler_theme.dart';
+export 'package:spoiler_widget/src/spoiler_value.dart' show SpoilerValue;
 export 'package:spoiler_widget/src/models/widget_spoiler_config.dart';
 export 'package:spoiler_widget/src/models/spoiler_configs.dart'
     hide ShaderConfigInternals;
