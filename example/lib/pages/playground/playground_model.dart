@@ -462,7 +462,7 @@ class PlaygroundState {
     final sequins = effect == PlaygroundEffect.sequins;
     final d = sequins ? const ParticleConfig.sequins() : defaults;
     final fields = <String>[
-      if (p.density != d.density) 'density: ${_num(p.density, digits: 3)}',
+      if (p.density != d.density) 'density: ${_num(p.density)}',
       if (!matchTextColor && p.color != d.color) 'color: ${_color(p.color)}',
       if (p.maxParticleSize != d.maxParticleSize)
         'maxParticleSize: ${_num(p.maxParticleSize)}',
@@ -556,10 +556,19 @@ class PlaygroundState {
     for (final line in lines) '  $line',
   ];
 
-  static String _num(double value, {int digits = 2}) {
+  /// A double literal for [value]: two decimals from 1 up, three
+  /// significant digits below (a small density keeps its value), trailing
+  /// zeros dropped but always one digit after the point — `3.0`, never
+  /// `3.`, which would not compile.
+  static String _num(double value) {
     if (value == value.roundToDouble()) return value.toStringAsFixed(1);
-    final text = value.toStringAsFixed(digits);
-    return text.replaceFirst(RegExp(r'0+$'), '');
+    var text = value.abs() >= 1
+        ? value.toStringAsFixed(2)
+        : value.toStringAsPrecision(3);
+    // toStringAsPrecision goes exponential below 1e-6: valid as it is.
+    if (text.contains('e')) return text;
+    text = text.replaceFirst(RegExp(r'0+$'), '');
+    return text.endsWith('.') ? '${text}0' : text;
   }
 
   static String _color(Color color) {
@@ -571,6 +580,34 @@ class PlaygroundState {
     return 'const Color(0x$hex)';
   }
 
-  static String _string(String value) =>
-      "'${value.replaceAll(r'\', r'\\').replaceAll("'", r"\'")}'";
+  /// A single-quoted Dart literal that evaluates to exactly [value]:
+  /// quotes, backslashes, `$` and control characters (the markup field is
+  /// multiline) are escaped.
+  static String _string(String value) {
+    final out = StringBuffer("'");
+    for (final rune in value.runes) {
+      switch (rune) {
+        case 0x5C: // \
+          out.write(r'\\');
+        case 0x27: // '
+          out.write(r"\'");
+        case 0x24: // $
+          out.write(r'\$');
+        case 0x0A:
+          out.write(r'\n');
+        case 0x0D:
+          out.write(r'\r');
+        case 0x09:
+          out.write(r'\t');
+        default:
+          if (rune < 0x20 || rune == 0x7F) {
+            out.write('\\u{${rune.toRadixString(16)}}');
+          } else {
+            out.writeCharCode(rune);
+          }
+      }
+    }
+    out.write("'");
+    return out.toString();
+  }
 }
