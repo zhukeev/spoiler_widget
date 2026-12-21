@@ -24,7 +24,7 @@ import 'package:spoiler_widget/src/spoiler_theme.dart';
 ///
 /// ```dart
 /// SpoilerTextFieldWrapper(
-///   config: SpoilerConfig(isEnabled: true),
+///   config: SpoilerConfig(isEnabled: true, enableGestureReveal: true),
 ///   controller: myController, // SpoilerEditingController
 ///   builder: (context, contextMenuBuilder) => TextField(
 ///     controller: myController,
