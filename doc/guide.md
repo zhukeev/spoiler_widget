@@ -219,7 +219,7 @@ SpoilerOverlay(
 
 ## Transition shapes
 
-`FadeConfig.shape` picks the silhouette of the reveal and cover sweep: `circle` (the default), `horizontalCurtain`, `verticalCurtain`, `diamond` or `square`.
+`FadeConfig.shape` picks the silhouette of the reveal and cover sweep: `circle` (the default), `horizontalCurtain`, `verticalCurtain`, `diamond` or `square`. The shape is the part still hidden, centred on the touch point: a reveal shrinks it onto that point, so the spot you touched clears last, and covering grows it back out.
 
 ```dart
 fadeConfig: const FadeConfig(

@@ -12,7 +12,7 @@
 ![Pub Likes](https://img.shields.io/pub/likes/spoiler_widget)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Telegram taught everyone what a spoiler looks like: not a black bar, but a shimmer of dust over the words that clears away from your finger when you touch it. `spoiler_widget` brings that effect to Flutter: for a word in a chat message, a photo in a feed, or a PIN in a text field. You keep your own widgets; the package only covers them.
+Telegram taught everyone what a spoiler looks like: not a black bar, but a shimmer of dust over the words that dissolves when you touch it. `spoiler_widget` brings that effect to Flutter: for a word in a chat message, a photo in a feed, or a PIN in a text field. You keep your own widgets; the package only covers them.
 
 **[Try it in the browser →](https://zhukeev.github.io/spoiler_widget/)** The playground lets you pick what to hide, what covers it and how it reacts, then copy the result as Dart code.
 
@@ -86,7 +86,7 @@ A spoiler looks like one effect, but it is four small systems working together.
 1. **Finding what to hide.** For text, the wrapper asks Flutter's text layout for the boxes of each hidden range: per word, per line, in either reading direction. Your `Text` stays a real `Text`, so selection, `WidgetSpan`s and fonts keep working. For a widget, the box is the widget itself, optionally cut by a mask `Path`.
 2. **Filling it with dust.** Particles are spawned into those boxes in proportion to their area (`density` is specks per logical pixel², capped at 20,000 per box: a word of text, or a whole widget). Each speck drifts, ages and respawns. When a tap reveals the spoiler, a ripple shockwave travels outward from your finger and the specks are pulled toward the touch point as they fade. That is what makes the dust feel physical.
 3. **Drawing it.** On the CPU, all specks go out in a single batched `drawAtlas` call, with fallbacks for specks of 1 px or less and for when the atlas is not available. With a `ShaderConfig`, a fragment shader draws the field instead. Its cost depends on the pixels covered, not on how many specks there are, which is why it scales to full-screen covers.
-4. **Revealing it.** By default, the reveal is a circle growing from the touch point. One radius drives everything: the hidden region is the spoiler ∩ the circle, the content is clipped to the rest, and the particles fade with the same edge, so the dust and the text never disagree about where the front is.
+4. **Revealing it.** By default, the cover is a circle centred on the touch point. A reveal shrinks it onto that point, so the dust farthest from your finger clears first and the spot you touched clears last; covering again grows it back out. One radius drives everything: the hidden region is the spoiler ∩ the circle, the content is clipped to the rest, and the particles fade with the same edge, so the dust and the text never disagree about where the front is.
 
 A lesson from building it: the reveal clip is built from single-level boolean path operations on simple shapes only. Feeding the result of one `Path.combine` into another produced corrupted, inverted frames on Impeller once the full pipeline (composited layers, a live text field, an animation) was involved. Small isolated repros could not reproduce it. If you build effects with `Path.combine`, keep them flat.
 
