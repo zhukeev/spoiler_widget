@@ -5,12 +5,11 @@ import 'package:flutter/widgets.dart';
 
 /// Renders a custom shader effect for the spoiler.
 ///
-/// This class handles loading a user-provided fragment shader and applying it
-/// to the canvas. It provides standard uniforms to the shader:
-/// - uResolution (vec2)
-/// - uTime (float)
-/// - uRect (vec4)
-/// - uSeed (float)
+/// This class handles loading a user-provided fragment shader and drawing it
+/// to the canvas. It writes no uniforms of its own: [render] uploads the
+/// float list it is given, in order, from index 0 — the caller (normally
+/// `ShaderConfig.onGetShaderUniforms`) builds every value the shader
+/// declares, uResolution/uTime/uRect/uSeed included.
 class SpoilerShaderRenderer {
   SpoilerShaderRenderer._({
     required ui.FragmentProgram program,
@@ -160,9 +159,7 @@ class SpoilerShaderRenderer {
   /// the same slot may be reused on the next frame.
   void render(
     Canvas canvas,
-    Rect rect,
-    double time, {
-    required double seed,
+    Rect rect, {
     required List<double> params,
     List<ui.Image>? images,
     int slot = 0,
