@@ -4,23 +4,6 @@ import 'package:flutter/rendering.dart';
 
 /// Geometry helpers for [Rect].
 extension RectX on Rect {
-  /// Check if {offset} is inside the rectangle
-  ///
-  /// Example:
-  /// ```dart
-  /// final rect = Rect.fromLTWH(0, 0, 100, 100);
-  /// final offset = Offset(50, 50);
-  ///
-  /// rect.containsOffset(offset); // true
-  /// ```
-  ///
-  bool containsOffset(Offset offset) {
-    return bottom >= offset.dy &&
-        top <= offset.dy &&
-        left <= offset.dx &&
-        right >= offset.dx;
-  }
-
   /// Get the farthest corner from {offset}
   Offset getFarthestPoint(Offset offset) {
     final corners = [topLeft, topRight, bottomLeft, bottomRight];
@@ -39,7 +22,9 @@ extension RectX on Rect {
     return farthest;
   }
 
-  /// Get the nearest corner from {offset}
+  /// The point on or inside the rectangle nearest to [offset]: [offset]
+  /// itself when it lies inside, else [offset] clamped onto the nearest
+  /// edge (a corner only when [offset] is diagonally outside).
   Offset getNearestPoint(Offset offset) {
     // Clamp the x-coordinate of the offset within the rect's horizontal boundaries
     final nearestX = offset.dx.clamp(left, right);
@@ -47,25 +32,7 @@ extension RectX on Rect {
     // Clamp the y-coordinate of the offset within the rect's vertical boundaries
     final nearestY = offset.dy.clamp(top, bottom);
 
-    // Return the nearest corner
     return Offset(nearestX, nearestY);
-  }
-
-  /// Get random offset inside the rectangle
-  ///
-  /// [random] optionally supplies the random source so callers can share a
-  /// single [Random] instance across many lookups.
-  Offset randomOffset([Random? random]) {
-    final rng = random ?? Random();
-    final maxX = (width + left);
-    final minX = left;
-    final maxY = (height + top);
-    final minY = top;
-
-    return Offset(
-      minX + (rng.nextDouble() * (maxX - minX)),
-      minY + (rng.nextDouble() * (maxY - minY)),
-    );
   }
 }
 

@@ -868,11 +868,15 @@ void main() {
           ),
         );
         await tester.pump();
+        // The selection gate is the outermost AbsorbPointer; the gesture
+        // shield inside it stays in the tree too, inert for a tap.
         AbsorbPointer gate() => tester.widget<AbsorbPointer>(
-          find.descendant(
-            of: find.byType(SpoilerTextWrapper),
-            matching: find.byType(AbsorbPointer),
-          ),
+          find
+              .descendant(
+                of: find.byType(SpoilerTextWrapper),
+                matching: find.byType(AbsorbPointer),
+              )
+              .first,
         );
         expect(gate().absorbing, isTrue);
 

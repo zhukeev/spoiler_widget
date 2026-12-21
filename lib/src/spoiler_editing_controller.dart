@@ -192,8 +192,9 @@ class SpoilerEditingController extends TextEditingController {
   bool get isTransitioning => _spoiler?.isTransitioning ?? false;
 
   /// Toggles the mask reveal at [localPosition] (the circle transition
-  /// expands from that point). Returns false when the position isn't inside
-  /// the mask or a fade is already running — mirrors [SpoilerController.toggle].
+  /// expands from that point). A tap mid-fade reverses the running
+  /// transition. Returns false only when no spoiler is attached or the
+  /// position isn't inside the mask — mirrors [SpoilerController.toggle].
   bool toggle(Offset localPosition) => _spoiler?.toggle(localPosition) ?? false;
 
   /// Context-menu items for the field's selection toolbar: "Spoiler" adds

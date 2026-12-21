@@ -122,6 +122,10 @@ class CircleImageFactory {
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder);
     canvas.drawColor(const ui.Color(0x00000000), ui.BlendMode.clear);
+    // Shapes are laid out at [diameter]; the raster may be larger (a
+    // high-DPI atlas) or smaller — scale so the shape fills it exactly.
+    final scale = rasterSize / diameter;
+    if (scale != 1 && scale.isFinite && scale > 0) canvas.scale(scale);
 
     // Prepare the paint with the given color
     final paint = ui.Paint()..color = color;
