@@ -1,3 +1,7 @@
+// The deprecated no-op fields (textStyle, textAlign, maxLines,
+// isEllipsis) stay part of ==, hashCode and copyWith until 3.0.
+// ignore_for_file: deprecated_member_use_from_same_package
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:spoiler_widget/src/models/spoiler_configs.dart';
@@ -15,14 +19,17 @@ enum SpoilerRevealMode {
 
 /// Configuration for the text-based spoiler effect.
 ///
-/// This extends [SpoilerConfig] to provide additional customization options
-/// specific to text-based spoilers, such as styling, alignment, and text selection handling.
+/// This extends [SpoilerConfig] with options specific to text spoilers:
+/// which ranges to mask, how they reveal, and selection/semantics
+/// handling.
 @immutable
 class TextSpoilerConfig extends SpoilerConfig {
-  /// The text style to be applied to the spoiler text.
-  ///
-  /// This allows customization of the font, color, weight, and other
-  /// text-related properties.
+  /// Unused — [SpoilerTextWrapper] renders the `Text` you wrap as is, so
+  /// style that widget instead. Still compared by `==` and carried by
+  /// [copyWith].
+  @Deprecated(
+    'Has no effect: style the Text you wrap instead. Will be removed in 3.0.',
+  )
   final TextStyle? textStyle;
 
   /// The selection range within the text.
@@ -61,49 +68,48 @@ class TextSpoilerConfig extends SpoilerConfig {
   /// still be selected and copied through the mask.
   final bool disableSelectionWhileHidden;
 
-  /// The alignment of the text within the spoiler widget.
-  ///
-  /// This allows controlling the horizontal alignment of the text,
-  /// such as [TextAlign.center], [TextAlign.left], [TextAlign.right], etc.
-  /// If null, the default alignment of the parent widget will be used.
+  /// Unused — set `textAlign` on the `Text` you wrap instead. Still
+  /// compared by `==` and carried by [copyWith].
+  @Deprecated(
+    'Has no effect: style the Text you wrap instead. Will be removed in 3.0.',
+  )
   final TextAlign? textAlign;
 
-  /// An optional maximum number of lines for the text to span, wrapping if necessary.
-  ///
-  /// If the text exceeds the given number of lines, it will be truncated according
-  /// to [isEllipsis].
-  ///
-  /// If this is 1, the text will not wrap. Otherwise, text will wrap at the
-  /// edge of the box.
-  ///
-  /// If this is null, but there is an ambient [DefaultTextStyle] that specifies
-  /// an explicit number for its [DefaultTextStyle.maxLines], then the
-  /// [DefaultTextStyle] value will take precedence. You can use a [RichText]
-  /// widget directly to entirely override the [DefaultTextStyle].
+  /// Unused — set `maxLines` on the `Text` you wrap instead. Still
+  /// compared by `==` and carried by [copyWith].
+  @Deprecated(
+    'Has no effect: style the Text you wrap instead. Will be removed in 3.0.',
+  )
   final int? maxLines;
 
-  /// Determines whether overflowing text should display an ellipsis ("…") at the end.
-  ///
-  /// If [isEllipsis] is true and the text exceeds [maxLines], a "…" will be
-  /// appended to indicate that the text has been truncated.
-  ///
-  /// If the value is null or false, the ellipsis will not be used
+  /// Unused — set `overflow: TextOverflow.ellipsis` on the `Text` you
+  /// wrap instead. Still compared by `==` and carried by [copyWith].
+  @Deprecated(
+    'Has no effect: style the Text you wrap instead. Will be removed in 3.0.',
+  )
   final bool? isEllipsis;
 
-  /// Drops the child's subtree from the semantics tree.
+  /// Wraps the child in an `ExcludeSemantics`, dropping its own semantics
+  /// nodes in every state — revealed included.
   ///
-  /// The visual mask doesn't hide text from screen readers — a masked
-  /// `Text`/`RichText` still announces its content. Set this when the
-  /// whole subtree is masked. For partial masks, prefer
-  /// `SpoilerRangeSet.applyToTextSpan(maskGlyph:)`, which swaps the
-  /// characters out of the span tree entirely.
+  /// Usually unnecessary: while the spoiler is enabled, screen readers
+  /// already get one node reading the visible text with
+  /// [SpoilerBehavior.hiddenLabel] in place of each hidden range (or the
+  /// wrapper's `semanticsLabel`), never the hidden text itself, and that
+  /// node is unaffected by this flag. What it changes is the rest: once
+  /// revealed, the content stays silent instead of being read, and with
+  /// [SpoilerBehavior.readHiddenContent] (no stand-in node) the subtree is
+  /// not announced at all.
   final bool excludeSemantics;
 
   /// Creates a text spoiler configuration with the specified parameters.
   ///
   /// Inherits base properties from [SpoilerConfig] while adding
-  /// text-specific customizations such as styling, alignment, and selection.
+  /// text-specific options such as the masked ranges.
   TextSpoilerConfig({
+    @Deprecated(
+      'Has no effect: style the Text you wrap instead. Will be removed in 3.0.',
+    )
     this.textStyle,
     this.textSelection,
     this.textRanges,
@@ -111,8 +117,17 @@ class TextSpoilerConfig extends SpoilerConfig {
     this.onRangeVisibilityChanged,
     this.matchTextColor = false,
     this.disableSelectionWhileHidden = false,
+    @Deprecated(
+      'Has no effect: style the Text you wrap instead. Will be removed in 3.0.',
+    )
     this.textAlign,
+    @Deprecated(
+      'Has no effect: style the Text you wrap instead. Will be removed in 3.0.',
+    )
     this.maxLines,
+    @Deprecated(
+      'Has no effect: style the Text you wrap instead. Will be removed in 3.0.',
+    )
     this.isEllipsis,
     this.excludeSemantics = false,
     super.isEnabled = true,
@@ -150,6 +165,9 @@ class TextSpoilerConfig extends SpoilerConfig {
     Object? shaderConfig = spoilerConfigUnset,
     SpoilerBehavior? behavior,
     ValueChanged<SpoilerPhase>? onPhaseChanged,
+    @Deprecated(
+      'Has no effect: style the Text you wrap instead. Will be removed in 3.0.',
+    )
     TextStyle? textStyle,
     Object? textSelection = spoilerConfigUnset,
     Object? textRanges = spoilerConfigUnset,
@@ -157,8 +175,17 @@ class TextSpoilerConfig extends SpoilerConfig {
     void Function(int index, bool hidden)? onRangeVisibilityChanged,
     bool? matchTextColor,
     bool? disableSelectionWhileHidden,
+    @Deprecated(
+      'Has no effect: style the Text you wrap instead. Will be removed in 3.0.',
+    )
     TextAlign? textAlign,
+    @Deprecated(
+      'Has no effect: style the Text you wrap instead. Will be removed in 3.0.',
+    )
     int? maxLines,
+    @Deprecated(
+      'Has no effect: style the Text you wrap instead. Will be removed in 3.0.',
+    )
     bool? isEllipsis,
     bool? excludeSemantics,
   }) {

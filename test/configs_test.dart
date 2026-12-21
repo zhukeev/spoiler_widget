@@ -30,10 +30,14 @@ void main() {
     const baseSelection = TextSelection(baseOffset: 0, extentOffset: 4);
     const nextSelection = TextSelection(baseOffset: 1, extentOffset: 3);
     final base = TextSpoilerConfig(
+      // ignore: deprecated_member_use_from_same_package
       textStyle: const TextStyle(color: Colors.blue),
       textSelection: baseSelection,
+      // ignore: deprecated_member_use_from_same_package
       textAlign: TextAlign.left,
+      // ignore: deprecated_member_use_from_same_package
       maxLines: 2,
+      // ignore: deprecated_member_use_from_same_package
       isEllipsis: true,
       isEnabled: true,
       enableGestureReveal: true,
@@ -46,12 +50,15 @@ void main() {
     );
 
     final next = base.copyWith(
+      // ignore: deprecated_member_use_from_same_package
       textAlign: TextAlign.center,
       textSelection: nextSelection,
     );
 
+    // ignore: deprecated_member_use_from_same_package
     expect(next.textAlign, TextAlign.center);
     expect(next.textSelection, nextSelection);
+    // ignore: deprecated_member_use_from_same_package
     expect(next.textStyle, base.textStyle);
     expect(next.particleConfig, base.particleConfig);
     expect(next.fadeConfig, base.fadeConfig);
