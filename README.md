@@ -4,6 +4,7 @@
 <p align="center">
   <img src="https://github.com/zhukeev/spoiler_widget/raw/main/assets/spoiler_widget_chat.gif" width="420" align="middle" alt="A chat in which each spoiler is revealed by a tap, one after another">
   <img src="https://github.com/zhukeev/spoiler_widget/raw/main/assets/spoiler_widget_feed.gif" width="290" align="middle" alt="A media feed: a tap reveals the first photo, the second one stays open only while it is pressed">
+  <img src="https://github.com/zhukeev/spoiler_widget/raw/main/assets/spoiler_widget_balance.gif" width="290" align="middle" alt="A banking screen: balances spin as digit drums and roll into place when the eye button is tapped, a card under fluted glass is revealed by a tap, and a login code and a password decrypt into place">
 </p>
 <!-- markdownlint-enable MD033 -->
 
@@ -20,7 +21,7 @@ Telegram taught everyone what a spoiler looks like: not a black bar, but a shimm
 
 ```yaml
 dependencies:
-  spoiler_widget: ^2.2.0
+  spoiler_widget: ^2.3.0
 ```
 
 ## Quick start
@@ -72,6 +73,8 @@ Each row opens in the live demo or in the guide.
 | Dust, shapes and ripples | [dust](https://zhukeev.github.io/spoiler_widget/?demo=playground&effect=dust) · [shapes](https://zhukeev.github.io/spoiler_widget/?demo=playground&effect=shapes) | Density, size, drift and color; stars, snowflakes or your own `Path`; shockwaves from every tap. |
 | 3D sequins | [sequins](https://zhukeev.github.io/spoiler_widget/?demo=playground&effect=sequins) | Tumbling discs with lit faces, glints and bokeh, from one fragment shader. |
 | Cover shaders | [bokeh](https://zhukeev.github.io/spoiler_widget/?demo=playground&effect=bokeh) · [liquid metal](https://zhukeev.github.io/spoiler_widget/?demo=playground&effect=liquidMetal) · [glitch](https://zhukeev.github.io/spoiler_widget/?demo=playground&effect=glitch) | Full-surface presets, or your own `.frag`. |
+| Hidden values: odometer and decrypt | [balance](https://zhukeev.github.io/spoiler_widget/?demo=balance) | `SpoilerValue` hides a balance, amount or code with digit drums or scrambling characters; with a template it hides the length too. |
+| Fluted glass | [balance](https://zhukeev.github.io/spoiler_widget/?demo=balance) | `WidgetSpoilerConfig.flutedGlass()`: content shows through vertical glass ribs as shapes you cannot read. |
 | Custom masks | [guide](https://github.com/zhukeev/spoiler_widget/blob/main/doc/guide.md#custom-masks) | Hide only a shape: any `Path` combined with a `PathOperation`. |
 | Transition shapes | [guide](https://github.com/zhukeev/spoiler_widget/blob/main/doc/guide.md#transition-shapes) | Circle, curtains, diamond or square. |
 | Accessibility | [guide](https://github.com/zhukeev/spoiler_widget/blob/main/doc/guide.md#accessibility) | Screen readers say "spoiler" instead of the hidden words; Reduce Motion and keyboard are supported. |

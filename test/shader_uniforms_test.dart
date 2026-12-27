@@ -43,6 +43,7 @@ void main() {
     'mosaic_censor.frag': ShaderConfig.mosaicCensor(),
     'liquid_spectrum.frag': ShaderConfig.liquidSpectrum(),
     'sequins.frag': ShaderConfig.sequins(),
+    'fluted_ribs.frag': ShaderConfig.flutedRibs(),
   };
 
   final config = WidgetSpoilerConfig.defaultConfig();
@@ -77,4 +78,40 @@ void main() {
       );
     });
   }
+
+  test('fluted ribs uniforms end with the rib width', () {
+    final ribs = ShaderConfig.flutedRibs(ribWidth: 20);
+    final base = ShaderConfig.mosaicCensor().onGetShaderUniforms!(
+      rect,
+      0,
+      0,
+      Offset.zero,
+      false,
+      0,
+      config,
+    );
+    final emitted = ribs.onGetShaderUniforms!(
+      rect,
+      0,
+      0,
+      Offset.zero,
+      false,
+      0,
+      config,
+    );
+    expect(emitted.length, base.length + 1);
+    expect(emitted.last, 20);
+    expect(ribs.customShaderPath, endsWith('fluted_ribs.frag'));
+  });
+
+  test('fluted ribs configs with the same width are equal', () {
+    expect(
+      ShaderConfig.flutedRibs(ribWidth: 18),
+      ShaderConfig.flutedRibs(ribWidth: 18),
+    );
+    expect(
+      ShaderConfig.flutedRibs(ribWidth: 18),
+      isNot(ShaderConfig.flutedRibs(ribWidth: 20)),
+    );
+  });
 }

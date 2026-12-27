@@ -1,9 +1,17 @@
 # Changelog
 
-## Unreleased
+## 2.3.0
 
-Mostly fixes. One visible change: `FadeConfig.padding` now works, so particle spoilers keep a 3 px margin inside each box by default.
+Two new covers for financial data, `SpoilerValue` and fluted glass, and a round of fixes. One visible change: `FadeConfig.padding` now works, so particle spoilers keep a 3 px margin inside each box by default.
 
+* **New:** `SpoilerValue` — hides a value you pass as a string (a balance, an amount, a code, a password) with an animated effect. It owns the value, so while hidden the characters are in neither the widget tree nor the semantics tree, and with a `template` (`'## ###,##'`: `#` is a slot) the hidden width does not depend on the value, so its length is hidden too. Without a template the hidden value keeps the real length.
+  * `OdometerEffect` — digit drums spin while hidden and stop left to right on reveal, lined up on the last digit; extra drums collapse, missing ones expand.
+  * `DecryptEffect` — characters scramble while hidden (digits for a numeric value, letters and digits otherwise, or your `charset`) and settle left to right.
+  * `SpoilerValueController` — reveal, hide or toggle one or several values from outside, e.g. an eye button that hides every balance.
+  * Takes a `SpoilerBehavior` (or the `SpoilerTheme`'s): reveal gestures, auto-hide, hide on app background, haptics, keyboard, screen-reader label, reduce motion. It uses the same gesture, keyboard and screen-reader handling as the other spoilers.
+* **New:** `WidgetSpoilerConfig.flutedGlass()` — a fluted (reeded) glass cover for `SpoilerOverlay`: the content shows through vertical ribs as shapes but cannot be read. On Impeller each rib refracts the real content (`ImageFilter.shader`); on Skia and the web it falls back to a blur with the same rib lighting. Static, so a hidden card stops ticking.
+  * `FlutedGlass` — the parameters (`ribWidth`, `refraction`, `frost`, `fallbackBlur`) and `FlutedGlass.precache()`, which loads and compiles the refraction shader ahead of the first frame.
+  * `ShaderConfig.flutedRibs()` — the rib lighting layer on its own.
 * **`FadeConfig.padding` works:** it was stored but never read. It now keeps the particles that many pixels inside each box they fill, like CSS padding (CPU backends and the bundled dust shaders; covers and sequins still fill the box). Particle counts follow the smaller area, so density per px² is unchanged.
 * **Fixes — shaders:**
   * Cover presets were nearly invisible over text: they received `edgeThickness × 10` (200 px by default) as their soft edge, so a word box ended up about 1% opaque. The edge is no longer scaled and is capped at a quarter of the box.
@@ -13,6 +21,7 @@ Mostly fixes. One visible change: `FadeConfig.padding` now works, so particle sp
   * A renamed copy of the particle shader with `usesSpriteSampler: true` now gets its sprite, attractor and ripples.
   * When the atlas fails and a spoiler falls back to another backend, it keeps its shape preset.
 * **Fixes — widgets and fields:**
+  * With the hover gesture and `autoHideAfter`, a mouse resting on a spoiler no longer reveals it again with every small move after the auto-hide; it reveals again on the next entry.
   * While covered, the child was clipped at its own box, cutting anything painted past it, such as the floating label of an outlined `TextField`. The clip now leaves room around the box; the hidden region is unchanged.
   * The cover flashed back for one frame at the end of every reveal on the web, for every effect (dust and shaders). The reveal now ends inside the last animation tick instead of a microtask later.
   * A spoiler scrolling back into view on a frame where it repainted marked itself dirty from inside `paint` (a debug assertion, and that frame skipped the spoiler). The visibility change is now reported after the frame.
@@ -28,7 +37,7 @@ Mostly fixes. One visible change: `FadeConfig.padding` now works, so particle sp
   * A ripple in flight when a spoiler stopped resumed from its old tap point on the next cover.
 * **Deprecated:** `TextSpoilerConfig.textStyle`, `textAlign`, `maxLines` and `isEllipsis`. They never had an effect; style the `Text` you wrap instead.
 * **Docs:** README rewritten as a short front page with the demo recordings; the detail moved to `doc/guide.md`, `doc/effects.md` and `doc/migrating-to-2.md`. Stale API docs corrected (default sweep 550 ms, `excludeSemantics`, `SpoilerEditingController.toggle`, and others). `example/README.md` describes the demos.
-* **Example:** "Copy code" in the playground produces valid Dart for every slider value and any markup; the benchmark no longer leaves its forced backend on for the other demos; Enter sends in the chat demo; text spoilers in the demos and recipes no longer hide their visible words from screen readers.
+* **Example:** "Copy code" in the playground produces valid Dart for every slider value and any markup; the benchmark no longer leaves its forced backend on for the other demos; Enter sends in the chat demo; text spoilers in the demos and recipes no longer hide their visible words from screen readers; a Balance demo (`?demo=balance`) with hidden values and a savings card under fluted glass.
 
 ## 2.2.0
 

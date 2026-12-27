@@ -1,6 +1,6 @@
 name: spoiler_widget
 description: A Flutter package to create spoiler animations similar to the one used in Telegram, allowing you to hide sensitive or spoiler-filled content until it's tapped or clicked.
-version: 2.2.0
+version: 2.3.0
 homepage: https://github.com/zhukeev/spoiler_widget
 issue_tracker: https://github.com/zhukeev/spoiler_widget/issues
 repository: https://github.com/zhukeev/spoiler_widget
@@ -55,3 +55,5 @@ flutter:
     - shaders/mosaic_censor.frag
     - shaders/liquid_spectrum.frag
     - shaders/sequins.frag
+    - shaders/fluted_glass.frag
+    - shaders/fluted_ribs.frag

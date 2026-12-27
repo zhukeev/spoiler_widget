@@ -295,6 +295,36 @@ class ShaderConfig {
     onGetShaderUniforms: _baseUniforms,
   );
 
+  /// Rib lighting for the fluted glass cover: a thin light line at each
+  /// rib's left edge and a soft shadow on its right third, [ribWidth]
+  /// logical pixels apart. A mostly transparent layer — pair it with a
+  /// refraction or blur filter, as `WidgetSpoilerConfig.flutedGlass` does.
+  /// Static: it draws the same image every frame.
+  factory ShaderConfig.flutedRibs({double ribWidth = 14}) => ShaderConfig(
+    customShaderPath: 'packages/spoiler_widget/shaders/fluted_ribs.frag',
+    onGetShaderUniforms: _ribUniforms(ribWidth),
+  );
+
+  /// One uniform callback per rib width, so configs with equal widths
+  /// compare equal (callbacks compare by identity).
+  static final Map<double, ShaderCallback> _ribCallbacks = {};
+
+  static ShaderCallback _ribUniforms(double ribWidth) =>
+      _ribCallbacks[ribWidth] ??=
+          (rect, time, seed, fadeOffset, isFading, fadeRadius, config) => [
+            ..._baseUniforms(
+              rect,
+              time,
+              seed,
+              fadeOffset,
+              isFading,
+              fadeRadius,
+              config,
+            ),
+            // uRibWidth — logical px
+            ribWidth,
+          ];
+
   /// Loads and compiles the shaders of [configs] ahead of time; omit
   /// [configs] for every bundled shader.
   ///
@@ -324,6 +354,7 @@ class ShaderConfig {
           ShaderConfig.glitchStripes(),
           ShaderConfig.mosaicCensor(),
           ShaderConfig.liquidSpectrum(),
+          ShaderConfig.flutedRibs(),
         ];
     await Future.wait([
       for (final config in all)

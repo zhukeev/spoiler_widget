@@ -6,6 +6,7 @@
 // tree, read text, and verify that the values of widget properties are correct.
 
 import 'package:example/main.dart';
+import 'package:example/pages/balance_page.dart';
 import 'package:example/pages/playground/playground_page.dart';
 import 'package:example/pages/spoiler_chat_page.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,6 +25,9 @@ void main() {
   test('web links name a demo', () async {
     expect(demoFromLink(Uri.parse('https://x/')), isNull);
     expect(demoFromLink(Uri.parse('https://x/?demo=nope')), isNull);
+
+    final balance = demoFromLink(Uri.parse('https://x/?demo=balance'));
+    expect(await balance!(), isA<BalancePage>());
 
     final chat = demoFromLink(Uri.parse('https://x/?demo=chat'));
     expect(await chat!(), isA<SpoilerChatPage>());

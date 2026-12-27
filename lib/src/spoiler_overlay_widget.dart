@@ -1,4 +1,7 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/widgets.dart';
+import 'package:spoiler_widget/src/models/fluted_glass.dart';
 import 'package:spoiler_widget/src/models/spoiler_controller.dart';
 import 'package:spoiler_widget/src/models/widget_spoiler_config.dart';
 import 'package:spoiler_widget/src/spoiler_theme.dart';
@@ -53,10 +56,75 @@ class _SpoilerOverlayState extends State<SpoilerOverlay>
   Path? _fullRectClipPath;
   Size _fullRectClipSize = Size.zero;
 
+  /// Fluted glass geometry, read after layout: the refraction shader
+  /// works in screen pixels, so its filter follows the overlay.
+  bool _glassLoadStarted = false;
+  ui.ImageFilter? _glassFilter;
+  Object? _glassKey;
+
+  /// The paint-time builder for the current glass and pixel ratio — kept
+  /// while they stay the same, so the render object sees an equal value
+  /// and only repaints when the box moves.
+  ui.ImageFilter? Function(Offset, Size)? _glassBuilder;
+  Object? _glassBuilderKey;
+
   @override
   void initState() {
     super.initState();
     _spoilerController = SpoilerController(vsync: this);
+  }
+
+  /// The filter painted over the hidden region: none once revealed;
+  /// otherwise the config's [imageFilter] — for fluted glass, the blur
+  /// fallback, which [_resolveGlassBuilder] replaces once the refraction
+  /// shader runs.
+  ui.ImageFilter? _resolveImageFilter() =>
+      _spoilerController.isEnabled ? _config.imageFilter : null;
+
+  /// Builds the refraction filter at paint time, where the overlay's
+  /// global position is known — the shader works in screen pixels, and
+  /// scrolling moves the overlay without a rebuild. Null where there is
+  /// no glass, shader filters are unsupported, the overlay is revealed or
+  /// the shader is still loading (the fallback shows meanwhile).
+  ui.ImageFilter? Function(Offset, Size)? _resolveGlassBuilder(
+    BuildContext context,
+  ) {
+    final glass = _config.flutedGlass;
+    if (!_spoilerController.isEnabled ||
+        glass == null ||
+        !FlutedGlass.isSupported) {
+      return null;
+    }
+    if (!FlutedGlass.isLoaded) {
+      _startGlassLoad();
+      return null;
+    }
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final builderKey = (glass, dpr);
+    if (_glassBuilder == null || builderKey != _glassBuilderKey) {
+      _glassBuilderKey = builderKey;
+      _glassBuilder = (origin, size) {
+        final key = (glass, size, origin, dpr);
+        if (_glassFilter == null || key != _glassKey) {
+          _glassKey = key;
+          _glassFilter = glass.shaderFilter(
+            size: size,
+            origin: origin,
+            devicePixelRatio: dpr,
+          );
+        }
+        return _glassFilter;
+      };
+    }
+    return _glassBuilder;
+  }
+
+  void _startGlassLoad() {
+    if (_glassLoadStarted) return;
+    _glassLoadStarted = true;
+    FlutedGlass.precache().then((_) {
+      if (mounted && FlutedGlass.isLoaded) setState(() {});
+    });
   }
 
   @override
@@ -139,9 +207,8 @@ class _SpoilerOverlayState extends State<SpoilerOverlay>
             return _spoilerController.createClipPath(size);
           },
           enableOverlay: true,
-          imageFilter: _spoilerController.isEnabled
-              ? _config.imageFilter
-              : null,
+          imageFilter: _resolveImageFilter(),
+          imageFilterBuilder: _resolveGlassBuilder(context),
           child: SpoilerInteraction.shieldChild(
             config: _config,
             controllers: [_spoilerController],
@@ -151,7 +218,8 @@ class _SpoilerOverlayState extends State<SpoilerOverlay>
 
         return SpoilerInteraction(
           controllers: [_spoilerController],
-          config: _config,
+          enableGestureReveal: _config.enableGestureReveal,
+          behavior: _config.behavior,
           semanticsLabel: widget.semanticsLabel,
           hitTestBehavior: HitTestBehavior.opaque,
           supportsScratch: true,
