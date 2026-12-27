@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
@@ -57,4 +58,125 @@ void main() {
       isNull,
     );
   });
+
+  // The rib layer is clipped to the hidden region by the overlay, so the
+  // shader draws every rib whatever the fade is doing. The radius of a
+  // finished cover sweep reaches past the whole box: a mask on it once
+  // erased the ribs of every card that was revealed and covered again.
+  testWidgets('ribs are drawn in full at every fade radius', (tester) async {
+    final still = await _ribPixels(tester, isFading: false, fadeRadius: 0);
+    if (still == null) {
+      markTestSkipped('fragment shaders are unavailable on this host');
+      return;
+    }
+    expect(still.toSet().length, greaterThan(1), reason: 'no ribs at all');
+
+    final recovered = await _ribPixels(
+      tester,
+      isFading: false,
+      fadeRadius: 500,
+    );
+    expect(recovered, still, reason: 'covered again after a reveal');
+
+    final sweeping = await _ribPixels(tester, isFading: true, fadeRadius: 40);
+    expect(sweeping, still, reason: 'mid-sweep');
+  });
+
+  // Impeller's OpenGL ES backend stores the filter input bottom-up up to
+  // Flutter 3.44. This host's build has none of the backend macros, like
+  // OpenGL ES and Metal on 3.32, so it runs the uNotMetal branch.
+  testWidgets('the glass flips its input when told it is not on Metal', (
+    tester,
+  ) async {
+    final metal = await _glassTopAndBottom(tester, notMetal: 0);
+    if (metal == null) {
+      markTestSkipped('fragment shaders are unavailable on this host');
+      return;
+    }
+    expect(metal, ('red', 'blue'));
+    expect(await _glassTopAndBottom(tester, notMetal: 1), ('blue', 'red'));
+  });
 }
+
+/// The rib layer over a 120x60 grey box, as RGBA bytes, or null where
+/// shaders don't run.
+Future<Uint8List?> _ribPixels(
+  WidgetTester tester, {
+  required bool isFading,
+  required double fadeRadius,
+}) => tester.runAsync<Uint8List?>(() async {
+  final ui.FragmentProgram program;
+  try {
+    program = await ui.FragmentProgram.fromAsset('shaders/fluted_ribs.frag');
+  } catch (_) {
+    return null;
+  }
+  const rect = Rect.fromLTWH(0, 0, 120, 60);
+  final uniforms = ShaderConfig.flutedRibs().onGetShaderUniforms!(
+    rect,
+    0,
+    0,
+    rect.center,
+    isFading,
+    fadeRadius,
+    WidgetSpoilerConfig.flutedGlass(),
+  );
+  final shader = program.fragmentShader();
+  for (var i = 0; i < uniforms.length; i++) {
+    shader.setFloat(i, uniforms[i]);
+  }
+  final recorder = ui.PictureRecorder();
+  Canvas(recorder)
+    ..drawRect(rect, Paint()..color = const Color(0xFF808080))
+    ..drawRect(rect, Paint()..shader = shader);
+  final image = await recorder.endRecording().toImage(120, 60);
+  final bytes = (await image.toByteData())!.buffer.asUint8List();
+  image.dispose();
+  shader.dispose();
+  return bytes;
+});
+
+/// The glass over an image that is red on top and blue below: the colours
+/// near the top and the bottom edge, or null where shaders don't run.
+Future<(String, String)?> _glassTopAndBottom(
+  WidgetTester tester, {
+  required double notMetal,
+}) => tester.runAsync<(String, String)?>(() async {
+  final ui.FragmentProgram program;
+  try {
+    program = await ui.FragmentProgram.fromAsset('shaders/fluted_glass.frag');
+  } catch (_) {
+    return null;
+  }
+  const size = 60;
+  const rect = Rect.fromLTWH(0, 0, 60, 60);
+  final source = ui.PictureRecorder();
+  Canvas(source)
+    ..drawRect(rect, Paint()..color = const Color(0xFFFF0000))
+    ..drawRect(
+      const Rect.fromLTWH(0, 30, 60, 30),
+      Paint()..color = const Color(0xFF0000FF),
+    );
+  final input = await source.endRecording().toImage(size, size);
+
+  // uSize, uOrigin, uRibWidth, uRefraction, uFrost, uNotMetal
+  final uniforms = <double>[60, 60, 0, 0, 14, 0.6, 1, notMetal];
+  final shader = program.fragmentShader()..setImageSampler(0, input);
+  for (var i = 0; i < uniforms.length; i++) {
+    shader.setFloat(i, uniforms[i]);
+  }
+  final recorder = ui.PictureRecorder();
+  Canvas(recorder).drawRect(rect, Paint()..shader = shader);
+  final image = await recorder.endRecording().toImage(size, size);
+  final bytes = (await image.toByteData())!;
+  image.dispose();
+  shader.dispose();
+  input.dispose();
+
+  String colorAt(int y) {
+    final i = (y * size + size ~/ 2) * 4;
+    return bytes.getUint8(i) > bytes.getUint8(i + 2) ? 'red' : 'blue';
+  }
+
+  return (colorAt(8), colorAt(size - 8));
+});

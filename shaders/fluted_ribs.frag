@@ -6,7 +6,8 @@ precision highp float;
 // Lighting layer for the fluted glass cover: per vertical rib a thin
 // light line on the left edge and a soft shadow over the right third.
 // Mostly transparent — the refraction (or the blur fallback) underneath
-// does the hiding. Static: uTime is ignored.
+// does the hiding. Static: uTime is ignored. So is the fade: the overlay
+// clips this layer to the hidden region, whatever the transition's shape.
 
 uniform vec2  uResolution;
 uniform float uTime;
@@ -40,22 +41,17 @@ void main() {
   // Shadow: ramps in over the right third of the rib.
   float shadow = smoothstep(w * 0.66, w, x);
 
-  float alpha = 1.0;
-  if (uFadeRadius > 0.0001) {
-    vec2 fadeCenterLocal = uFadeCenter - uRect.xy;
-    float dist = length(local - fadeCenterLocal);
-    alpha *= smoothstep(uFadeRadius - uEdgeThickness, uFadeRadius, dist);
-  }
-
-  float la = 0.18 * light * alpha;
-  float sa = 0.16 * shadow * alpha * (1.0 - light);
+  float la = 0.18 * light;
+  float sa = 0.16 * shadow * (1.0 - light);
   float a = la + sa;
   // Premultiplied: white light, black shadow.
   fragColor = vec4(vec3(la), a);
 
   float keepAlive = uResolution.x + uResolution.y + uTime +
       uSeed + uColor.r + uColor.g + uColor.b +
-      uDensity + uSize + uSpeed + uIsFading;
+      uDensity + uSize + uSpeed +
+      uFadeCenter.x + uFadeCenter.y + uFadeRadius + uIsFading +
+      uEdgeThickness;
   if (keepAlive < -1e30) {
     fragColor += vec4(keepAlive);
   }

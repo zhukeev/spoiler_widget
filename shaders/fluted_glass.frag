@@ -14,13 +14,27 @@ uniform vec2 uOrigin;      // widget top-left in input pixels
 uniform float uRibWidth;   // rib width
 uniform float uRefraction; // 0..1
 uniform float uFrost;      // frost sample radius
+uniform float uNotMetal;   // 0 where Impeller draws with Metal, else 1
 
 uniform sampler2D uTexture;
 
 out vec4 fragColor;
 
 vec4 sampleAt(vec2 p) {
-  return texture(uTexture, clamp(p, vec2(0.5), uSize - vec2(0.5)) / uSize);
+  vec2 uv = clamp(p, vec2(0.5), uSize - vec2(0.5)) / uSize;
+  // Impeller's OpenGL ES backend stores the filter input bottom-up, up to
+  // Flutter 3.44. From 3.35 it defines IMPELLER_TARGET_OPENGLES; versions
+  // that need no flip any more add IMPELLER_OPENGLES_UNFLIPPED_DEPRECATED.
+  // 3.32 defines neither and builds OpenGL ES and Metal alike, so there
+  // uNotMetal tells them apart.
+#if defined(VULKAN) || defined(IMPELLER_OPENGLES_UNFLIPPED_DEPRECATED)
+  // top-down already
+#elif defined(IMPELLER_TARGET_OPENGLES)
+  uv.y = 1.0 - uv.y;
+#else
+  uv.y = mix(uv.y, 1.0 - uv.y, uNotMetal);
+#endif
+  return texture(uTexture, uv);
 }
 
 void main() {
@@ -55,4 +69,10 @@ void main() {
 
   color.rgb *= 1.0 + 0.10 * uRefraction * (0.5 - u) * 2.0;
   fragColor = color;
+
+  // Keeps uNotMetal in the builds that don't read it: a stripped uniform
+  // would make setting it an error.
+  if (uNotMetal < -1.0) {
+    fragColor = vec4(0.0);
+  }
 }

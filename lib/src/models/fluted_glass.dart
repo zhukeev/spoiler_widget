@@ -57,6 +57,13 @@ class FlutedGlass {
   static bool get isSupported =>
       debugSupportedOverride ?? ui.ImageFilter.isShaderFilterSupported;
 
+  /// Whether Impeller draws with Metal here. Its other backends are Vulkan
+  /// and OpenGL ES, and the shader has to know the latter (see
+  /// `fluted_glass.frag`).
+  static bool get _drawsWithMetal =>
+      defaultTargetPlatform == TargetPlatform.iOS ||
+      defaultTargetPlatform == TargetPlatform.macOS;
+
   static ui.FragmentProgram? _program;
   static Future<void>? _loading;
 
@@ -169,7 +176,9 @@ class FlutedGlass {
       // uRibWidth, uRefraction, uFrost
       ..setFloat(4, ribWidth * dpr)
       ..setFloat(5, refraction.clamp(0.0, 1.0))
-      ..setFloat(6, frost * dpr);
+      ..setFloat(6, frost * dpr)
+      // uNotMetal
+      ..setFloat(7, _drawsWithMetal ? 0 : 1);
     return ui.ImageFilter.shader(shader);
   }
 
